@@ -1,6 +1,6 @@
 # HPL2 Toolhub — V1
 
-**HPL2 Toolhub** is a modern, native 64-bit Linux unified editor suite for **Amnesia: The Dark Descent** (HPL2 Engine). It brings the **Level Editor**, **Model Editor**, **Material Editor**, and **Particle Editor** together into a single fast, tabbed application with a modernized dark studio UI and dozens of workflow quality-of-life upgrades.
+**HPL2 Toolhub** is a modern, unified editor suite for **Amnesia: The Dark Descent** (HPL2 Engine) on **Linux (64-bit)** and **Windows**. It brings the **Level Editor**, **Model Editor**, **Material Editor**, and **Particle Editor** together into a single fast, tabbed application with a modernized dark studio UI and dozens of workflow quality-of-life upgrades.
 
 > Built from the open-source Frictional Games HPL2 / *Amnesia: The Dark Descent* source code (GPLv3).
 
@@ -31,14 +31,17 @@
 
 ## Requirements
 
-- **OS:** 64-bit Linux (`x86_64`) with OpenGL support (tested on Linux Mint / Ubuntu / Debian-based distros)
-- **Game Assets:** A legal installation of **Amnesia: The Dark Descent** (Steam, GOG, or Heroic Games Launcher) containing `resources.cfg` and the `editor/` folder.
+- **OS:**
+  - **Linux:** 64-bit Linux (`x86_64`) with OpenGL support (tested on Linux Mint / Ubuntu / Debian-based distros)
+  - **Windows:** Windows 10 / 11 (x64 or x86) with OpenGL support and [Microsoft Visual C++ Redistributable (x86)](https://aka.ms/vs/17/release/vc_redist.x86.exe)
+- **Game Assets:** A legal installation of **Amnesia: The Dark Descent** (Steam, GOG, Epic, or Heroic Games Launcher) containing `resources.cfg` and the `editor/` folder.
   *(Proprietary game data is NOT included in this repository or release archives.)*
 
 ---
 
 ## Quick Start (Prebuilt Release)
 
+### Linux (`x86_64`)
 1. Download `HPL2_Toolhub_V1-linux-x86_64.tar.gz` from the **[GitHub Releases](../../releases)** page.
 2. Extract it anywhere you like:
    ```bash
@@ -49,10 +52,20 @@
    ```bash
    ./run_toolhub.sh
    ```
-   `run_toolhub.sh` automatically searches standard Steam, Flatpak Steam, GOG, and Heroic paths — or opens a folder picker dialog if your game is installed in a custom location. You can also pass your game directory once (it is saved automatically to `~/.config/hpl2_toolhub/gamedir`):
+   `run_toolhub.sh` automatically searches standard Steam, Flatpak Steam, GOG, and Heroic paths — or opens a folder picker dialog if your game is installed in a custom location. You can also pass your game directory once (saved automatically to `~/.config/hpl2_toolhub/gamedir`):
    ```bash
    ./run_toolhub.sh --gamedir "/path/to/Amnesia - The Dark Descent"
    ```
+
+### Windows
+1. Download `HPL2_Toolhub_V1-windows-x86.zip` from the **[GitHub Releases](../../releases)** page and extract it anywhere.
+2. Double-click **`run_toolhub.bat`**.
+   - It automatically detects Steam, GOG, and Epic installations of *Amnesia: The Dark Descent* — or pops up a Windows folder picker dialog (and saves your choice to `%APPDATA%\HPL2_Toolhub\gamedir.txt`).
+   - It automatically loads Amnesia's bundled HPL2 DLLs (`SDL2.dll`, `DevIL.dll`, `Newton.dll`, `OpenAL32.dll`, etc.) directly from your game installation.
+   - You can also run it from Command Prompt with an explicit path:
+     ```bat
+     run_toolhub.bat --gamedir "C:\Path\To\Amnesia The Dark Descent"
+     ```
 
 ---
 
