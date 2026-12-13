@@ -132,6 +132,11 @@ namespace hpl {
                 // sdlEvent.cdevice.which is the instance # (not device #).
                 // instance # increases as devices are plugged and unplugged.
                 cEngine::SetDeviceWasRemoved();
+            } else if (sdlEvent.type==SDL_WINDOWEVENT &&
+                       (sdlEvent.window.event==SDL_WINDOWEVENT_SIZE_CHANGED ||
+                        sdlEvent.window.event==SDL_WINDOWEVENT_RESIZED))
+            {
+                mpLowLevelGraphics->OnWindowResized(sdlEvent.window.data1, sdlEvent.window.data2);
             }
 #endif
 #if defined (__APPLE__)

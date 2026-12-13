@@ -68,6 +68,15 @@ void cParticleEditorWindowEmitters::Reset()
 
 //-------------------------------------------------------------
 
+void cParticleEditorWindowEmitters::UpdateLayoutForScreenSize()
+{
+	SetPosition(cVector3f(0, mpEditor->GetTopOffset() + 29.0f, 0.1f));
+	if(mpWEmitterParams)
+		mpWEmitterParams->UpdateLayoutForScreenSize();
+}
+
+//-------------------------------------------------------------
+
 //////////////////////////////////////////////////////////////
 // PROTECTED METHODS
 //////////////////////////////////////////////////////////////
@@ -76,21 +85,21 @@ void cParticleEditorWindowEmitters::Reset()
 
 void cParticleEditorWindowEmitters::OnInitLayout()
 {
-	SetSize(cVector2f(512,100));
-	SetPosition(cVector3f(0,25,0.1f));
+	SetSize(cVector2f(512, 92));
+	SetPosition(cVector3f(0, mpEditor->GetTopOffset() + 29.0f, 0.1f));
 
-	cVector3f vPos = cVector3f(10,10,0.1f);
-	mpEnumEmitters = CreateInputEnum(vPos, _W("Emitters"), "InpEmitters", tWStringList());
+	cVector3f vPos = cVector3f(10, 8, 0.1f);
+	mpEnumEmitters = CreateInputEnum(vPos, _W("Emitters"), "InpEmitters", tWStringList(), NULL, 220);
 
-	vPos.y += mpEnumEmitters->GetSize().y;
+	vPos.y += mpEnumEmitters->GetSize().y + 6.0f;
 
-	mpBNewEmitter = mpSet->CreateWidgetButton(vPos, cVector2f(70,25), _W("Add"), mpBGFrame);
+	mpBNewEmitter = mpSet->CreateWidgetButton(vPos, cVector2f(78, 25), _W("Add"), mpBGFrame);
 	mpBNewEmitter->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
 
-	mpBCopyEmitter = mpSet->CreateWidgetButton(vPos + cVector3f(80,0,0), cVector2f(70,25), _W("Copy"), mpBGFrame);
+	mpBCopyEmitter = mpSet->CreateWidgetButton(vPos + cVector3f(86, 0, 0), cVector2f(78, 25), _W("Copy"), mpBGFrame);
 	mpBCopyEmitter->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
 
-	mpBDeleteEmitter = mpSet->CreateWidgetButton(vPos + cVector3f(160,0,0), cVector2f(70,25), _W("Delete"), mpBGFrame);
+	mpBDeleteEmitter = mpSet->CreateWidgetButton(vPos + cVector3f(172, 0, 0), cVector2f(78, 25), _W("Delete"), mpBGFrame);
 	mpBDeleteEmitter->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
 
 	mpWEmitterParams = hplNew(cParticleEditorWindowEmitterParams,(mpEditor));

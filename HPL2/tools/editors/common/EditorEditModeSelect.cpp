@@ -384,8 +384,10 @@ void cEditorEditModeSelect::OnViewportMouseDown(int alButtons)
 	if((alButtons&eGuiMouseButton_Left)==0)
 		return;
 
-	if(mbAlwaysDeselect==false && mbToggleSelect==false && 
-		mbAllowTransform && mpCurrentTool && mpCurrentTool->OnViewportMouseDown(alButtons))
+	bool bAllowTool = mbAllowTransform && mpCurrentTool &&
+		((mbAlwaysDeselect==false && mbToggleSelect==false) || mpCurrentTool->CanStartWithModifiers());
+
+	if(bAllowTool && mpCurrentTool->OnViewportMouseDown(alButtons))
 	{
 		cEditorSelection* pSelection = mpEditor->GetSelection();
 		pSelection->UpdateReferenceTransforms();
@@ -563,8 +565,20 @@ cEditorWindowEntityEditBox* cEditorEditModeSelect::CreateEditBoxWindow()
 	pWindow->Init();
 	mpEditor->AddWindow(pWindow);
 	pWindow->SetPosition(mpWindow->GetPosition() + cVector2f(0,mpWindow->GetSize().y));
+	pWindow->UpdateEditBoxHeight();
 
 	return pWindow;
+}
+
+//----------------------------------------------------------------------
+
+void cEditorEditModeSelect::OnScreenResized()
+{
+	if(mpEditBox && mpWindow)
+	{
+		mpEditBox->SetPosition(mpWindow->GetPosition() + cVector2f(0, mpWindow->GetSize().y));
+		mpEditBox->UpdateEditBoxHeight();
+	}
 }
 
 //----------------------------------------------------------------------

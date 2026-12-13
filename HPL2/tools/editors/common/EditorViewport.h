@@ -249,6 +249,7 @@ public:
 	iFrameBuffer* GetFrameBuffer() { return mpFB; }
 	cViewport* GetEngineViewport() { return mpEngineViewport; }
 	void SetRenderMode(eRenderer aRenderMode);
+	eRenderer GetRenderMode() { return mRenderMode; }
 	void SetFrameBuffer(iFrameBuffer* apFB);
 	void SetEngineViewportPositionAndSize(const cVector2l& avPos, const cVector2l& avSize);
 	void SetEngineViewportSize(const cVector2l& avSize);

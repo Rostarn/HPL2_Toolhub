@@ -422,9 +422,13 @@ bool cLevelEditor::ImportFileCallback(iWidget* apWidget, const cGuiMessageData& 
 		tIntList lstImportedIDs;
 		mpEditorWorld->ImportObjects(cString::To8Char(msLastImportFile), lstImportedIDs);
 
-		cEditorEditModeSelect* pEditMode = (cEditorEditModeSelect*)GetEditMode("Select");
-		AddAction(pEditMode->CreateSelectEntityAction(tIntList(), eSelectActionType_Clear));
-		AddAction(pEditMode->CreateSelectEntityAction(lstImportedIDs, eSelectActionType_Select));
+		if(lstImportedIDs.empty()==false)
+		{
+			cEditorEditModeSelect* pEditMode = (cEditorEditModeSelect*)GetEditMode("Select");
+			AddAction(pEditMode->CreateSelectEntityAction(tIntList(), eSelectActionType_Clear));
+			AddAction(pEditMode->CreateSelectEntityAction(lstImportedIDs, eSelectActionType_Select));
+		}
+		SetLayoutNeedsUpdate(true);
 	}
 
 	return true;
@@ -541,24 +545,27 @@ void cLevelEditor::OnInitLayout()
 {	
 	///////////////////////////////////
 	// EditMode Tool box
-	mpEditModeSidebar->SetPosition(cVector3f(0,mpMainMenu->GetSize().y+2,1));
+	mpEditModeSidebar->SetPosition(cVector3f(0, mfTopOffset + mpMainMenu->GetSize().y + 2, 1));
 
-    ///////////////////////////////////
+	///////////////////////////////////
 	// Lower Toolbar
-	mpLowerToolbar->SetPosition(cVector3f(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, mvScreenSize.y-50,1));
-	cVector3f vHandlePos = cVector3f(5,5,0.1f);
+	bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+	float fToolbarH = bModern ? 62.0f : 50.0f;
+	float fGroupGap = bModern ? 6.0f : 10.0f;
+	mpLowerToolbar->SetPosition(cVector3f(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, mvScreenSize.y - fToolbarH, 1));
+	cVector3f vHandlePos = cVector3f(6, bModern ? 11.0f : 5.0f, 0.1f);
 	iWidget* pHandle = mpLowerToolbar->AddGridControls();
 	pHandle->SetPosition(vHandlePos);
-	vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x+10,0,0);
+	vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
 	pHandle = mpLowerToolbar->AddViewportControls();
 	pHandle->SetPosition(vHandlePos);
-	vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x+10,0,0);
+	vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
 	pHandle = mpLowerToolbar->AddLightingControls();
 	pHandle->SetPosition(vHandlePos);
-	vHandlePos += cVector3f(pHandle->GetSize().x+10, 0, 0);
+	vHandlePos += cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
 	pHandle = mpLowerToolbar->AddCameraControls();
 	pHandle->SetPosition(vHandlePos);
-	vHandlePos += cVector3f(pHandle->GetSize().x+10, 0, 0);
+	vHandlePos += cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
 	pHandle = mpLowerToolbar->AddClipPlaneControls();
 	pHandle->SetPosition(vHandlePos);
 
@@ -605,7 +612,7 @@ void cLevelEditor::OnPostUpdateLayout()
 
 	tString sModified = mpEditorWorld->IsModified()?"(modified)":"";
 
-    mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption(sTitlebarFilename + sModified + " - " + msCaption);
+	SetWindowCaptionSafe(sTitlebarFilename + sModified + " - " + msCaption);
 
 	///////////////////////////////////////
 	// Update Recent Files
@@ -687,7 +694,8 @@ void cLevelEditor::OnLoadConfig()
 	// Window caption
 	msCaption = "HPL Level Editor";
 	
-	SetLogFile(GetHomeDir() + _W("LevelEditor.log"));
+	if(mbToolhubManaged == false)
+		SetLogFile(GetHomeDir() + _W("LevelEditor.log"));
 
 	msLastLoadPath = mpLocalConfig->GetStringW("Directories", "LastUsedPath", GetMainLookUpDir(eDir_Maps));
 

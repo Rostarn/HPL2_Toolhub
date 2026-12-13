@@ -305,6 +305,7 @@ namespace hpl {
 
 	void cWidgetSlider::OnDraw(float afTimeStep, cGuiClipRegion *apClipRegion)
 	{	
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 		////////////////////////////////
 		// Background
 
@@ -321,12 +322,37 @@ namespace hpl {
 			mpSet->DrawGfx(mpGfxBackground, GetGlobalPosition() + 
 				cVector3f(mfButtonSize,0,0.1f),
 				cVector2f(mvSize.x - mfButtonSize*2,mvSize.y));
+
+			// Active filled track left of thumb on horizontal value sliders (e.g. Color Picker)
+			if(bModern && mlMaxValue > 0 && mvBarPos.x > mfButtonSize)
+			{
+				float fFillW = mvBarPos.x - mfButtonSize + 2.0f;
+				mpSet->DrawGfx(cGui::mpGfxRect,
+					GetGlobalPosition() + cVector3f(mfButtonSize, mvSize.y * 0.5f - 2.0f, 0.14f),
+					cVector2f(fFillW, 4.0f),
+					cColor(0.231f, 0.510f, 0.965f, 0.72f));
+			}
 		}
 
 		////////////////////////////////
 		// Borders and button background
-		DrawBordersAndCorners(	mpGfxButtonBackground, mvGfxBorders, mvGfxCorners, 
-								GetGlobalPosition() + mvBarPos, mvBarSize);
+		if(bModern)
+		{
+			cVector3f vHandlePos = GetGlobalPosition() + mvBarPos + cVector3f(1, 1, 0.2f);
+			cVector2f vHandleSize = mvBarSize - cVector2f(2, 2);
+			if(vHandleSize.x < 4) vHandleSize.x = 4;
+			if(vHandleSize.y < 4) vHandleSize.y = 4;
+
+			cColor handleCol = mbPressed
+				? cColor(0.231f, 0.510f, 0.965f, 1.0f)
+				: (GetMouseIsOver() ? cColor(0.325f, 0.373f, 0.467f, 1.0f) : cColor(0.243f, 0.278f, 0.353f, 1.0f));
+			mpSet->DrawGfx(cGui::mpGfxRect, vHandlePos, vHandleSize, handleCol);
+		}
+		else
+		{
+			DrawBordersAndCorners(	mpGfxButtonBackground, mvGfxBorders, mvGfxCorners, 
+									GetGlobalPosition() + mvBarPos, mvBarSize);
+		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -345,7 +371,7 @@ namespace hpl {
 				if(mvBarPos.y < mfMinPos) mvBarPos.y = mfMinPos;
 
 				mBarRect.y = GetGlobalPosition().y + mvBarPos.y;
-				lVal = (int)((mvBarPos.y-mfButtonSize) / mfValueStep + 0.5f);
+				lVal = (mfValueStep > 0.00001f) ? (int)((mvBarPos.y-mfButtonSize) / mfValueStep + 0.5f) : 0;
 			}
 			// Horizontal
 			else
@@ -356,7 +382,7 @@ namespace hpl {
 				if(mvBarPos.x < mfMinPos) mvBarPos.x = mfMinPos;
 
 				mBarRect.x = GetGlobalPosition().x + mvBarPos.x;
-				lVal = (int)((mvBarPos.x-mfButtonSize) / mfValueStep + 0.5f);
+				lVal = (mfValueStep > 0.00001f) ? (int)((mvBarPos.x-mfButtonSize) / mfValueStep + 0.5f) : 0;
 			}
 			
 			
@@ -411,7 +437,7 @@ namespace hpl {
 				if(mvBarPos.y < mfMinPos) mvBarPos.y = mfMinPos;
 
 				mBarRect.y = GetGlobalPosition().y + mvBarPos.y;
-				lVal = (int)((mvBarPos.y-mfButtonSize) / mfValueStep + 0.5f);
+				lVal = (mfValueStep > 0.00001f) ? (int)((mvBarPos.y-mfButtonSize) / mfValueStep + 0.5f) : 0;
 			}
 			else
 			{
@@ -425,7 +451,7 @@ namespace hpl {
 				if(mvBarPos.x < mfMinPos) mvBarPos.x = mfMinPos;
 
 				mBarRect.x = GetGlobalPosition().x + mvBarPos.x;
-				lVal = (int)((mvBarPos.x-mfButtonSize) / mfValueStep + 0.5f);
+				lVal = (mfValueStep > 0.00001f) ? (int)((mvBarPos.x-mfButtonSize) / mfValueStep + 0.5f) : 0;
 			}
 			if(lVal>mlMaxValue)lVal = mlMaxValue;
 			if(lVal<0)lVal = 0;

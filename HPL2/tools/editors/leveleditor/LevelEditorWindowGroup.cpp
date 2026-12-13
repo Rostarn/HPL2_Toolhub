@@ -218,11 +218,11 @@ void cLevelEditorWindowGroup::OnInitLayout()
 	mpMainMenuDeselect->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 
 
-	mpListGroups = mpSet->CreateWidgetListBox(cVector3f(10,50,1), cVector2f(250,340), mpWindow);
+	mpListGroups = mpSet->CreateWidgetListBox(cVector3f(10,56,1), cVector2f(250,334), mpWindow);
 	mpListGroups->SetDefaultFontSize(vTextSize);
 	mpListGroups->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(GroupList_OnSelectionChange));
 
-	mpListGroupEntities = mpSet->CreateWidgetMultiPropertyListBox(cVector3f(270,50,1), cVector2f(340,340), mpWindow);
+	mpListGroupEntities = mpSet->CreateWidgetMultiPropertyListBox(cVector3f(270,56,1), cVector2f(340,334), mpWindow);
 	mpListGroupEntities->SetDefaultFontSize(vTextSize);
 	mpListGroupEntities->SetAllowMultiSelection(true);
 	mpListGroupEntities->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(EntityList_OnSelectionChange));

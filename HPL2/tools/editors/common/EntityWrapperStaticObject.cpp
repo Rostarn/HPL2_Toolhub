@@ -276,7 +276,7 @@ iEngineEntity* cEntityWrapperStaticObject::CreateSpecificEngineEntity()
 	{
 		if(mlFileIndex!=-1)
 		{
-			msFilename = pWorld->GetFilenameFromIndex("Entities",mlFileIndex);
+			msFilename = pWorld->GetFilenameFromIndex("StaticObjects",mlFileIndex);
 			mpData->SetString(eStaticObjectStr_Filename, msFilename);
 		}
 		else

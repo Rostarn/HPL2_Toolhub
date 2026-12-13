@@ -348,3 +348,11 @@ MigrationBackup/
 
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
+
+# HPL2_Toolhub Linux build outputs, unpacked dependencies & release archives
+/build/
+/dist/
+/HPL2/dependencies/
+*.tar.gz
+*.sha256
+.DS_Store

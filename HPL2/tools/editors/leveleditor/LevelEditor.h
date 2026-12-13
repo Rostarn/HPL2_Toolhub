@@ -51,14 +51,7 @@ class cEditorWindowOptions;
 
 //--------------------------------------------------------------------
 
-enum eDirExt
-{
-	eDir_Maps = eDir_LastEnum,
-	eDir_StaticObjects,
-	eDir_Entities,
-
-	eDirExt_LastEnum
-};
+// eDir_Maps, eDir_StaticObjects, eDir_Entities are defined in EditorBaseClasses.h
 
 
 //--------------------------------------------------------------------
@@ -185,8 +178,6 @@ protected:
 
 	/////////////////////////////
 	// Main menu
-	cWidgetMainMenu* mpMainMenu;
-	
 	// File menu
 	cWidgetMenuItem* mpMainMenuNew;
 	cWidgetMenuItem* mpMainMenuSave;

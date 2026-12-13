@@ -173,43 +173,51 @@ void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 	vPos.y += mpInpBuoyancyDensityMul->GetSize().y+10;
 
 
+	vPos.x = 8;
 	mpCheckBoxBlocksSound = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Blocks sound"), apParentTab);
+	mpCheckBoxBlocksSound->SetDefaultFontSize(cVector2f(12));
 	mpCheckBoxBlocksSound->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
 
 
 	vPos.y += fAddNear;
 
 	mpCheckBoxContinuousCollision = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Continuous collision"), apParentTab);
+	mpCheckBoxContinuousCollision->SetDefaultFontSize(cVector2f(12));
 	mpCheckBoxContinuousCollision->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
 
 
 	vPos.y += fAddNear;
 
 	mpCheckBoxCanAttachCharacter = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Can attach character"), apParentTab);
+	mpCheckBoxCanAttachCharacter->SetDefaultFontSize(cVector2f(12));
 	mpCheckBoxCanAttachCharacter->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
 
 
 	vPos.y += fAddNear;
 
-	mpCheckBoxPushedByCharacterGravity = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Pushed by character gravity"), apParentTab);
+	mpCheckBoxPushedByCharacterGravity = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Pushed by char. gravity"), apParentTab);
+	mpCheckBoxPushedByCharacterGravity->SetDefaultFontSize(cVector2f(12));
 	mpCheckBoxPushedByCharacterGravity->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
 
 
 	vPos.y += fAddNear;
 
 	mpCheckBoxCollideCharacter = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Collide character"), apParentTab);
+	mpCheckBoxCollideCharacter->SetDefaultFontSize(cVector2f(12));
 	mpCheckBoxCollideCharacter->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
 
 
 	vPos.y += fAddNear;
 
 	mpCheckBoxCollideNonCharacter = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Collide non character"), apParentTab);
+	mpCheckBoxCollideNonCharacter->SetDefaultFontSize(cVector2f(12));
 	mpCheckBoxCollideNonCharacter->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
 
 
 	vPos.y += fAddNear;
 
 	mpCheckBoxVolatile = mpSet->CreateWidgetCheckBox(vPos, 0, _W("Volatile"), apParentTab);
+	mpCheckBoxVolatile->SetDefaultFontSize(cVector2f(12));
 	mpCheckBoxVolatile->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
 
 

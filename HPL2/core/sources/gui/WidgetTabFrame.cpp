@@ -26,6 +26,7 @@
 #include "gui/WidgetButton.h"
 #include "gui/GuiGfxElement.h"
 
+#include "gui/Gui.h"
 #include "gui/GuiSet.h"
 #include "gui/GuiSkin.h"
 
@@ -77,9 +78,13 @@ namespace hpl
 	{
 		cWidgetTabFrame* pFrame = mpParentTab->mpParentTabFrame;
 		
-		while (mvPosition.x + mvSize.x > pFrame->mvSize.x)
+		int lGuard = (int)pFrame->mvTabs.size() + 2;
+		while (mvPosition.x + mvSize.x > pFrame->mvSize.x && lGuard-- > 0)
 		{
+			float fPrevX = mvPosition.x;
 			pFrame->ArrowButton_Pressed(pFrame->mvArrowButtons[1], cGuiMessageData());
+			if(mvPosition.x >= fPrevX)
+				break;
 		}
 
 		mpParentTab->GetParentTabFrame()->SetTabOnTop(mpParentTab);
@@ -121,29 +126,57 @@ namespace hpl
 	void cWidgetTabLabel::OnDraw(float afTimeStep, cGuiClipRegion* apClipRegion)
 	{
 		cWidgetTabFrame* pTabFrame = mpParentTab->mpParentTabFrame;
-		cVector3f vTextPos = GetGlobalPosition() + cVector3f(pTabFrame->mfTextLeftPadding,2,0.1f);
-		
-		cGuiGfxElement* pBG;
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		bool bOnTop = mpParentTab->IsOnTop();
 
-		if(mpParentTab->IsOnTop())
-		{
-			pBG = pTabFrame->mpGfxTabLabelBGActive;
-		}
-		else
-		{
-			pBG = pTabFrame->mpGfxTabLabelBG;
-		}
-
+		float fTextY = bModern ? ((mvSize.y - mvDefaultFontSize.y) * 0.5f + 0.5f) : 2.0f;
+		cVector3f vTextPos = GetGlobalPosition() + cVector3f(pTabFrame->mfTextLeftPadding, fTextY, 0.2f);
 		
+		cGuiGfxElement* pBG = bOnTop ? pTabFrame->mpGfxTabLabelBGActive : pTabFrame->mpGfxTabLabelBG;
+
 		if(mpGfxIcon!=NULL)
 		{
+			if(bModern)
+			{
+				mpSet->DrawGfx(mpGfxIcon, GetGlobalPosition() + cVector3f(pTabFrame->mfIconPadding, (mvSize.y - mpGfxIcon->GetImageSize().y) * 0.5f, 0.2f));
+			}
 			vTextPos.x += 2*pTabFrame->mfIconPadding + mpGfxIcon->GetImageSize().x;
 		}
 
-		DrawDefaultText(msText, vTextPos, eFontAlign_Left);
+		cColor textCol = mDefaultFontColor;
+		if(bModern)
+		{
+			if(bOnTop)
+				textCol = cColor(0.96f, 0.97f, 0.99f, 1.0f);
+			else if(GetMouseIsOver())
+				textCol = cColor(0.86f, 0.89f, 0.95f, 1.0f);
+			else
+				textCol = cColor(0.60f, 0.65f, 0.74f, 1.0f);
+		}
+
+		DrawDefaultText(msText, vTextPos, eFontAlign_Left, textCol);
 		DrawBordersAndCorners(pBG, 
 								pTabFrame->mvGfxTabLabelBorders, 
 								pTabFrame->mvGfxTabLabelCorners, GetGlobalPosition(), mvSize);
+
+		if(bModern)
+		{
+			cVector3f vPos = GetGlobalPosition();
+			if(bOnTop)
+			{
+				// Crisp 2px cobalt top accent bar on active tab
+				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(0, 0, 0.16f),
+								cVector2f(mvSize.x, 2.0f), cColor(0.231f, 0.510f, 0.965f, 1.0f));
+				// Blend bottom seam cleanly into the panel surface
+				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(1, mvSize.y - 1.0f, 0.16f),
+								cVector2f(mvSize.x - 2.0f, 1.0f), cColor(0.118f, 0.129f, 0.157f, 1.0f));
+			}
+			else if(GetMouseIsOver())
+			{
+				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(1, 1, 0.12f),
+								mvSize - cVector2f(2, 2), cColor(1.0f, 1.0f, 1.0f, 0.055f));
+			}
+		}
 	}
 
 	//-------------------------------------------------------------------
@@ -305,12 +338,24 @@ namespace hpl
 	{
 		if(mpTabLabel == NULL || mpFrame == NULL) return;
 
-		float fTextHeight = mpDefaultFont->mvSize.y + 8;
+		float fLabelHeight = mpDefaultFont->mvSize.y + 8;
+		float fFrameOffset = mpParentTabFrame->mfTabActiveOffset;
+		cVector2f vCornerSize = cVector2f(mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().x +
+										  mpParentTabFrame->mvGfxTabCorners[1]->GetActiveSize().x,
+										  mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().y +
+										  mpParentTabFrame->mvGfxTabCorners[2]->GetActiveSize().y);
 
-		mpTabLabel->SetPosition(cVector3f(0,mpParentTabFrame->mfTabActiveOffset, 0.1f));
-		
-		mpFrame->SetPosition(cVector3f(0,fTextHeight-4 + mpParentTabFrame->mfTabActiveOffset, 0.1f));
-		mpFrame->SetSize(mvSize - cVector2f(0, fTextHeight + mpParentTabFrame->mfTabActiveOffset));
+		float fOffset = mbOnTop ? mpParentTabFrame->mfTabActiveOffset : mpParentTabFrame->mfTabInactiveOffset;
+		cVector3f vLabelPos = mpTabLabel->GetLocalPosition();
+		vLabelPos.y = -fOffset;
+		vLabelPos.z = 0.1f;
+		mpTabLabel->SetPosition(vLabelPos);
+
+		mpFrame->SetPosition(cVector3f(mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().x,
+									   fLabelHeight + fFrameOffset,
+									   0));
+		mpFrame->SetSize(cVector2f(cMath::Max(1.0f, mvSize.x - vCornerSize.x),
+								   cMath::Max(1.0f, mvSize.y - (fLabelHeight + fFrameOffset + vCornerSize.y))));
 	}
 
 	//-------------------------------------------------------------------
@@ -714,8 +759,8 @@ namespace hpl
 		mfTabActiveOffset = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameLabelActiveOffset).x;
 
 		mfIconPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameIconPadding).x;
-		mfTextLeftPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameTextRightPadding).x;
-		mfTextRightPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameTextLeftPadding).x;
+		mfTextLeftPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameTextLeftPadding).x;
+		mfTextRightPadding = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameTextRightPadding).x;
 
 		//////////////////////////////////////////////
 		// Tab scroll buttons gfx

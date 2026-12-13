@@ -37,6 +37,7 @@ public:
 
 	void SelectEntry(int alIdx);
 	void Reset();
+	void UpdateLayoutForScreenSize();
 
 protected:
 	void OnInitLayout();

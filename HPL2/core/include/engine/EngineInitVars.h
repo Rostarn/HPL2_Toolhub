@@ -54,6 +54,7 @@ namespace hpl {
 				mlDisplay(0),
 				mlScreenBpp(32),
 				mbFullscreen(false),
+				mbResizable(false),
 				mlMultisampling(0),
 				msWindowCaption(""),
 				mvWindowPosition(-1),
@@ -64,6 +65,7 @@ namespace hpl {
 			int mlDisplay;
 			int mlScreenBpp;
 			bool mbFullscreen;
+			bool mbResizable;
 			int mlMultisampling;
 			tString msWindowCaption;
 			cVector2l mvWindowPosition;

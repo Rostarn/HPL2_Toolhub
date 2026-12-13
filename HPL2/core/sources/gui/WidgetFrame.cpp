@@ -54,9 +54,10 @@ namespace hpl {
 		mpVSlider = NULL;
 		mvMinWidgetCoord = 999999.9f;
 		mvMaxWidgetCoord = -999999.9f;
+		float fSliderW = (mpSkin && mpSkin->IsModernDarkTheme()) ? 14.0f : 18.0f;
 		if(abHScrollBar)
 		{
-			mpHSlider = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal,0,cVector2f(0,18),0, this);
+			mpHSlider = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Horizontal,0,cVector2f(0,fSliderW),0, this);
 			mpHSlider->SetAffectedByScroll(false);
 			mpHSlider->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(OnSliderMove));
 			mpHSlider->SetVisible(false);
@@ -64,7 +65,7 @@ namespace hpl {
 		}
 		if(abVScrollBar)
 		{
-			mpVSlider = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Vertical,0,cVector2f(18,0),0, this);
+			mpVSlider = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Vertical,0,cVector2f(fSliderW,0),0, this);
 			mpVSlider->SetAffectedByScroll(false);
 			mpVSlider->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(OnSliderMove));
 			mpVSlider->SetVisible(false);
@@ -164,21 +165,22 @@ namespace hpl {
 
 	void cWidgetFrame::OnChangeSize()
 	{
+		float fSliderW = (mpSkin && mpSkin->IsModernDarkTheme()) ? 14.0f : 18.0f;
 		if(mpHSlider)
 		{
 			float fSliderSize = mvSize.x;
 			if(mpVSlider&&mpVSlider->IsVisible())
-				fSliderSize-=18;
-			mpHSlider->SetSize(cVector2f(fSliderSize,18));
-			mpHSlider->SetPosition(cVector3f(0,mvSize.y-18,0.7f));
+				fSliderSize-=fSliderW;
+			mpHSlider->SetSize(cVector2f(fSliderSize,fSliderW));
+			mpHSlider->SetPosition(cVector3f(0,mvSize.y-fSliderW,0.7f));
 		}
 		if(mpVSlider)
 		{
 			float fSliderSize = mvSize.y;
 			if(mpHSlider&&mpHSlider->IsVisible())
-				fSliderSize-=18;
-			mpVSlider->SetSize(cVector2f(18,fSliderSize));
-			mpVSlider->SetPosition(cVector3f(mvSize.x-18,0,0.7f));
+				fSliderSize-=fSliderW;
+			mpVSlider->SetSize(cVector2f(fSliderW,fSliderSize));
+			mpVSlider->SetPosition(cVector3f(mvSize.x-fSliderW,0,0.7f));
 		}
 
 		mbScrollBarsNeedUpdate = true;
@@ -246,18 +248,20 @@ namespace hpl {
 			if(mpHSlider)
 			{
 				float fEndCoord = mvMaxWidgetCoord.x-mvSize.x;
-				float fBarSize = mvSize.y*fEndCoord/mvMaxWidgetCoord.y;
+				float fBarSize = (mvMaxWidgetCoord.x > 0.0f) ? (mvSize.x*fEndCoord/mvMaxWidgetCoord.x) : 0.0f;
 				if(bVertActive && mpVSlider)
 					fEndCoord += mpVSlider->GetSize().x;
 
-				mpHSlider->SetMaxValue(cMath::RoundToInt(fEndCoord)+1);
-				mpHSlider->SetBarValueSize(cMath::RoundToInt(fBarSize));
+				mpHSlider->SetMaxValue(fEndCoord > 0.0f ? (cMath::RoundToInt(fEndCoord)+1) : 0);
+				mpHSlider->SetBarValueSize(fBarSize > 0.0f ? cMath::RoundToInt(fBarSize) : 1);
 
-				mpHSlider->SetButtonValueAdd(cMath::RoundToInt(mvSize.x*0.1f));
+				mpHSlider->SetButtonValueAdd(cMath::Max(1, cMath::RoundToInt(mvSize.x*0.1f)));
 				mpHSlider->SetBarClickValueAdd(mpHSlider->GetBarValueSize());
 
 				if(fEndCoord>0 && vLimitOffset.x>fEndCoord)
 					vLimitOffset.x = fEndCoord;
+				else if(fEndCoord<=0)
+					bHoriActive = false;
 
 				if(bHoriActive==false)
 					mpHSlider->SetValue(0);
@@ -275,14 +279,14 @@ namespace hpl {
 			if(mpVSlider)
 			{
 				float fEndCoord = mvMaxWidgetCoord.y-mvSize.y;
-				float fBarSize = mvSize.y*fEndCoord/mvMaxWidgetCoord.y;
+				float fBarSize = (mvMaxWidgetCoord.y > 0.0f) ? (mvSize.y*fEndCoord/mvMaxWidgetCoord.y) : 0.0f;
 				if(bHoriActive && mpHSlider)
 					fEndCoord += mpHSlider->GetSize().y;
 
-				mpVSlider->SetMaxValue(cMath::RoundToInt(fEndCoord)+1);
-				mpVSlider->SetBarValueSize(cMath::RoundToInt(fBarSize));
+				mpVSlider->SetMaxValue(fEndCoord > 0.0f ? (cMath::RoundToInt(fEndCoord)+1) : 0);
+				mpVSlider->SetBarValueSize(fBarSize > 0.0f ? cMath::RoundToInt(fBarSize) : 1);
 
-				mpVSlider->SetButtonValueAdd(cMath::RoundToInt(mvSize.y*0.1f));
+				mpVSlider->SetButtonValueAdd(cMath::Max(1, cMath::RoundToInt(mvSize.y*0.1f)));
 				mpVSlider->SetBarClickValueAdd(mpVSlider->GetBarValueSize());
 
 				if(fEndCoord>0)
@@ -347,8 +351,13 @@ namespace hpl {
 		// Background
 		if(mbDrawBackground)
 		{
-			mpSet->DrawGfx(	mpGfxBackground,GetGlobalPosition() +cVector3f(0,0,mfBackgroundZ),
-				mvSize,mBackGroundColor);
+			// In modern dark theme, mpGfxBackground is already dark slate (not white),
+			// so custom background colors (e.g. Color Picker swatches, dark panels) must
+			// draw via white cGui::mpGfxRect to avoid double-darkening.
+			bool bUseFlatRect = (mpSkin && mpSkin->IsModernDarkTheme() && !(mBackGroundColor == cColor(1,1)));
+			mpSet->DrawGfx(	bUseFlatRect ? cGui::mpGfxRect : mpGfxBackground,
+							GetGlobalPosition() + cVector3f(0,0,mfBackgroundZ),
+							mvSize, mBackGroundColor);
 		}
 	}
 

@@ -382,5 +382,23 @@ AddToolTarget(MaterialEditor
     ${MATERIALEDITOR_BUILDID}
 )
 
+### HPL2_Toolhub (Unified 4-Editor Suite)
+
+set(toolhub_sources
+    ${leveleditor_sources}
+    ${modeleditor_sources}
+    ${particleeditor_sources}
+    ${materialeditor_sources}
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubTheme.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubApp.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubMain.cpp
+)
+list(REMOVE_DUPLICATES toolhub_sources)
+list(FILTER toolhub_sources EXCLUDE REGEX "(LevelEditorMain|ModelEditorMain|ParticleEditorMain|MaterialEditorMain)\\.cpp$")
+
+AddToolTarget(HPL2_Toolhub
+    ${toolhub_sources}
+)
+
 # vim: noet ts=4:
 

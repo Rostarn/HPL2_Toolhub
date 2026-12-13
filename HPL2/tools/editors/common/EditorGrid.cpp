@@ -166,19 +166,41 @@ void cEditorGrid::Draw(cRendererCallbackFunctions *apFunctions, const cVector3f&
 	apFunctions->SetTextureRange(NULL,0);
 	apFunctions->SetMatrix(NULL);
 
+	bool bModernGrid = (mpViewport && mpViewport->GetEditorBase() && mpViewport->GetEditorBase()->GetSkin() &&
+						mpViewport->GetEditorBase()->GetSkin()->IsModernDarkTheme());
+	cColor minorCol = bModernGrid ? cColor(0.19f, 0.22f, 0.27f, 1.0f) : mColor;
+	cColor majorCol = bModernGrid ? cColor(0.29f, 0.33f, 0.42f, 1.0f) : mColor;
+
+	int lLineIdx = 0;
 	while(fCount <= mfSize)
 	{
-		apFunctions->GetLowLevelGfx()->DrawLine(vLineStart1, vLineStart1+vLineEnd1, mColor);
-		apFunctions->GetLowLevelGfx()->DrawLine(vLineStart2, vLineStart2+vLineEnd2, mColor);
+		cColor lineCol = (bModernGrid && (lLineIdx % 4 == 0)) ? majorCol : minorCol;
+		apFunctions->GetLowLevelGfx()->DrawLine(vLineStart1, vLineStart1+vLineEnd1, lineCol);
+		apFunctions->GetLowLevelGfx()->DrawLine(vLineStart2, vLineStart2+vLineEnd2, lineCol);
 
 		vLineStart1 += vAdd1;
 		vLineStart2 += vAdd2;
         
 		fCount += mfSnapSeparation;
+		++lLineIdx;
 	}
 
-	//apFunctions->GetLowLevelGfx()->DrawLine(vAxisStart1, vAxisEnd1, axisColor1);
-	//apFunctions->GetLowLevelGfx()->DrawLine(vAxisStart2, vAxisEnd2, axisColor2);
+	if(bModernGrid)
+	{
+		// Muted modern origin axes (Blender/Unreal-style X=crimson, Y=emerald, Z=cobalt)
+		cColor modAxis1 = axisColor1;
+		cColor modAxis2 = axisColor2;
+		if(axisColor1.r > 0.5f) modAxis1 = cColor(0.76f, 0.30f, 0.32f, 1.0f);
+		else if(axisColor1.g > 0.5f) modAxis1 = cColor(0.30f, 0.72f, 0.44f, 1.0f);
+		else if(axisColor1.b > 0.5f) modAxis1 = cColor(0.30f, 0.52f, 0.85f, 1.0f);
+
+		if(axisColor2.r > 0.5f) modAxis2 = cColor(0.76f, 0.30f, 0.32f, 1.0f);
+		else if(axisColor2.g > 0.5f) modAxis2 = cColor(0.30f, 0.72f, 0.44f, 1.0f);
+		else if(axisColor2.b > 0.5f) modAxis2 = cColor(0.30f, 0.52f, 0.85f, 1.0f);
+
+		apFunctions->GetLowLevelGfx()->DrawLine(vAxisStart1, vAxisEnd1, modAxis1);
+		apFunctions->GetLowLevelGfx()->DrawLine(vAxisStart2, vAxisEnd2, modAxis2);
+	}
 
 	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 }

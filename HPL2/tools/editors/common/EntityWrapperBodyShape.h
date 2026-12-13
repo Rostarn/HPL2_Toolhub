@@ -88,6 +88,15 @@ protected:
 
 //---------------------------------------------------------------
 
+enum eShapeFitAxis
+{
+	eShapeFitAxis_Auto,
+	eShapeFitAxis_X,
+	eShapeFitAxis_Y,
+	eShapeFitAxis_Z,
+	eShapeFitAxis_LastEnum
+};
+
 class cEntityWrapperBodyShape : public iEntityWrapper
 {
 public:
@@ -129,6 +138,20 @@ public:
 
 	iEditorAction* CreateActionCreateBody();
 	static iEditorAction* CreateActionCreateBodyFromShapes(iEditorWorld* apWorld, const tIntList& alstShapeIDs);
+
+	static void GetAllSubMeshesInWorld(iEditorWorld* apWorld, tEntityWrapperList& alstOutSubMeshes);
+	static bool ComputeSubMeshesWorldBounds(const tEntityWrapperList& alstSubMeshes, cVector3f& avOutMin, cVector3f& avOutMax);
+	static void ComputeFittedShapeTransform(const cVector3f& avMin, const cVector3f& avMax,
+											eEditorBodyShape aShapeType, eShapeFitAxis aAxis,
+											cVector3f& avOutPos, cVector3f& avOutRot, cVector3f& avOutScale);
+	static iEditorAction* CreateActionFitShapeToSubMeshes(iEditorWorld* apWorld,
+														  const tEntityWrapperList& alstSubMeshes,
+														  eEditorBodyShape aShapeType,
+														  eShapeFitAxis aAxis,
+														  bool abCreateBodyAndAttach);
+	static iEditorAction* CreateActionCenterShapesOnSubMeshes(iEditorWorld* apWorld,
+															  const tIntList& alstShapeIDs,
+															  const tEntityWrapperList& alstSubMeshes);
 protected:
 	void OnSetSelected(bool abX);
 

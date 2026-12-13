@@ -34,16 +34,22 @@ IF(APPLE)
         SET(PRIVATE_LIB_SUFFIX "lib/macosx")
     endif()
 ELSEIF(LINUX)
-    SET(PRIVATE_LIB_SUFFIX "lib/linux")
+    if(CMAKE_SIZEOF_VOID_P MATCHES "8" AND NOT(FORCE32))
+        SET(PRIVATE_LIB_SUFFIX "lib/linux/lib64")
+    else()
+        SET(PRIVATE_LIB_SUFFIX "lib/linux/lib")
+    endif()
     SET(PRIVATE_LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../dependencies CACHE PATH "")
 ENDIF()
 
 OPTION(USE_SDL2 "Use SDL2 instead of SDL1.2" ON)
+OPTION(USE_FBX "Enable FBX mesh loader (requires Autodesk FBX SDK 2012)" OFF)
 
 add_subdirectory(../dependencies/OALWrapper OALWrapper)
 
 SET(HPL2_DEFINES
     PUBLIC $<$<BOOL:${USE_SDL2}>:USE_SDL2>
+    PUBLIC $<$<BOOL:${USE_FBX}>:USE_FBX>
 )
 
 add_definitions(
@@ -151,8 +157,10 @@ file(GLOB impl_sources RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
     sources/impl/MeshLoaderColladaHelpers.cpp
     sources/impl/MeshLoaderColladaLoader.cpp
     sources/impl/MeshLoaderMSH.cpp
-    sources/impl/MeshLoaderFBX.cpp
 )
+if(USE_FBX)
+    list(APPEND impl_sources sources/impl/MeshLoaderFBX.cpp)
+endif()
 
 IF(APPLE)
     LIST(APPEND impl_sources
@@ -195,7 +203,7 @@ function(GenerateBuildID outvar idname includedir sourcedir)
             ${sourcedir}/BuildID_${idname}_${BUILDID_SUFFIX}.cpp
             ${includedir}/BuildID_${idname}.h
         COMMAND
-            ${BUILDID_BIN}
+            perl ${BUILDID_BIN}
         ARGS
             ${idname} ${includedir} ${sourcedir}
     )
@@ -239,7 +247,11 @@ source_group("Platform" REGULAR_EXPRESSION "\\/impl\\/Platform.+")
 
 FindPrebuiltLibrary(NEWTON_LIBRARY Newton)
 FindPrebuiltLibrary(ANGELSCRIPT_LIBRARY angelscript)
-FindPrebuiltLibrary(FBX_LIBRARY fbxsdk-2012.2-static)
+if(USE_FBX)
+    FindPrebuiltLibrary(FBX_LIBRARY fbxsdk-2012.2-static)
+else()
+    set(FBX_LIBRARY "")
+endif()
 FindPrebuiltLibrary(GLEW_LIBRARY GLEW)
 FindPrebuiltLibrary(THEORA_LIBRARY theora)
 FindPrebuiltLibrary(DEVIL_LIBRARY IL)
@@ -344,7 +356,9 @@ FUNCTION(AddTestTarget target_name)
     )
 ENDFUNCTION()
 
-add_subdirectory(../tests tests)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../tests/CMakeLists.txt")
+    add_subdirectory(../tests tests)
+endif()
 add_subdirectory(../tools tools)
 
 

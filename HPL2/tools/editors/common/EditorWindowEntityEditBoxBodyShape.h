@@ -30,6 +30,7 @@ using namespace hpl;
 class iEntityWrapper;
 
 class cEditorEditModeSelect;
+class cEntitySelectorHighlighter;
 
 class cEntityWrapperBodyShape;
 
@@ -46,9 +47,13 @@ protected:
 	void OnUpdate(float afTimeStep);
 
 	void AddButtonBody(cWidgetTab* apParentTab);
+	void PopulateSubMeshList();
 	
 	bool Button_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Button_OnPressed);
+
+	bool SubMesh_OnPick(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SubMesh_OnPick);
 
 	//////////////////////////////////
 	// Data
@@ -56,6 +61,13 @@ protected:
 	cWidgetTab* mpTabBodyShape;
 
 	cWidgetButton* mvButtons[2];
+
+	cWidgetGroup* mpGCenterSubMesh;
+	cWidgetComboBox* mpCBSubMeshes;
+	cWidgetButton* mpBCenterSubMesh;
+	cWidgetButton* mpBPickSubMesh;
+	cEntitySelectorHighlighter* mpSubMeshHighlighter;
+	tIntVec mvSubMeshIDs;
 
 	cEntityWrapperBodyShape* mpEntity;
 

@@ -47,11 +47,29 @@ protected:
 	void OnUpdate(float afTimeStep);
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
+	void AddPathNodeGeneratorControls(cWidgetTab* apParentTab, const cVector3f& avPos);
+	void UpdatePathNodeGeneratorUI();
+	void CollectContainedPathNodes(std::vector<iEntityWrapper*>& avOutNodes);
+	void GenerateScatteredPositions(int alCount, bool abOnFloor, std::vector<cVector3f>& avOutPositions);
+	void PlaceNewPathNodes();
+
+	bool PathNodeGen_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PathNodeGen_OnPressed);
+
 	cWidgetTab* mpTabGeneral;
 	cWidgetTab* mpTabArea;
 
 	cEditorInputEnum* mpInpType;
 	cEditorInputFile* mpInpMesh;
+
+	// PathNode_Area generator controls
+	cWidgetGroup* mpGPathNodeGen;
+	cWidgetLabel* mpLPathNodeCount;
+	cEditorInputNumber* mpInpNodeCount;
+	cEditorInputBool* mpInpPlaceOnFloor;
+	cWidgetButton* mpBPlaceNodes;
+	cWidgetButton* mpBRandomizeNodes;
+	cWidgetButton* mpBClearNodes;
 
 	cEntityWrapperArea* mpEntity;
 };

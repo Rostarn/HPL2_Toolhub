@@ -107,7 +107,7 @@ namespace hpl {
 
 		bool Init(	int alWidth, int alHeight, int alDisplay, int alBpp, int abFullscreen, int alMultisampling,
 					eGpuProgramFormat aGpuProgramFormat,const tString& asWindowCaption,
-					const cVector2l &avWindowPos);
+					const cVector2l &avWindowPos, bool abResizable=false);
 
 		eGpuProgramFormat GetGpuProgramFormat(){ return mGpuProgramFormat;}
 
@@ -140,6 +140,9 @@ namespace hpl {
 
 		cVector2f GetScreenSizeFloat();
 		const cVector2l& GetScreenSizeInt();
+
+		void OnWindowResized(int alWidth, int alHeight);
+		bool ConsumeWindowResized(cVector2l& avNewSize);
 		
 		/////////////////////////////////////////////////////
 		/////////////// DATA CREATION //////////////////////
@@ -378,6 +381,7 @@ namespace hpl {
 		SDL_Surface *mpScreen;
 #endif
         bool mbGrab;
+        bool mbWindowResized;
 		
 		//////////////////////////////////////
 		//Vertex Array variables

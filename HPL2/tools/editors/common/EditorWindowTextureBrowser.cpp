@@ -307,7 +307,7 @@ cTextureBrowserIcon::cTextureBrowserIcon(cEditorWindowTextureBrowser* apBrowser,
 	mpIconBG->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(Frame_OnMouseUp));
 	mpIconBG->AddCallback(eGuiMessage_MouseDoubleClick, this, kGuiCallback(Frame_OnDoubleClick));
 	mpIconBG->SetBackgroundZ(0);
-	mpIconBG->SetBackGroundColor(cColor(1,1));
+	mpIconBG->SetBackGroundColor(mpSet->GetSkin()->IsModernDarkTheme() ? cColor(0.145f, 0.165f, 0.208f, 1.0f) : cColor(1,1));
 	
 	///////////////////////////
 	// File name label
@@ -585,7 +585,7 @@ void cEditorWindowTextureBrowser::OnInitLayout()
 
 	mpFrameTextures = mpSet->CreateWidgetFrame(cVector3f(175,60,1),cVector2f(600,425), true, mpWindow, false, true);
 	mpFrameTextures->SetBackgroundZ(0);
-	mpFrameTextures->SetBackGroundColor(cColor(0.4f,1));
+	mpFrameTextures->SetBackGroundColor(mpSet->GetSkin()->IsModernDarkTheme() ? cColor(0.078f, 0.090f, 0.118f, 1.0f) : cColor(0.4f,1));
 	mpFrameTextures->SetDrawBackground(true);
 	mpFrameTextures->AddCallback(eGuiMessage_MouseUp,this,kGuiCallback(Frame_OnClick));
 

@@ -101,6 +101,94 @@ iEntityWrapperAggregate* cEditorActionCompoundObjectRemoveEntities::GetAggregate
 	return GetCompoundObject(apEntity);
 }
 
+//---------------------------------------------------------------------
+//---------------------------------------------------------------------
+//---------------------------------------------------------------------
+
+cEditorActionPlaceCompound::cEditorActionPlaceCompound(iEditorWorld* apEditorWorld,
+													   const tString& asFilePath,
+													   int alSourceMapCompoundID,
+													   const cVector3f& avTargetPos,
+													   const cVector3f& avTargetRot)
+	: iEditorActionWorldModifier("Place Compound", apEditorWorld)
+{
+	msFilePath = asFilePath;
+	mlSourceMapCompoundID = alSourceMapCompoundID;
+	mvTargetPos = avTargetPos;
+	mvTargetRot = avTargetRot;
+}
+
+cEditorActionPlaceCompound::~cEditorActionPlaceCompound()
+{
+}
+
+void cEditorActionPlaceCompound::DoModify()
+{
+	mlstPlacedIDs.clear();
+
+	if(msFilePath != "")
+	{
+		mpEditorWorld->ImportObjectsAtPosition(msFilePath, mvTargetPos, mvTargetRot, mlstPlacedIDs, true);
+		mpEditorWorld->GetEditor()->SetLayoutNeedsUpdate(true);
+		return;
+	}
+
+	// Stamp a copy of an existing compound already in the current map
+	if(mlSourceMapCompoundID != -1)
+	{
+		iEntityWrapper* pSrc = mpEditorWorld->GetEntity(mlSourceMapCompoundID);
+		if(pSrc && pSrc->GetTypeID() == eEditorEntityType_Compound)
+		{
+			tWString sHomeDir = mpEditorWorld->GetEditor()->GetHomeDir();
+			if(cPlatform::FolderExists(sHomeDir)==false)
+				cPlatform::CreateFolder(sHomeDir);
+			tWString sTempPath = cString::AddSlashAtEndW(sHomeDir) + _W("_toolhub_temp_compound.expobj");
+			tEntityWrapperList lstSrc;
+			lstSrc.push_back(pSrc);
+			mpEditorWorld->ExportObjects(cString::To8Char(sTempPath), lstSrc);
+			mpEditorWorld->ImportObjectsAtPosition(cString::To8Char(sTempPath), mvTargetPos, mvTargetRot, mlstPlacedIDs, true);
+			cPlatform::RemoveFile(sTempPath);
+			mpEditorWorld->GetEditor()->SetLayoutNeedsUpdate(true);
+		}
+	}
+}
+
+void cEditorActionPlaceCompound::UndoModify()
+{
+	cEditorSelection* pSel = mpEditorWorld->GetEditor()->GetSelection();
+
+	// Destroy placed compounds and all their child components cleanly
+	for(tIntListIt it = mlstPlacedIDs.begin(); it != mlstPlacedIDs.end(); ++it)
+	{
+		iEntityWrapper* pEnt = mpEditorWorld->GetEntity(*it);
+		if(pEnt==NULL) continue;
+
+		if(pSel && pSel->HasEntity(pEnt))
+			pSel->RemoveEntity(pEnt);
+
+		if(pEnt->GetTypeID() == eEditorEntityType_Compound)
+		{
+			cEntityWrapperCompoundObject* pComp = (cEntityWrapperCompoundObject*)pEnt;
+			tEntityWrapperList lstChildren = pComp->GetComponents();
+			for(tEntityWrapperListIt itC = lstChildren.begin(); itC != lstChildren.end(); ++itC)
+			{
+				iEntityWrapper* pChild = *itC;
+				if(pChild)
+				{
+					pComp->RemoveComponent(pChild);
+					if(pSel && pSel->HasEntity(pChild))
+						pSel->RemoveEntity(pChild);
+					mpEditorWorld->DestroyEntityWrapper(pChild);
+				}
+			}
+		}
+
+		mpEditorWorld->DestroyEntityWrapper(pEnt);
+	}
+	mlstPlacedIDs.clear();
+	mpEditorWorld->GetEditor()->SetLayoutNeedsUpdate(true);
+}
+
 /*
 void cEditorActionCompoundObjectRemoveEntities::DoModify()
 {

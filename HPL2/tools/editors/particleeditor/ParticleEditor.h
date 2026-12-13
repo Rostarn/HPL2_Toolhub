@@ -17,8 +17,8 @@
  * along with Amnesia: The Dark Descent.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef LEVEL_EDITOR_H
-#define LEVEL_EDITOR_H
+#ifndef PARTICLE_EDITOR_H
+#define PARTICLE_EDITOR_H
 
 #include "hpl.h"
 
@@ -84,6 +84,8 @@ protected:
 	cWidgetMainMenu* CreateMainMenu();
 	void SetUpWindowAreas();
 	void CreateViewports();
+	void ResizeViewports();
+	void OnResizeLayout();
 
 	void OnSetUpDirectories();
 
@@ -134,5 +136,5 @@ protected:
 
 //----------------------------------------------------------
 
-#endif //LEVEL_EDITOR_H
+#endif //PARTICLE_EDITOR_H
 

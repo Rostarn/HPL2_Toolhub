@@ -44,6 +44,7 @@ public:
 							iEditorWorld* apEditorWorld);
 
 	void DrawObjectPreview(cEditorWindowViewport* apViewport, cRendererCallbackFunctions *apFunctions, const cMatrixf& amtxTransform, bool abPreCreationActive);
+	void OnViewportMouseUp(int alButtons);
 
 	iEntityWrapperType* GetType();
 	iEntityWrapperType* GetTypeFromEntFile(const tString& asFile);

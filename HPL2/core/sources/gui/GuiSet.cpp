@@ -100,7 +100,7 @@ namespace hpl {
 	//-----------------------------------------------------------------------
 	
 	bool cGuiRenderObjectCompare::operator()(	const cGuiRenderObject& aObjectA, 
-												const cGuiRenderObject& aObjectB)
+												const cGuiRenderObject& aObjectB) const
 	{
 		//Z
 		float fZA = aObjectA.mvPos.z;
@@ -583,6 +583,7 @@ namespace hpl {
 							float afRotationAngle, 
 							bool abUseCustomPivot, const cVector3f& avCustomPivot)
 	{
+		if(apGfx==NULL) return;
 		if(mpCurrentClipRegion==NULL) return;
 		if(mpCurrentClipRegion->mRect.w ==0 || mpCurrentClipRegion->mRect.h==0) return;
 
@@ -1273,6 +1274,8 @@ namespace hpl {
 		mfVirtualMinZ = afMinZ;
 		mfVirtualMaxZ = afMaxZ;
 		mvVirtualSizeOffset = avOffset;
+		if(mpWidgetRoot)
+			mpWidgetRoot->SetSize(mvVirtualSize);
 	}
 
 	//-----------------------------------------------------------------------
@@ -1293,7 +1296,7 @@ namespace hpl {
 		if(mpFocusedWidget)
 			mpFocusedWidget->GetFocus(data);
 		
-		if(pOldFocus)
+		if(pOldFocus && IsValidWidget(pOldFocus))
 			pOldFocus->ProcessMessage(eGuiMessage_LostFocus, data);
 	}
 
@@ -1470,6 +1473,12 @@ namespace hpl {
 			vPos.x -= apFont->GetLength(avSize, apString);
 		}
 
+		if(mpSkin && mpSkin->IsModernDarkTheme())
+		{
+			vPos.x = floorf(vPos.x + 0.5f);
+			vPos.y = floorf(vPos.y + 0.5f);
+		}
+
 		//////////////////////////////////////////////////////
 		// Iterate the characters in string until NULL is found
 		while(apString[lCount] != 0)
@@ -1493,7 +1502,9 @@ namespace hpl {
 				cVector2f vOffset(pGlyph->mvOffset * avSize);
 				cVector2f vSize(pGlyph->mvSize * avSize);// *apFont->GetSizeRatio());
 
-				DrawGfx(pGlyph->mpGuiGfx,vPos + vOffset,vSize,aColor,aMaterial);
+				// Keep exact floating-point offset from the snapped string baseline
+				// so adjacent glyphs never bounce vertically ("wave" artifact).
+				DrawGfx(pGlyph->mpGuiGfx, vPos + vOffset, vSize, aColor, aMaterial);
 
 				vPos.x += pGlyph->mfAdvance*avSize.x; 
 			}
@@ -2131,9 +2142,9 @@ namespace hpl {
 
 			bRet = ExecShortcut(tData.mKeyPress);
 
-			// Restore focus if shortcut did not set own
-			if(mpFocusedWidget==NULL)
-                SetFocusedWidget(pFocusedWidget);
+			// Restore focus if shortcut did not set own (verify widget was not destroyed by shortcut)
+			if(mpFocusedWidget==NULL && pFocusedWidget!=NULL)
+                SetFocusedWidget(pFocusedWidget, true);
 		}
 		
 		if(bRet==false)
@@ -2463,7 +2474,10 @@ namespace hpl {
 			{
 				cVector3f vPos = mpFocusedWidget->GetGlobalPosition();
 				vPos.z = mfMouseZ-1.0f;
-				DrawGfx(cGui::mpGfxRect, vPos, mpFocusedWidget->GetSize(), cColor(0.8f,0.2f));
+				cColor focusCol = (mpSkin && mpSkin->IsModernDarkTheme())
+					? cColor(0.231f, 0.510f, 0.965f, 0.22f)
+					: cColor(0.8f, 0.2f);
+				DrawGfx(cGui::mpGfxRect, vPos, mpFocusedWidget->GetSize(), focusCol);
 			}
 		}
 		
@@ -2520,19 +2534,26 @@ namespace hpl {
 					pFont->GetWordWrapRows(fMaxTextLength, mvFontSize.y+2, mvFontSize, sTipText, &vRows);
 					int lRows = (int)vRows.size();
 
-					cVector3f vPos = mvMousePos + mpGfxCurrentPointer->GetImageSize();
+					cVector2f vPointerOffset = mpGfxCurrentPointer ? mpGfxCurrentPointer->GetImageSize() : cVector2f(14, 18);
+					cVector3f vPos = mvMousePos + vPointerOffset;
 					vPos.z = mfMouseZ - 2;
 
-					cVector2f vToolTipSize = cVector2f( cMath::Min(fTextLength, fMaxTextLength), 
-														lRows*(mvFontSize.y+2) -2 +3 +3);
+					bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+					float fPadX = bModern ? 8.0f : 3.0f;
+					float fPadY = bModern ? 5.0f : 3.0f;
+					float fTextLenWithPad = mpLabelToolTip->GetDefaultFontType()->GetLength(mvFontSize, sTipText.c_str()) + fPadX * 2.0f;
+					cVector2f vToolTipSize = cVector2f( cMath::Min(fTextLenWithPad, fMaxTextLength), 
+														lRows*(mvFontSize.y+2) - 2 + fPadY * 2.0f);
 
 					mpLabelToolTip->SetText(sTipText);
-					mpLabelToolTip->SetSize(vToolTipSize);
+					mpLabelToolTip->SetSize(vToolTipSize - cVector2f(fPadX, 0));
 
 					if(vPos.x + vToolTipSize.x > mvVirtualSize.x)
 						vPos.x = mvVirtualSize.x-vToolTipSize.x;
 					if(vPos.y + vToolTipSize.y > mvVirtualSize.y)
 						vPos.y = mvVirtualSize.y-vToolTipSize.y;
+					if(vPos.x < 2) vPos.x = 2;
+					if(vPos.y < 2) vPos.y = 2;
 
 					mpFrameToolTip->SetGlobalPosition(vPos);
 					mpFrameToolTip->SetSize(vToolTipSize);
@@ -2560,18 +2581,21 @@ namespace hpl {
 
 	void cGuiSet::CreateToolTipWidgets()
 	{
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 		mpFrameToolTip = CreateWidgetFrame(0,0,false);
-		mpFrameToolTip->SetBackGroundColor(cColor(0,1));
+		mpFrameToolTip->SetBackGroundColor(bModern ? cColor(0.255f, 0.294f, 0.376f, 1.0f) : cColor(0,1));
 		mpFrameToolTip->SetDrawBackground(true);
 		mpFrameToolTip->SetEnabled(false);
 		mpFrameToolTip->SetVisible(false);
 
 		mpFrameBGToolTip = CreateWidgetFrame(cVector3f(1,1,0.1f),0,false,mpFrameToolTip);
-		mpFrameBGToolTip->SetBackGroundColor(cColor(1,1,0.882f,1));
+		mpFrameBGToolTip->SetBackGroundColor(bModern ? cColor(0.094f, 0.106f, 0.137f, 0.98f) : cColor(1,1,0.882f,1));
 		mpFrameBGToolTip->SetDrawBackground(true);
 
-		mpLabelToolTip = CreateWidgetLabel(cVector3f(3,2,0.1f),0,_W(""), mpFrameToolTip);
-		mpLabelToolTip->SetDefaultFontSize(12);
+		mpLabelToolTip = CreateWidgetLabel(bModern ? cVector3f(8,4,0.2f) : cVector3f(3,2,0.1f), 0, _W(""), mpFrameToolTip);
+		mpLabelToolTip->SetDefaultFontSize(bModern ? 12.5f : 12.0f);
+		if(bModern)
+			mpLabelToolTip->SetDefaultFontColor(cColor(0.92f, 0.94f, 0.97f, 1.0f));
 		mpLabelToolTip->SetWordWrap(true);
 	}
 

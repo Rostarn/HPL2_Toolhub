@@ -52,6 +52,7 @@ namespace hpl {
 		mpCallback = apCallback;
 		mpCallbackObject = apCallbackObject;
 
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 		cGuiSkinFont *pFont = mpSkin->GetFont(eGuiSkinFont_Default);
 		
 		float fWindowMinLength = pFont->mpFont->GetLength(pFont->mvSize,asLabel.c_str());
@@ -59,13 +60,22 @@ namespace hpl {
 
 		if(fTextLength > fWindowMinLength) fWindowMinLength = fTextLength;
 
-		float fWindowWidth = fWindowMinLength+40 > 200 ? fWindowMinLength+40 : 200;
+		float fMaxWidth = bModern ? 460.0f : 10000.0f;
+		float fWindowWidth = fWindowMinLength + 48 > 260 ? fWindowMinLength + 48 : 260;
+		if(fWindowWidth > fMaxWidth) fWindowWidth = fMaxWidth;
 
 		cVector2f vVirtSize = mpSet->GetVirtualSize();
 
-		float fWindowHeight = 90 + pFont->mvSize.y;
+		tWStringVec vWrappedRows;
+		pFont->mpFont->GetWordWrapRows(fWindowWidth - 40.0f, pFont->mvSize.y + 4.0f, pFont->mvSize, asText, &vWrappedRows);
+		int lRows = cMath::Max(1, (int)vWrappedRows.size());
+		float fTextBlockH = lRows * (pFont->mvSize.y + 4.0f);
+
+		float fTextTop = bModern ? 44.0f : 30.0f;
+		float fBtnTop = fTextTop + fTextBlockH + (bModern ? 18.0f : 20.0f);
+		float fWindowHeight = fBtnTop + 44.0f;
 		
-		cVector3f vPos = cVector3f(vVirtSize.x/2 - fWindowWidth/2,vVirtSize.y/2- fWindowHeight/2,100);
+		cVector3f vPos = cVector3f(vVirtSize.x/2 - fWindowWidth/2, vVirtSize.y/2 - fWindowHeight/2, mpSet->GetPopUpZ());
 
 		//////////////////////////
 		// Window
@@ -77,8 +87,8 @@ namespace hpl {
 		// Buttons
 		if(asButton2 == _W(""))
 		{
-			vPos = cVector3f(fWindowWidth/2 - 40, 50 + pFont->mvSize.y,1);
-			mvButtons[0] = mpSet->CreateWidgetButton(vPos,cVector2f(80,30),asButton1,mpWindow);
+			vPos = cVector3f(fWindowWidth/2 - 44, fBtnTop, 1);
+			mvButtons[0] = mpSet->CreateWidgetButton(vPos, cVector2f(88, 28), asButton1, mpWindow);
 			mvButtons[0]->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(ButtonPress));
 			mvButtons[0]->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(GamepadButtonPress));
 			mvButtons[0]->SetGlobalUIInputListener(true);
@@ -87,14 +97,14 @@ namespace hpl {
 		}
 		else
 		{
-			vPos = cVector3f(fWindowWidth/2 - (80*2+20)/2, 50 + pFont->mvSize.y,1);
-			mvButtons[0] = mpSet->CreateWidgetButton(vPos,cVector2f(80,30),asButton1,mpWindow);
+			vPos = cVector3f(fWindowWidth/2 - (88*2+16)/2, fBtnTop, 1);
+			mvButtons[0] = mpSet->CreateWidgetButton(vPos, cVector2f(88, 28), asButton1, mpWindow);
 			mvButtons[0]->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(ButtonPress));
 			mvButtons[0]->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(GamepadButtonPress));
 			mvButtons[0]->SetGlobalUIInputListener(true);
 
-			vPos.x += 80+20;
-			mvButtons[1] = mpSet->CreateWidgetButton(vPos,cVector2f(80,30),asButton2,mpWindow);
+			vPos.x += 88+16;
+			mvButtons[1] = mpSet->CreateWidgetButton(vPos, cVector2f(88, 28), asButton2, mpWindow);
 			mvButtons[1]->AddCallback(eGuiMessage_ButtonPressed,this, kGuiCallback(ButtonPress));
 			mvButtons[1]->AddCallback(eGuiMessage_UIButtonPress,this, kGuiCallback(GamepadButtonPress));
 			mvButtons[1]->SetGlobalUIInputListener(true);
@@ -104,13 +114,12 @@ namespace hpl {
 
 		}
 
-		SetUpDefaultFocus(mvButtons[0]);
-		
 		//////////////////////////
 		// Label
-		vPos = cVector3f(20, 30,1);
-		mpLabel = mpSet->CreateWidgetLabel(vPos,cVector2f(fWindowWidth-10,pFont->mvSize.y),
-											asText,mpWindow);
+		vPos = cVector3f(20, fTextTop, 1);
+		mpLabel = mpSet->CreateWidgetLabel(vPos, cVector2f(fWindowWidth - 40, fTextBlockH + 4),
+											asText, mpWindow);
+		mpLabel->SetWordWrap(true);
 
 		SetUpDefaultFocus(mvButtons[0]);
 	}

@@ -353,10 +353,11 @@ namespace hpl {
 				cVector2f vWidth = cVector2f(mvSize.x-mfSliderWidth,1);
 				cVector2f vHeight = cVector2f(1, mvDefaultFontSize.y);
 
-				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner, vWidth, cColor(0.3f, 0.4));
-				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner+cVector3f(0,vHeight.y,0), vWidth, cColor(0.3f, 0.4));
-				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner, vHeight, cColor(0.3f, 0.4));
-				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner+cVector3f(vHeight.x,0,0), vHeight, cColor(0.3f, 0.4));
+				cColor focusCol = mpSkin->IsModernDarkTheme() ? cColor(0.23f, 0.51f, 0.96f, 0.85f) : cColor(0.3f, 0.4);
+				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner, vWidth, focusCol);
+				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner+cVector3f(0,vHeight.y,0), vWidth, focusCol);
+				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner, vHeight, focusCol);
+				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner+cVector3f(vWidth.x,0,0), vHeight, focusCol);
 			}
 		}
 

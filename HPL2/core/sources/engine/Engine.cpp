@@ -280,7 +280,8 @@ namespace hpl {
 							apVars->mGraphics.mGpuProgramFormat,
 							apVars->mGraphics.msWindowCaption,
 							apVars->mGraphics.mvWindowPosition,
-							mpResources,alHplSetupFlags);
+							mpResources,alHplSetupFlags,
+							apVars->mGraphics.mbResizable);
 		
 		//Init Sound
 		mpSound->Init(mpResources, apVars->mSound.mlSoundDeviceID,

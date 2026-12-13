@@ -57,10 +57,99 @@ protected:
 
 	bool WindowSpecificInputCallback(iEditorInput*);
 
+	bool MatSet_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(MatSet_OnChange);
+
+	bool Search_OnTextChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Search_OnTextChange);
+
+	bool ClearSearch_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ClearSearch_OnPressed);
+
+	bool MatList_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(MatList_OnChange);
+
+	bool Fav_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Fav_OnPressed);
+
+	bool AddToGroup_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AddToGroup_OnPressed);
+
+	bool NewGroup_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NewGroup_OnPressed);
+
+	bool DelGroup_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(DelGroup_OnPressed);
+
+	bool ViewMode_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ViewMode_OnPressed);
+
+	bool ThumbCanvas_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ThumbCanvas_OnDraw);
+
+	bool ThumbCanvas_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ThumbCanvas_OnMouseDown);
+
+	bool ThumbCanvas_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ThumbCanvas_OnMouseMove);
+
+	bool ThumbCanvas_OnMouseLeave(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ThumbCanvas_OnMouseLeave);
+
+	void BuildMatSetList();
+	void UpdateMatList();
+	void SelectMaterialAtIndex(int alIdx);
+	void RebuildThumbGridLayout();
+	void ClearThumbCache();
+	int HitTestThumbTile(const cVector2f& avGlobalMousePos) const;
+	void ApplyViewMode();
+	cGuiGfxElement* LoadMaterialThumbnailGfx(const tWString& asMatRelPath);
+	void UpdateFavGroupButtons();
+	void CollectMatsRecursive(const tWString& asDir, tWStringVec& avOutPaths, int alDepth);
+	bool IsPersonalGroupSelected(tWString& asOutGroup) const;
+	bool GetActiveMatInfo(tWString& asOutKey, tWString& asOutSet, tWString& asOutLabel);
+
 	////////////////////////////////////////////////////
 	// Data
 	
-	// Layout stuff
+	// Material Browser
+	cWidgetGroup* mpGMaterialBrowser;
+	cWidgetComboBox* mpCBMatSets;
+	cWidgetButton* mpButtonViewMode;
+	cWidgetTextBox* mpSearchBox;
+	cWidgetButton* mpButtonClearSearch;
+	cWidgetListBox* mpListMaterials;
+	cWidgetFrame* mpThumbFrame;
+	cWidgetFrame* mpThumbCanvas;
+	cWidgetButton* mpButtonFav;
+	cWidgetButton* mpButtonAddToGroup;
+	cWidgetTextBox* mpGroupNameBox;
+	cWidgetButton* mpButtonNewGroup;
+	cWidgetButton* mpButtonDelGroup;
+
+	tWStringVec mvTextureDirs;
+	tWStringVec mvTextureDirLabels;
+	tWStringVec mvListedMatPaths;
+	tWStringVec mvRecentMaterials;
+	tWString msSearch;
+
+	struct sMatThumbTile
+	{
+		int mlListIndex;
+		bool mbIsHeader;
+		bool mbIsFavorite;
+		cVector2f mvPos;
+		cVector2f mvSize;
+		tWString msLabel;
+		tWString msFullLabel;
+		tWString msMatRelPath;
+		cGuiGfxElement* mpThumbGfx;
+		bool mbThumbLoaded;
+	};
+	std::vector<sMatThumbTile> mvThumbTiles;
+	bool mbThumbnailView;
+	int mlHoveredTileIdx;
+
 	// General
 	cEditorInputEnum* mpInpPrimitiveType;
 	cEditorInputFile* mpInputMaterial;

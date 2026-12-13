@@ -29,6 +29,7 @@
 #include "gui/WidgetLabel.h"
 
 #include "graphics/FontData.h"
+#include "math/Math.h"
 
 
 
@@ -70,7 +71,8 @@ namespace hpl {
 	void cWidgetGroup::SetDefaultFontSize(const cVector2f& avSize)
 	{
 		iWidget::SetDefaultFontSize(avSize);
-		mpHeader->SetDefaultFontSize(avSize);
+		if(mpHeader)
+			mpHeader->SetDefaultFontSize(avSize);
 	}
 
 	//-----------------------------------------------------------------------
@@ -86,6 +88,8 @@ namespace hpl {
 		mpHeader = mpSet->CreateWidgetLabel(cVector3f(mfHeaderOffset,-mpDefaultFont->mvSize.y*0.5f,0.1f),0, msText, this);
 		mpHeader->SetTextAlign(eFontAlign_Left);
 		mpHeader->SetAutogenerateSize(true);
+		if(mpSkin && mpSkin->IsModernDarkTheme())
+			mpHeader->SetDefaultFontColor(cColor(0.68f, 0.74f, 0.85f, 1.0f));
 
 		OnChangeText();
 	}
@@ -170,12 +174,26 @@ namespace hpl {
 					mvGfxCorners[0]->GetActiveSize().y)));
 
 				//Up
-				mpSet->DrawGfx(mvGfxBorders[2], 
-								cVector3f(mvGfxCorners[0]->GetActiveSize().x,0,0), 
-								cVector2f(fPreHeaderWidth-4, mvGfxBorders[2]->GetActiveSize().y));
-				mpSet->DrawGfx(mvGfxBorders[2], 
-								vPostHeaderPos+cVector3f(4,0,0) , 
-								cVector2f(fPostHeaderWidth-mvGfxCorners[1]->GetActiveSize().x-4, mvGfxBorders[2]->GetActiveSize().y));
+				if(msText.empty() || mpHeader == NULL)
+				{
+					mpSet->DrawGfx(mvGfxBorders[2],
+									cVector3f(mvGfxCorners[0]->GetActiveSize().x, 0, 0),
+									cVector2f(cMath::Max(0.0f, mvSize.x - mvGfxCorners[0]->GetActiveSize().x - mvGfxCorners[1]->GetActiveSize().x),
+											  mvGfxBorders[2]->GetActiveSize().y));
+				}
+				else
+				{
+					float fPreW = cMath::Max(0.0f, fPreHeaderWidth - 4.0f);
+					float fPostW = cMath::Max(0.0f, fPostHeaderWidth - mvGfxCorners[1]->GetActiveSize().x - 4.0f);
+					if(fPreW > 0.0f)
+						mpSet->DrawGfx(mvGfxBorders[2], 
+										cVector3f(mvGfxCorners[0]->GetActiveSize().x,0,0), 
+										cVector2f(fPreW, mvGfxBorders[2]->GetActiveSize().y));
+					if(fPostW > 0.0f)
+						mpSet->DrawGfx(mvGfxBorders[2], 
+										vPostHeaderPos+cVector3f(4,0,0) , 
+										cVector2f(fPostW, mvGfxBorders[2]->GetActiveSize().y));
+				}
 
 				//Down
 				mpSet->DrawGfx(	mvGfxBorders[3],

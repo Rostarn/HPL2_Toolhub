@@ -125,6 +125,7 @@ void cEditorWindowCombine::OnInitLayout()
 
 	// List all static objects combined here
 	mpLBStaticObjects = mpSet->CreateWidgetListBox(vPos, cVector2f(160, 300), mpBGFrame);
+	mpLBStaticObjects->SetBackgroundZ(0.001f);
 }
 
 //-------------------------------------------------------------
@@ -173,7 +174,9 @@ bool cEditorWindowCombine::ButtonPressed(iWidget* apWidget, const cGuiMessageDat
 	}
 	else if(apWidget==mpBRemComb)
 	{
-		pEditMode->RemoveCombo(mvComboIDs[mpInpCombinations->GetValue()]);
+		int lIdx = mpInpCombinations->GetValue();
+		if(lIdx >= 0 && lIdx < (int)mvComboIDs.size())
+			pEditMode->RemoveCombo(mvComboIDs[lIdx]);
 	}
 	return true;
 }

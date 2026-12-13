@@ -355,8 +355,19 @@ cWidgetMainMenu* cParticleEditor::CreateMainMenu()
 
 void cParticleEditor::SetUpWindowAreas()
 {
-	SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(512, mpMainMenu->GetSize().y+3,1));
-	SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(512));
+	float fTop = mfTopOffset + mpMainMenu->GetSize().y + 3;
+	if(mbToolhubManaged)
+	{
+		SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(516, fTop, 1));
+		float fW = mvScreenSize.x - 520;
+		float fH = mvScreenSize.y - fTop - 6;
+		SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(fW > 320 ? fW : 320, fH > 320 ? fH : 320));
+	}
+	else
+	{
+		SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(512, fTop, 1));
+		SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(512));
+	}
 }
 
 void cParticleEditor::CreateViewports()
@@ -366,12 +377,14 @@ void cParticleEditor::CreateViewports()
 	cEditorWindowViewport* pViewport = hplNew(cEditorWindowViewport,(this, mpFrameBuffer, false));
 	pViewport->Init();
 
-	pViewport->SetEngineViewportPositionAndSize(0, GetLayoutVec2l(eLayoutVec2_ViewportAreaSize));
+	cVector2l vFBSize = mpFrameBuffer ? mpFrameBuffer->GetSize() : GetLayoutVec2l(eLayoutVec2_ViewportAreaSize);
+	pViewport->SetEngineViewportPositionAndSize(0, vFBSize);
 	
 	pViewport->SetNormalPosition(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos));
-	pViewport->SetNormalSize(GetLayoutVec2f(eLayoutVec2_ViewportAreaSize) + cVector2f(0,200));
+	pViewport->SetNormalSize(mbToolhubManaged ? GetLayoutVec2f(eLayoutVec2_ViewportAreaSize)
+											  : (GetLayoutVec2f(eLayoutVec2_ViewportAreaSize) + cVector2f(0,200)));
 	pViewport->SetEngineViewportNormalPosition(cVector2l(0));
-	pViewport->SetEngineViewportNormalSize(GetLayoutVec2l(eLayoutVec2_ViewportAreaSize));
+	pViewport->SetEngineViewportNormalSize(vFBSize);
 
 	pViewport->SetActive(true);
 	pViewport->SetDrawDebug(false);
@@ -381,6 +394,29 @@ void cParticleEditor::CreateViewports()
 	AddWindow(pViewport);
 
 	mvViewports.push_back(pViewport);
+}
+
+void cParticleEditor::ResizeViewports()
+{
+	if(mvViewports.empty() || mpFrameBuffer == NULL)
+		return;
+
+	cEditorWindowViewport* pViewport = mvViewports[0];
+	cVector2l vFBSize = mpFrameBuffer->GetSize();
+	pViewport->SetFrameBuffer(mpFrameBuffer);
+	pViewport->SetNormalPosition(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos));
+	pViewport->SetNormalSize(GetLayoutVec2f(eLayoutVec2_ViewportAreaSize));
+	pViewport->SetEngineViewportNormalPosition(cVector2l(0));
+	pViewport->SetEngineViewportNormalSize(vFBSize);
+	pViewport->SetEnlarged(false);
+	pViewport->SetViewportActive(mbEditorActive);
+}
+
+void cParticleEditor::OnResizeLayout()
+{
+	// Keep emitter list and params panel sized cleanly for current virtual height
+	if(mpWEmitters)
+		mpWEmitters->UpdateLayoutForScreenSize();
 }
 
 void cParticleEditor::OnInitLayout()
@@ -425,7 +461,7 @@ void cParticleEditor::OnPostUpdateLayout()
 
 	tString sModified = mpEditorWorld->IsModified()?"(modified)":"";
 
-    mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption(sTitlebarFilename + sModified + " - " + msCaption);
+	SetWindowCaptionSafe(sTitlebarFilename + sModified + " - " + msCaption);
 
 	///////////////////////////////////////
 	// Update Recent Files
@@ -453,14 +489,20 @@ void cParticleEditor::OnInitInput()
 {
 	/////////////////////////////////////////////////////////
 	// Set up Special input keys
-	cAction *pAction = mpEngine->GetInput()->CreateAction("ViewMode",-1);
-	pAction->AddKey(eKey_LeftAlt);
+	cInput* pInput = mpEngine->GetInput();
+	if(pInput->GetAction("ViewMode") == NULL)
+	{
+		cAction *pAction = pInput->CreateAction("ViewMode",-1);
+		pAction->AddKey(eKey_LeftAlt);
 #if defined(__linux__)
-	pAction->AddKey(eKey_LeftSuper);
-	pAction->AddKey(eKey_Z);
+		pAction->AddKey(eKey_LeftSuper);
+		pAction->AddKey(eKey_Z);
 #endif
-	mpEngine->GetInput()->CreateAction("SelectToolActive",-1)->AddKey(eKey_LeftShift);
-	mpEngine->GetInput()->CreateAction("AddToCurrentSelection",-1)->AddKey(eKey_LeftCtrl);
+	}
+	if(pInput->GetAction("SelectToolActive") == NULL)
+		pInput->CreateAction("SelectToolActive",-1)->AddKey(eKey_LeftShift);
+	if(pInput->GetAction("AddToCurrentSelection") == NULL)
+		pInput->CreateAction("AddToCurrentSelection",-1)->AddKey(eKey_LeftCtrl);
 }
 
 //--------------------------------------------------------------------
@@ -510,7 +552,8 @@ void cParticleEditor::OnLoadConfig()
 	// Window caption
 	msCaption = "HPL Particle Editor";
 	
-	SetLogFile(GetHomeDir() + _W("ParticleEditor.log"));
+	if(mbToolhubManaged == false)
+		SetLogFile(GetHomeDir() + _W("ParticleEditor.log"));
 
 	msLastLoadPath = mpLocalConfig->GetStringW("Directories", "LastUsedPath", GetMainLookUpDir(eDir_Particles));
 	if(msLastLoadPath==_W(""))

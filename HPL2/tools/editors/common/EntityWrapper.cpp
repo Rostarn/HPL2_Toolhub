@@ -1337,15 +1337,62 @@ const cMatrixf& iEntityWrapper::GetWorldMatrix()
 
 void iEntityWrapper::SetWorldMatrix(const cMatrixf& amtxX)
 {
-	cMatrixf mtxInvMatrix = cMath::MatrixInverse(amtxX);
-	cVector3f vScale = cVector3f(1.0f/mtxInvMatrix.GetRight().Length(),
-									1.0f/mtxInvMatrix.GetUp().Length(),
-									1.0f/mtxInvMatrix.GetForward().Length());
+	cVector3f vColRight = amtxX.GetRight();
+	cVector3f vColUp = amtxX.GetUp();
+	cVector3f vColFwd = amtxX.GetForward();
+	float fColSX = vColRight.Length();
+	float fColSY = vColUp.Length();
+	float fColSZ = vColFwd.Length();
 
-	cMatrixf mtxScale = cMath::MatrixScale(vScale);
-	cMatrixf mtxRotate = cMath::MatrixMul(amtxX.GetRotation(), cMath::MatrixInverse(mtxScale));
+	cVector3f vScale(fColSX, fColSY, fColSZ);
+	cMatrixf mtxRotate = cMatrixf::Identity;
 
-	//Log("SetWorldMatrixCalled for %s\n", msName.c_str());
+	if(fColSX > 1e-5f && fColSY > 1e-5f && fColSZ > 1e-5f)
+	{
+		cMatrixf mtxInvMatrix = cMath::MatrixInverse(amtxX);
+		float fInvX = mtxInvMatrix.GetRight().Length();
+		float fInvY = mtxInvMatrix.GetUp().Length();
+		float fInvZ = mtxInvMatrix.GetForward().Length();
+		if(fInvX > 1e-6f && fInvY > 1e-6f && fInvZ > 1e-6f)
+		{
+			vScale = cVector3f(1.0f / fInvX, 1.0f / fInvY, 1.0f / fInvZ);
+			cMatrixf mtxScale = cMath::MatrixScale(vScale);
+			mtxRotate = cMath::MatrixMul(amtxX.GetRotation(), cMath::MatrixInverse(mtxScale));
+		}
+		else
+		{
+			mtxRotate.SetRight(vColRight / fColSX);
+			mtxRotate.SetUp(vColUp / fColSY);
+			mtxRotate.SetForward(vColFwd / fColSZ);
+		}
+	}
+	else
+	{
+		// Handle zero-scale axes (e.g. flat Primitive Planes inside a Compound) without MatrixInverse NaN
+		cVector3f vR = (fColSX > 1e-5f) ? (vColRight / fColSX) : cVector3f(1, 0, 0);
+		cVector3f vU = (fColSY > 1e-5f) ? (vColUp / fColSY) : cVector3f(0, 1, 0);
+		cVector3f vF = (fColSZ > 1e-5f) ? (vColFwd / fColSZ) : cVector3f(0, 0, 1);
+
+		if(fColSY <= 1e-5f && fColSX > 1e-5f && fColSZ > 1e-5f)
+		{
+			vU = cMath::Vector3Cross(vF, vR);
+			if(vU.Length() > 1e-5f) vU.Normalize(); else vU = cVector3f(0, 1, 0);
+		}
+		else if(fColSX <= 1e-5f && fColSY > 1e-5f && fColSZ > 1e-5f)
+		{
+			vR = cMath::Vector3Cross(vU, vF);
+			if(vR.Length() > 1e-5f) vR.Normalize(); else vR = cVector3f(1, 0, 0);
+		}
+		else if(fColSZ <= 1e-5f && fColSX > 1e-5f && fColSY > 1e-5f)
+		{
+			vF = cMath::Vector3Cross(vR, vU);
+			if(vF.Length() > 1e-5f) vF.Normalize(); else vF = cVector3f(0, 0, 1);
+		}
+
+		mtxRotate.SetRight(vR);
+		mtxRotate.SetUp(vU);
+		mtxRotate.SetForward(vF);
+	}
 
 	SetAbsPosition(amtxX.GetTranslation());
 	SetAbsRotation(cMath::MatrixToEulerAngles(mtxRotate, eEulerRotationOrder_XYZ));

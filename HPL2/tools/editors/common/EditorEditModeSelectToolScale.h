@@ -27,12 +27,19 @@
 
 //-----------------------------------------------------------------------
 
+class iEntityWrapper;
+
 class cEditorEditModeSelectToolScale : public cEditorEditModeSelectTool
 {
 public:
 	cEditorEditModeSelectToolScale(cEditorEditModeSelect* apParent, cEditorSelection* apSelection);
 
 	bool IsActive();
+
+	void OnEditorUpdate();
+	bool CanStartWithModifiers();
+	bool OnViewportMouseDown(int alButtons);
+	bool OnViewportMouseUp(int alButtons);
 
 	bool CheckRayIntersectsAxis(eSelectToolAxis aeAxis, const cVector3f& avRayStart, const cVector3f& avRayEnd);
 
@@ -50,7 +57,23 @@ public:
 
 	void Reset();
 
+protected:
+	iEntityWrapper* GetFaceScaleEntity();
+	cMatrixf GetEntityFaceRotation(iEntityWrapper* apEnt);
+	cVector3f GetEntityHalfExtents(iEntityWrapper* apEnt, const cVector3f& avScale);
+	float GetHalfExtentPerScaleUnit(iEntityWrapper* apEnt, int alAxis);
+	cVector3f ComputeFaceScaledVector(iEntityWrapper* apEnt, const cVector3f& avStartScale, int alAxis, float afNewHalfExtent);
+	float ComputeFaceHandleHalfSize(cCamera* apCam, const cVector3f& avFaceWorldPos);
+	bool IsFaceHiddenInOrtho(cCamera* apCam, const cVector3f& avFaceWorldNormal);
+	bool ComputeFaceAxisDragT(cEditorWindowViewport* apViewport, float& afOutT);
+	void DrawFaceQuadHighlight(cRendererCallbackFunctions* apFunctions, int alFace, const cVector3f& avHalf,
+							   const cColor& aFillCol, const cColor& aLineCol, bool abDrawFill);
+	void DrawFaceCenterIcon(cRendererCallbackFunctions* apFunctions, int alFace, const cVector3f& avHalf,
+							float afHandleHalf, const cColor& aCol, bool abArmed);
+	void DrawFaceHandleCube(cRendererCallbackFunctions* apFunctions, const cMatrixf& amtxBase,
+							const cVector3f& avLocalCenter, float afHalfSize, const cColor& aCol);
 
+public:
 	cVector3f mvAxisAddedLength;
 
 	cVector3f mvAxisMin[3];
@@ -65,6 +88,27 @@ public:
 	cVector2f mvOldMousePos;
 
 	tVertexVec mvCubeQuads[6];
+
+	// Face scaling & vertex snapping state
+	int mlHoverSurfaceFace;
+	int mlMouseOverFace;
+	int mlSelectedFace;
+	bool mbDraggingFace;
+	bool mbPendingFaceAction;
+
+	cVector3f mvFaceStartPos;
+	cVector3f mvFaceStartScale;
+	cVector3f mvFaceCurrentPos;
+	cVector3f mvFaceCurrentScale;
+	cVector3f mvFaceDragOrigin;
+	cVector3f mvFaceDragNormal;
+	float mfFaceDragStartT;
+	int mlFaceDragAxis;
+
+	bool mbFaceDragCtrl;
+	bool mbFaceDragShift;
+	bool mbSnapVertexFound;
+	cVector3f mvSnapVertexPos;
 };
 
 //-----------------------------------------------------------------------

@@ -48,6 +48,7 @@ public:
 
 	void AddAttachedChild(iEntityWrapper* apChild);
 	void RemoveAttachedChild(iEntityWrapper* apChild);
+	virtual void UpdateEditBoxHeight();
 
 protected:
 	void OnInitLayout();
@@ -117,6 +118,7 @@ public:
 	static bool VarInputCallbackStaticHelper(void* apWin, iEditorVarInput* apInput);
 
 	void SetRefreshInputs() { mbRefreshInputs = true; }
+	void UpdateEditBoxHeight();
 protected:
 	void AddInputs(cWidgetTab* apParentTab, const cVector3f& avStartPos);
 

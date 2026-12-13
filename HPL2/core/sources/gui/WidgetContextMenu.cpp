@@ -18,6 +18,7 @@
  */
 
 #include "gui/WidgetContextMenu.h"
+#include "gui/Gui.h"
 #include "gui/GuiSet.h"
 
 #include "gui/WidgetMenuItem.h"
@@ -214,10 +215,22 @@ namespace hpl {
 	{
 		////////////////////////////////
 		// Background and borders
-		DrawBordersAndCorners(	 mpGfxBackground, mvGfxBorders, mvGfxCorners, 
-								GetGlobalPosition(),
-								mvSize);
-
+		if(mpSkin && mpSkin->IsModernDarkTheme())
+		{
+			// Soft elevation shadow + flat dark elevated menu card
+			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(4, 5, -0.05f),
+							mvSize, cColor(0.0f, 0.0f, 0.0f, 0.45f));
+			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition(),
+							mvSize, cColor(0.114f, 0.129f, 0.165f, 0.98f));
+			DrawBordersAndCorners(	NULL, mvGfxBorders, mvGfxCorners,
+									GetGlobalPosition(), mvSize);
+		}
+		else
+		{
+			DrawBordersAndCorners(	 mpGfxBackground, mvGfxBorders, mvGfxCorners, 
+									GetGlobalPosition(),
+									mvSize);
+		}
 	}
 
 	//-----------------------------------------------------------------------

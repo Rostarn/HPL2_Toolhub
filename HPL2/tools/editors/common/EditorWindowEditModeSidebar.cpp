@@ -37,8 +37,12 @@ iEditorWindowEditModeSidebar::~iEditorWindowEditModeSidebar()
 
 void iEditorWindowEditModeSidebar::OnInitLayout()
 {
-	cVector3f vPos = cVector3f(3,5,0.1f);
-	float fButtonSize = 25.0f;
+	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	cVector3f vPos = bModern ? cVector3f(5, 8, 0.1f) : cVector3f(3, 5, 0.1f);
+	float fButtonW = bModern ? 130.0f : 25.0f;
+	float fButtonH = bModern ? 30.0f : 25.0f;
+	float fStepGap = bModern ? 4.0f : 2.0f;
+	cVector2f vIconSize = bModern ? cVector2f(18, 18) : cVector2f(22, 22);
 	eKey key = eKey_1;
 	int lKeyMod = 0;
 	tWString sModStrings[] = { _W("Ctrl"), _W("Shift"), _W("Alt") };
@@ -47,24 +51,39 @@ void iEditorWindowEditModeSidebar::OnInitLayout()
 	for(int i=0;i<(int)vEditModes.size();++i)
 	{
 		iEditorEditMode* pEditMode = vEditModes[i];
-		tString sFilename = cString::ToLowerCase(cString::ReplaceCharTo(pEditMode->GetName(), " ", ""));
-		cGuiGfxElement* pImg = mpSet->GetGui()->CreateGfxImage("editmode_" + sFilename + ".tga", eGuiMaterial_Alpha);
+		tString sModeName = pEditMode->GetName();
+		tString sFilename = cString::ToLowerCase(cString::ReplaceCharTo(sModeName, " ", ""));
+		cGuiGfxElement* pImg = mpEditor->LoadIconGfx("editmode_" + sFilename + ".tga", vIconSize);
 
-		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, fButtonSize, _W(""), mpBGFrame, true);
+		tWString sLabel = _W("");
+		if(bModern)
+		{
+			if(sModeName == "Particle Systems")
+				sLabel = _W("Particles");
+			else
+				sLabel = cString::To16Char(sModeName);
+		}
+
+		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, cVector2f(fButtonW, fButtonH), sLabel, mpBGFrame, true);
 		pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_Pressed));
 		mpSet->AddGlobalShortcut(lKeyMod, key, pButton, eGuiMessage_ButtonPressed);
 		pButton->SetUserData(pEditMode);
 		pButton->SetImage(pImg);
+		if(bModern)
+		{
+			pButton->SetDefaultFontSize(cVector2f(12.5f));
+			pButton->SetToolTipEnabled(true);
+		}
 
 		tWString sTooltip = cString::ToStringW(key-eKey_0);
 		if(lKeyMod!=0)
 			sTooltip = sModStrings[lKeyMod-1] + _W("+") + sTooltip;
-		sTooltip = cString::To16Char(pEditMode->GetName()) + _W(" (") + sTooltip + _W(")");
+		sTooltip = cString::To16Char(sModeName) + _W(" (") + sTooltip + _W(")");
 		pButton->SetToolTip(sTooltip);
 
 		mvEditModeButtons.push_back(pButton);
 
-		vPos.y += fButtonSize+2.0f;
+		vPos.y += fButtonH + fStepGap;
 
 		////////////////
 		// Assign key
@@ -78,7 +97,8 @@ void iEditorWindowEditModeSidebar::OnInitLayout()
 		}
 	}
 
-	SetSize(cVector2f(fButtonSize+6,vPos.y));
+	float fSidebarW = bModern ? (fButtonW + 10.0f) : (fButtonW + 6.0f);
+	SetSize(cVector2f(fSidebarW, vPos.y + 6.0f));
 }
 
 //----------------------------------------------------------------

@@ -60,4 +60,27 @@ protected:
 
 //---------------------------------------------------------------------
 
+class cEditorActionPlaceCompound : public iEditorActionWorldModifier
+{
+public:
+	cEditorActionPlaceCompound(iEditorWorld* apEditorWorld,
+							   const tString& asFilePath,
+							   int alSourceMapCompoundID,
+							   const cVector3f& avTargetPos,
+							   const cVector3f& avTargetRot);
+	~cEditorActionPlaceCompound();
+
+	void DoModify();
+	void UndoModify();
+
+protected:
+	tString msFilePath;
+	int mlSourceMapCompoundID;
+	cVector3f mvTargetPos;
+	cVector3f mvTargetRot;
+	tIntList mlstPlacedIDs;
+};
+
+//---------------------------------------------------------------------
+
 #endif // HPLEDITOR_EDITOR_ACTION_COMPOUND_OBJECT_H

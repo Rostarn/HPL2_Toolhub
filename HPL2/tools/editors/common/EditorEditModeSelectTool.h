@@ -27,6 +27,7 @@ using namespace hpl;
 //-------------------------------------------------------------------------------------
 
 class iEditorAction;
+class iEntityWrapper;
 
 class cEditorEditModeSelect;
 class cEditorSelection;
@@ -68,9 +69,10 @@ public:
 	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions);
 	virtual void DrawAxes(cEditorWindowViewport* apViewport, cRendererCallbackFunctions *apFunctions, float afAxisLength){}
 
-	void OnEditorUpdate();
+	virtual void OnEditorUpdate();
 	virtual void UpdateTransformation(){}
 
+	virtual bool CanStartWithModifiers() { return false; }
 	virtual bool OnViewportMouseDown(int alButtons);
 	virtual bool OnViewportMouseUp(int alButtons);
 
@@ -90,6 +92,17 @@ public:
 
 protected:
 	void UpdateMouseRay();
+
+	bool FindNearestMeshVertex(cEditorWindowViewport* apViewport, const std::list<iEntityWrapper*>* apExcludeList, cVector3f& avOutWorldPos);
+	void CheckVertexBufferForSnap(iVertexBuffer* apVB, const cMatrixf& amtxWorld, cBoundingVolume* apBV,
+								  cEditorWindowViewport* apViewport, const cMatrixf& amtxViewProj,
+								  const cVector2f& avMousePos, float afSnapRadiusPx,
+								  float& afBestDistSq, float& afBestDepth, cVector3f& avBestWorldPos, bool& abFound);
+	void CheckPointForSnap(const cVector3f& avWorldPos, const cMatrixf& amtxViewProj,
+						   const cVector2f& avVpSize, const cVector2f& avMousePos, float afSnapRadiusSq,
+						   float& afBestDistSq, float& afBestDepth, cVector3f& avBestWorldPos, bool& abFound);
+	void DrawVertexSnapMarker(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions,
+							  const cVector3f& avAnchorWorldPos, const cVector3f& avSnapWorldPos);
 
 	virtual void UpdateToolGraphics(){}
 	virtual void UpdateToolBoundingVolume(){}

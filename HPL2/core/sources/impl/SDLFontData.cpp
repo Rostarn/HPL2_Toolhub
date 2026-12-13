@@ -150,6 +150,10 @@ namespace hpl {
 			//Create a texture from bitmap (do not want to load it from texture manager since that would delete the texture on its own).
 			tString sName = cString::SetFileExt(cString::To8Char(asFileName),"")+"_"+cString::ToString(lCount);
 			iTexture *pTexture = mpLowLevelGraphics->CreateTexture("",eTextureType_2D,eTextureUsage_Normal);
+			pTexture->SetUseMipMaps(true);
+			pTexture->SetWrapS(eTextureWrap_ClampToEdge);
+			pTexture->SetWrapT(eTextureWrap_ClampToEdge);
+			pTexture->SetFilter(eTextureFilter_Trilinear);
 
 			pTexture->CreateFromBitmap(pBitmap);
 

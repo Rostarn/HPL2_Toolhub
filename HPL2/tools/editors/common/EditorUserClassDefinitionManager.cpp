@@ -562,6 +562,32 @@ bool cEditorUserClassDefinition::Create(const tString& asFilename, int alLoadFla
 			pType->SetIndex(i++);
 			mvTypes.push_back(pType);
 		}
+
+		// Built-in HPL2_Toolhub PathNode_Area volume for scattering/randomizing enemy PathNodes
+		if(pDoc->GetValue() == "AreaConfig" && GetType("PathNode_Area") == NULL)
+		{
+			cXmlElement* pXmlPathNodeArea = pTypes->CreateChildElement("Type");
+			pXmlPathNodeArea->SetAttributeString("Name", "PathNode_Area");
+			cXmlElement* pSetup = pXmlPathNodeArea->CreateChildElement("EditorSetupVars");
+			cXmlElement* pVar = NULL;
+			pVar = pSetup->CreateChildElement("Var"); pVar->SetAttributeString("Name", "Color"); pVar->SetAttributeString("Value", "0.18 0.85 0.78 1");
+			pVar = pSetup->CreateChildElement("Var"); pVar->SetAttributeString("Name", "DefaultSize"); pVar->SetAttributeString("Value", "4 2 4");
+			pVar = pSetup->CreateChildElement("Var"); pVar->SetAttributeString("Name", "Icon"); pVar->SetAttributeString("Value", "PathNodeArea");
+			pVar = pSetup->CreateChildElement("Var"); pVar->SetAttributeString("Name", "AllowRotate"); pVar->SetAttributeString("Value", "true");
+			pVar = pSetup->CreateChildElement("Var"); pVar->SetAttributeString("Name", "AllowScale"); pVar->SetAttributeString("Value", "true");
+			pXmlPathNodeArea->CreateChildElement("Vars");
+
+			cEditorUserClassType* pPnaType = hplNew(cEditorUserClassType, (this));
+			if(pPnaType->Create(pXmlPathNodeArea))
+			{
+				pPnaType->SetIndex(i++);
+				mvTypes.push_back(pPnaType);
+			}
+			else
+			{
+				hplDelete(pPnaType);
+			}
+		}
 	}
 
 	pRes->DestroyXmlDocument(pDoc);

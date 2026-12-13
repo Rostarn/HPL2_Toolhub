@@ -241,12 +241,13 @@ void cEditorWindowDecals::OnInitLayout()
 	vPos.x -= mpInpRandomizeSize->GetSize().x+5;
 	vPos.y += mpInpRandomizeSize->GetSize().y+5;
 
-	mpInpMinSize = CreateInputVec2(vPos, _W("Min Size"), "", mpBGFrame,40,tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
+	mpInpMinSize = CreateInputVec2(vPos, _W("Min Size"), "", mpBGFrame, 56, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
 	mpInpMinSize->SetLowerBound(true, 0);
-	mpInpMaxSize = CreateInputVec2(vPos+cVector3f(mpInpMinSize->GetSize().x+5,0,0), _W("Max Size"), "", mpBGFrame,40,tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
+	vPos.y += mpInpMinSize->GetSize().y + 5;
+	mpInpMaxSize = CreateInputVec2(vPos, _W("Max Size"), "", mpBGFrame, 56, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
 	mpInpMaxSize->SetLowerBound(true, 0);
 
-	vPos.y += mpInpMinSize->GetSize().y+8;
+	vPos.y += mpInpMaxSize->GetSize().y+8;
 	mpInpCustomDepthActive = CreateInputBool(vPos, _W("Use custom depth"), "", mpBGFrame);
 	mpInpCustomDepth = CreateInputNumber(vPos+cVector3f(mpInpCustomDepthActive->GetSize().x+5,-3,0), _W(""), "", mpBGFrame, 50, 0.5f);
 	mpInpCustomDepth->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);

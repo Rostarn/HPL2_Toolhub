@@ -247,7 +247,7 @@ namespace hpl {
 			if(mbMenuOpen)
 			{
 				cVector3f vLocalPos = WorldToLocalPosition(aData.mvPos);
-				if(vLocalPos.x >= mvMenuPos.x && vLocalPos.y <= mvMenuPos.x + mvSize.x &&
+				if(vLocalPos.x >= mvMenuPos.x && vLocalPos.x <= mvMenuPos.x + mvSize.x &&
 					vLocalPos.y >= mvMenuPos.y && vLocalPos.y <= mvMenuPos.y + mfMenuHeight)
 				{
 					return OnMouseDown(aData) && OnMouseUp(aData);
@@ -373,7 +373,12 @@ namespace hpl {
 			mpSet->SetCurrentClipRegion(mpSet->GetBaseClipRegion());
 
 			////////////////////////////
-			//Draw background
+			//Draw background + soft elevation shadow
+			if(mpSkin && mpSkin->IsModernDarkTheme())
+			{
+				mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + mvMenuPos + cVector3f(3, 4, -0.05f),
+								cVector2f(mvSize.x, mfMenuHeight), cColor(0.0f, 0.0f, 0.0f, 0.42f));
+			}
 			mpSet->DrawGfx(mpGfxBackground,GetGlobalPosition() + mvMenuPos,
 							cVector2f(mvSize.x, mfMenuHeight));
 
@@ -405,14 +410,19 @@ namespace hpl {
 		cVector3f vPos = GetGlobalPosition() + 
 			mvMenuPos + cVector3f(3,2,0.2f);
 		
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		float fRowW = mvSize.x - (bModern ? 4.0f : 0.0f) - (mpSlider->IsVisible() ? mpSlider->GetSize().x : 0.0f);
+		if(fRowW < 10.0f) fRowW = mvSize.x;
+
 		for(int i=mlFirstItem; i<(int)mvItems.size(); ++i)
 		{
 			if(i-mlFirstItem >= mlMaxItems) break;
 
 			if(i == mlMouseOverSelection)
 			{
-				mpSet->DrawGfx(mpGfxSelection,vPos - cVector3f(3,0,0.1f),
-								cVector2f(mvSize.x,mvDefaultFontSize.y));
+				mpSet->DrawGfx(mpGfxSelection,
+								bModern ? (vPos + cVector3f(-1, -1, -0.1f)) : (vPos - cVector3f(3,0,0.1f)),
+								cVector2f(fRowW, mvDefaultFontSize.y + (bModern ? 2.0f : 0.0f)));
 				DrawDefaultTextHighlight(mvItems[i]->GetText(),vPos,eFontAlign_Left);
 			}
 			else
@@ -531,7 +541,8 @@ namespace hpl {
 				if(mlMouseOverSelection-1 >= 0)	mlMouseOverSelection--;
 			}
 		
-			int lVal = mpSlider->GetValue() / mpSlider->GetButtonValueAdd();
+			int lBtnAdd = mpSlider->GetButtonValueAdd();
+			int lVal = (lBtnAdd > 0) ? (mpSlider->GetValue() / lBtnAdd) : 0;
 
 			if(mlMouseOverSelection < lVal)
 				mpSlider->SetValue(int((mlMouseOverSelection) * mpSlider->GetButtonValueAdd()));

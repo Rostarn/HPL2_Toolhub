@@ -94,6 +94,7 @@ protected:
 
 	void OnInitLayout();
 	void OnSetActive(bool abX);
+	void OnChangeSize();
 
 	bool OnViewportUpdate(const cGuiMessageData& aData);
 	bool OnViewportMouseDown(const cGuiMessageData& aData);

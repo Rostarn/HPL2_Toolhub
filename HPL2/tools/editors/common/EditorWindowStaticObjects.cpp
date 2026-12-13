@@ -108,10 +108,10 @@ cEditorWindowStaticObjects::~cEditorWindowStaticObjects()
 void cEditorWindowStaticObjects::OnInitLayout()
 {
 	cEditorWindowObjectBrowser::OnInitLayout();
-	mpBGFrame->SetSize(mpBGFrame->GetSize()+cVector2f(0,200));
+	mpBGFrame->SetSize(mpBGFrame->GetSize()+cVector2f(0,220));
 	//////////////////////
 	// Set up layout
-	mpSelectionGroup->SetText(_W("Static objects"));
+	mpSelectionGroup->SetText(_W("Static Objects"));
 	mpObjectList->SetName("Static objects list");
 
 	cVector3f vPos;
@@ -119,7 +119,7 @@ void cEditorWindowStaticObjects::OnInitLayout()
 
 	///////////////////////////////////////////////
 	// Scale and Rotation inputs
-	vPos = cVector3f(5,520,0.1f);
+	vPos = cVector3f(5, 554, 0.1f);
 
 	AddScaleControls();
 	mpGScale->SetPosition(vPos);

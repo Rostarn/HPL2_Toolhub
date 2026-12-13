@@ -25,6 +25,7 @@
 #include "system/LowLevelSystem.h"
 #include "system/String.h"
 
+#include "gui/Gui.h"
 #include "gui/GuiSet.h"
 #include "gui/GuiSkin.h"
 
@@ -228,6 +229,7 @@ namespace hpl {
 			return;
 		}
 
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 		bool bHighlight = (GetParentMenu()->GetHightlightedItem()==this);
 		bool bEnabled = IsEnabled();
 
@@ -236,7 +238,9 @@ namespace hpl {
 
 		const cVector3f& vArrowOffset = GetParentMenu()->GetArrowOffset();
 		const cVector3f& vCheckOffset = GetParentMenu()->GetCheckOffset();
-		const cVector3f& vTextOffset = GetParentMenu()->GetTextOffset();
+		cVector3f vTextOffset = GetParentMenu()->GetTextOffset();
+		if(bModern)
+			vTextOffset.y = (mvSize.y - mvDefaultFontSize.y) * 0.5f;
 		
 		//////////////////////////////////////////////
 		// Draw the item according to the item type
@@ -249,11 +253,16 @@ namespace hpl {
 			if(IsParent())
 				mpSet->DrawGfx(mpGfxSubMenuArrow,GetGlobalPosition()+vArrowOffset);
 			else
-				DrawDefaultText(msShortcutText, GetGlobalPosition()+cVector3f(vArrowOffset.x,vTextOffset.y,vTextOffset.z), eFontAlign_Right, col);
+			{
+				cColor shortcutCol = (bModern && bEnabled && !bHighlight)
+					? cColor(0.50f, 0.55f, 0.65f, 1.0f)
+					: col;
+				DrawDefaultText(msShortcutText, GetGlobalPosition()+cVector3f(vArrowOffset.x,vTextOffset.y,vTextOffset.z), eFontAlign_Right, shortcutCol);
+			}
 
 			// Draw check icon if checked
 			if(mbChecked)
-				mpSet->DrawGfx(mpGfxChecked[mbEnabled], GetGlobalPosition() + vCheckOffset);
+				mpSet->DrawGfx(mpGfxChecked[bEnabled], GetGlobalPosition() + vCheckOffset);
 
 			break;
 		// If this Item belongs to a MainMenu
@@ -267,8 +276,23 @@ namespace hpl {
 		//	- this item's submenu is open and pointer is not over this item's menu			
 		if(bHighlight)
 		{
-			// Draw Selection Bar
-			mpSet->DrawGfx(mpGfxSelection, GetGlobalPosition()+cVector3f(0,0,0.1f), mvSize);					
+			if(bModern && mItemType == eWidgetType_MainMenu)
+			{
+				cColor barHighlight = IsMenuOpen()
+					? cColor(0.231f, 0.510f, 0.965f, 0.35f)
+					: cColor(1.0f, 1.0f, 1.0f, 0.085f);
+				mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(1, 2, 0.1f),
+								mvSize - cVector2f(2, 4), barHighlight);
+			}
+			else if(bModern)
+			{
+				mpSet->DrawGfx(mpGfxSelection, GetGlobalPosition() + cVector3f(3, 1, 0.1f),
+								mvSize - cVector2f(6, 2));
+			}
+			else
+			{
+				mpSet->DrawGfx(mpGfxSelection, GetGlobalPosition()+cVector3f(0,0,0.1f), mvSize);
+			}
 		}
 			
 			
@@ -395,7 +419,7 @@ namespace hpl {
 		mfItemTextLeftPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemTextLeftPadding).x;
 		mfItemTextRightPadding = mpSkin->GetAttribute(eGuiSkinAttribute_ContextMenuItemTextRightPadding).x;
 
-		SetDefaultFontSize(12.5f);
+		SetDefaultFontSize((mpSkin && mpSkin->IsModernDarkTheme()) ? 13.0f : 12.5f);
 	}
 
 	//----------------------------------------------------------------

@@ -131,7 +131,12 @@ iEntityWrapper* cEntityWrapperDataArea::CreateSpecificEntity()
 cEntityWrapperDataArea::cEntityWrapperDataArea(iEntityWrapperType* apType) : iEntityWrapperDataUserDefinedEntity(apType, eUserClassDefinition_Area)
 {
 	cEntityWrapperTypeArea* pType = (cEntityWrapperTypeArea*)apType;
-	SetName(pType->GetAreaType()+"Area");
+	const tString& sAreaType = pType->GetAreaType();
+	tString sLow = cString::ToLowerCase(sAreaType);
+	if(sLow.size() >= 4 && sLow.substr(sLow.size() - 4) == "area")
+		SetName(sAreaType);
+	else
+		SetName(sAreaType + "Area");
 }
 
 //------------------------------------------------------------------------------

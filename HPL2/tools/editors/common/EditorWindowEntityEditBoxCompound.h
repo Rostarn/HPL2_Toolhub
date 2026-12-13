@@ -49,6 +49,9 @@ protected:
 	bool InputCallback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(InputCallback);
 
+	bool ExportFilePickerCallback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ExportFilePickerCallback);
+
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
 
@@ -56,6 +59,14 @@ protected:
 	// Data
 	cWidgetTab* mpTabGeneral;
 	cWidgetTab* mpTabCompound;
+
+	cWidgetGroup* mpGCompoundTools;
+	cWidgetLabel* mpLComponentCount;
+	cWidgetButton* mpBSaveToLibrary;
+	cWidgetButton* mpBExportAs;
+	cWidgetButton* mpBUngroup;
+	cWidgetLabel* mpLStatus;
+	tWString msExportFilename;
 	
 	cEntityWrapperCompoundObject* mpEntity;
 };

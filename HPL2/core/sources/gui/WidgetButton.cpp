@@ -140,37 +140,60 @@ namespace hpl {
 		cVector3f vOffset = 0;
 		if(mbPressed) vOffset = mpSkin->GetAttribute(eGuiSkinAttribute_ButtonPressedContentOffset);
 
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		bool bIconAndText = (bModern && mpImage != NULL && msText.empty() == false);
+
 		////////////////////////////////
 		// Image
 		if(mpImage)
 		{
-			cColor color = IsEnabled()?cColor(1):cColor(1,0.2f);
-			mpSet->DrawGfx( mpImage,GetGlobalPosition()+
-							cVector3f(	mvSize.x/2 - mpImage->GetImageSize().x/2, 
-										mvSize.y/2 - mpImage->GetImageSize().y/2,0.2f) + vOffset,
-							-1,
-							color
-							);
+			cColor color = IsEnabled() ? cColor(1) : cColor(1, bModern ? 0.34f : 0.2f);
+			if(bIconAndText)
+			{
+				float fPadX = (mvSize.x < 78.0f) ? 6.0f : 9.0f;
+				mpSet->DrawGfx( mpImage, GetGlobalPosition() +
+								cVector3f(	fPadX,
+											mvSize.y/2 - mpImage->GetImageSize().y/2, 0.2f) + vOffset,
+								-1,
+								color
+								);
+			}
+			else
+			{
+				mpSet->DrawGfx( mpImage,GetGlobalPosition()+
+								cVector3f(	mvSize.x/2 - mpImage->GetImageSize().x/2, 
+											mvSize.y/2 - mpImage->GetImageSize().y/2,0.2f) + vOffset,
+								-1,
+								color
+								);
+			}
 		}
 
 		////////////////////////////////
 		// Text
-		if(IsEnabled())
+		if(msText.empty() == false)
 		{
-			//cColor col = this->HasFocus()?cColor(1,0,0,1):cColor(0,1);
-			//cColor col = cColor(0,1);
-			DrawDefaultText( msText,GetGlobalPosition()+
-							cVector3f(mvSize.x/2, mvSize.y/2 - mvDefaultFontSize.y/2,0.5f)+vOffset,
-							eFontAlign_Center, mDefaultFontColor);
-		}
-		else
-		{
-			DrawDefaultText( msText,GetGlobalPosition()+
-							cVector3f(mvSize.x/2, mvSize.y/2 - mvDefaultFontSize.y/2,0.5f)+vOffset,
-							eFontAlign_Center, cColor(0.5f,1));
-			/*DrawSkinText( msText,eGuiSkinFont_Disabled, GetGlobalPosition()+
-						cVector3f(mvSize.x/2, mvSize.y/2 - mvDefaultFontSize.y/2,0.5f)+vOffset,
-						eFontAlign_Center);*/
+			cColor textCol = IsEnabled()
+				? mDefaultFontColor
+				: (bModern ? mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor : cColor(0.5f,1));
+			if(bModern && IsEnabled() && mbPressed && mbToggleable)
+				textCol = cColor(0.98f, 0.99f, 1.0f, 1.0f);
+
+			if(bIconAndText)
+			{
+				float fPadX = (mvSize.x < 78.0f) ? 6.0f : 9.0f;
+				float fGap = (mvSize.x < 78.0f) ? 4.0f : 8.0f;
+				float fTextX = fPadX + mpImage->GetImageSize().x + fGap;
+				DrawDefaultText( msText, GetGlobalPosition() +
+								cVector3f(fTextX, mvSize.y/2 - mvDefaultFontSize.y/2, 0.5f) + vOffset,
+								eFontAlign_Left, textCol);
+			}
+			else
+			{
+				DrawDefaultText( msText, GetGlobalPosition() +
+								cVector3f(mvSize.x/2, mvSize.y/2 - mvDefaultFontSize.y/2, 0.5f) + vOffset,
+								eFontAlign_Center, textCol);
+			}
 		}
 		
 
@@ -185,6 +208,22 @@ namespace hpl {
 		{
 			DrawBordersAndCorners(	mpGfxBackgroundUp, mvGfxBordersUp, mvGfxCornersUp, 
 									GetGlobalPosition(), mvSize);
+		}
+
+		// Sleek left cobalt accent bar on active labeled toggle buttons
+		if(bIconAndText && mbToggleable && mbPressed)
+		{
+			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(1, 4, 0.18f),
+							cVector2f(3, cMath::Max(4.0f, mvSize.y - 8.0f)),
+							cColor(0.55f, 0.78f, 1.0f, 1.0f));
+		}
+
+		// Modern subtle hover highlight
+		if(bModern && IsEnabled() && GetMouseIsOver())
+		{
+			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(1, 1, 0.12f),
+							mvSize - cVector2f(2, 2),
+							mbPressed ? cColor(1.0f, 1.0f, 1.0f, 0.08f) : cColor(1.0f, 1.0f, 1.0f, 0.07f));
 		}
 	}
 

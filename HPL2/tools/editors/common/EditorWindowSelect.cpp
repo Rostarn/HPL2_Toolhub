@@ -33,6 +33,7 @@
 cEditorWindowSelect::cEditorWindowSelect(cEditorEditModeSelect* apEditMode) : iEditModeWindow(apEditMode)
 {
 	mToolMode = eSelectToolMode_Translate;
+	mbAllowBGScroll = false;
 }
 
 //---------------------------------------------------------------------------
@@ -95,10 +96,15 @@ void cEditorWindowSelect::AddFilter(eEditorEntityType aType)
 	if(pType==NULL)
 		return;
 
+	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
 	const tWString& sTypeName = pType->GetName();
-	cWidgetButton* pButton = mpSet->CreateWidgetButton(0, cVector2f(17), cString::SubW(sTypeName,0,2), mpObjectTypeGroup, true);
+	cWidgetButton* pButton = mpSet->CreateWidgetButton(
+		0,
+		bModern ? cVector2f(26, 22) : cVector2f(17, 17),
+		cString::SubW(sTypeName,0,2),
+		mpObjectTypeGroup, true);
 	pButton->SetUserValue(aType);
-	pButton->SetDefaultFontSize(cVector2f(10));
+	pButton->SetDefaultFontSize(bModern ? cVector2f(11.5f) : cVector2f(10));
 	pButton->SetToolTipEnabled(true);
 	pButton->SetToolTip(sTypeName);
 	pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(FilterButtonPressed));
@@ -133,7 +139,10 @@ void cEditorWindowSelect::UpdateFilterButtons()
 {
 	////////////////////////////////////////////////
 	// Position filter buttons according to the order they were added
-	cVector3f vPos = cVector3f(10,25,0.1f);
+	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	float fStartX = bModern ? 8.0f : 10.0f;
+	cVector3f vPos = bModern ? cVector3f(fStartX, 36.0f, 0.1f) : cVector3f(10, 25, 0.1f);
+	float fMarginR = bModern ? 8.0f : 24.0f;
 	std::list<cWidgetButton*>::iterator it = mlstBFilters.begin();
 
 	for(;it!=mlstBFilters.end();++it)
@@ -144,13 +153,13 @@ void cEditorWindowSelect::UpdateFilterButtons()
 		pB->SetPosition(vPos);
 
 		float fButtonWidth = pB->GetSize().x;
-		if(vPos.x+24+fButtonWidth < mpObjectTypeGroup->GetSize().x)
+		if(vPos.x + fButtonWidth + 4 + fButtonWidth + fMarginR <= mpObjectTypeGroup->GetSize().x)
 		{
-            vPos.x += pB->GetSize().x + 4;
+			vPos.x += fButtonWidth + 4;
 		}
 		else
 		{
-			vPos.x = 10;
+			vPos.x = fStartX;
 			vPos.y += pB->GetSize().y + 4;
 		}
 	}
@@ -244,38 +253,85 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowSelect, FilterButtonPressed);
 
 void cEditorWindowSelect::OnInitLayout()
 {	
-	mpBGFrame->SetSize(cVector2f(200,95));
-	mpBGFrame->SetClipActive(false);
+	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
 
-	mpObjectTypeGroup = mpSet->CreateWidgetGroup(cVector3f(5,8,0.1f), cVector2f(160,80), _W("Select Object Type"), mpBGFrame);
-	mpObjectTypeGroup->SetDefaultFontSize(cVector2f(11.5f));
-
-	mpCBSelectAll = mpSet->CreateWidgetCheckBox(cVector3f(10,10,0.1f),0,_W("All"), mpObjectTypeGroup);
-	mpCBSelectAll->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(FilterButtonPressed));
-	mpCBSelectAll->SetDefaultFontSize(cVector2f(10));
-
-	mpCBSelectMultipleTypes = mpSet->CreateWidgetCheckBox(cVector3f(40,10,0.1f),0,_W("MultiSelect"), mpObjectTypeGroup);
-	mpCBSelectMultipleTypes->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(FilterButtonPressed));
-	mpCBSelectMultipleTypes->SetDefaultFontSize(cVector2f(10));
-
-    tString sButtonText[] = { "Translate", "Rotate", "Scale" };
+	tString sButtonText[] = { "Translate", "Rotate", "Scale" };
+	tWString sShortLabels[] = { _W("Move"), _W("Rot"), _W("Scale") };
 	eKey vButtonKey[] = { eKey_Q, eKey_W, eKey_E };
 
-	cVector3f vPos = cVector3f(170,8,0.1f);
-	for(int i=0;i<3;++i)
+	if(bModern)
 	{
-		cGuiGfxElement* pGfx = mpSet->GetGui()->CreateGfxImage("editmode_select_"+cString::ToLowerCase(sButtonText[i])+".tga", eGuiMaterial_Alpha);
-		cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, cVector2f(25),_W(""), mpBGFrame);
+		mpBGFrame->SetSize(cVector2f(206, 154));
+		mpBGFrame->SetClipActive(false);
 
-		pButton->SetToolTipEnabled(true);
-		pButton->SetToolTip(cString::To16Char(sButtonText[i]));
-		pButton->SetToggleable(true);
-		pButton->SetImage(pGfx);
-		pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
-		mvButtons[i] = pButton;
-		mvShortcuts[i] = mpSet->AddGlobalShortcut(0, vButtonKey[i], pButton, eGuiMessage_ButtonPressed, false, false);
+		// Top segmented transform bar: Move | Rot | Scale
+		cVector3f vBtnPos = cVector3f(6, 8, 0.1f);
+		for(int i=0;i<3;++i)
+		{
+			cGuiGfxElement* pGfx = mpEditor->LoadIconGfx("editmode_select_"+cString::ToLowerCase(sButtonText[i])+".tga", cVector2f(15, 15));
+			cWidgetButton* pButton = mpSet->CreateWidgetButton(vBtnPos, cVector2f(62, 28), sShortLabels[i], mpBGFrame);
 
-		vPos.y += 28;
+			pButton->SetDefaultFontSize(cVector2f(11.5f));
+			pButton->SetToolTipEnabled(true);
+			if(i==0)
+				pButton->SetToolTip(_W("Translate (Q) - Hold Shift while dragging to vertex snap"));
+			else if(i==2)
+				pButton->SetToolTip(_W("Scale (E) - Drag shape/area faces (Ctrl: both sides, Shift: vertex snap)"));
+			else
+				pButton->SetToolTip(cString::To16Char(sButtonText[i]));
+			pButton->SetToggleable(true);
+			pButton->SetImage(pGfx);
+			pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
+			mvButtons[i] = pButton;
+			mvShortcuts[i] = mpSet->AddGlobalShortcut(0, vButtonKey[i], pButton, eGuiMessage_ButtonPressed, false, false);
+
+			vBtnPos.x += 66;
+		}
+
+		// Cleanly spaced Selection Filter group
+		mpObjectTypeGroup = mpSet->CreateWidgetGroup(cVector3f(6, 44, 0.1f), cVector2f(194, 104), _W("Selection Filter"), mpBGFrame);
+		mpObjectTypeGroup->SetDefaultFontSize(cVector2f(12.0f));
+
+		mpCBSelectAll = mpSet->CreateWidgetCheckBox(cVector3f(8, 12, 0.1f), 0, _W("All"), mpObjectTypeGroup);
+		mpCBSelectAll->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(FilterButtonPressed));
+		mpCBSelectAll->SetDefaultFontSize(cVector2f(12.0f));
+
+		mpCBSelectMultipleTypes = mpSet->CreateWidgetCheckBox(cVector3f(72, 12, 0.1f), 0, _W("Multi"), mpObjectTypeGroup);
+		mpCBSelectMultipleTypes->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(FilterButtonPressed));
+		mpCBSelectMultipleTypes->SetDefaultFontSize(cVector2f(12.0f));
+	}
+	else
+	{
+		mpBGFrame->SetSize(cVector2f(200,95));
+		mpBGFrame->SetClipActive(false);
+
+		mpObjectTypeGroup = mpSet->CreateWidgetGroup(cVector3f(5,8,0.1f), cVector2f(160,80), _W("Select Object Type"), mpBGFrame);
+		mpObjectTypeGroup->SetDefaultFontSize(cVector2f(11.5f));
+
+		mpCBSelectAll = mpSet->CreateWidgetCheckBox(cVector3f(10,10,0.1f),0,_W("All"), mpObjectTypeGroup);
+		mpCBSelectAll->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(FilterButtonPressed));
+		mpCBSelectAll->SetDefaultFontSize(cVector2f(10));
+
+		mpCBSelectMultipleTypes = mpSet->CreateWidgetCheckBox(cVector3f(40,10,0.1f),0,_W("MultiSelect"), mpObjectTypeGroup);
+		mpCBSelectMultipleTypes->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(FilterButtonPressed));
+		mpCBSelectMultipleTypes->SetDefaultFontSize(cVector2f(10));
+
+		cVector3f vPos = cVector3f(170,8,0.1f);
+		for(int i=0;i<3;++i)
+		{
+			cGuiGfxElement* pGfx = mpEditor->LoadIconGfx("editmode_select_"+cString::ToLowerCase(sButtonText[i])+".tga", cVector2f(18, 18));
+			cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, cVector2f(25),_W(""), mpBGFrame);
+
+			pButton->SetToolTipEnabled(true);
+			pButton->SetToolTip(cString::To16Char(sButtonText[i]));
+			pButton->SetToggleable(true);
+			pButton->SetImage(pGfx);
+			pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
+			mvButtons[i] = pButton;
+			mvShortcuts[i] = mpSet->AddGlobalShortcut(0, vButtonKey[i], pButton, eGuiMessage_ButtonPressed, false, false);
+
+			vPos.y += 28;
+		}
 	}
 
 	tIntList& lstTypes = ((cEditorEditModeSelect*)mpEditMode)->GetCurrentFilteredTypes();

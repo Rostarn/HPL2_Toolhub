@@ -46,12 +46,7 @@ class cEditorWindowTextureBrowser;
 class cEditorWindowOptions;
 class cEditorWindowMaterialEditor;
 
-enum eDirExt
-{
-	eDir_Maps = eDir_LastEnum,
-
-	eDirExt_LastEnum
-};
+// eDir_Maps is defined in EditorBaseClasses.h
 
 //--------------------------------------------------------------------
 
@@ -87,6 +82,8 @@ protected:
 	void OnSetSelectedViewport(){}
 
 	void OnPostUpdateLayout();
+	void OnSetEditorActive(bool abX);
+	void OnResizeLayout();
 
 	void OnInit();
 	void OnInitInput();
@@ -114,5 +111,5 @@ protected:
 
 //----------------------------------------------------------
 
-#endif //LEVEL_EDITOR_H
+#endif //MATERIAL_EDITOR_H
 

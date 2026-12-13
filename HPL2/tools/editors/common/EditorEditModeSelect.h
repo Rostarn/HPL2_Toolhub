@@ -139,6 +139,7 @@ public:
 	void SetEditBoxNeedsRefresh(bool abX) { mbEditBoxNeedsRefresh=abX; }
 	void ShowEditBox();
 	cEditorWindowEntityEditBox* CreateEditBoxWindow();
+	void OnScreenResized();
 
 	void SetSelectToolMode(eSelectToolMode aMode);
 	eSelectToolMode GetSelectToolMode() { return mToolMode; }

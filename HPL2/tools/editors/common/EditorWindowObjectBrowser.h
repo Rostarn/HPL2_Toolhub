@@ -33,6 +33,50 @@ class iEditorObjectIndexEntry;
 class cEditorWindowObjectBrowser;
 
 //----------------------------------------------------------
+// PERSISTENT PERSONAL FAVORITES & CUSTOM GROUPS
+//----------------------------------------------------------
+
+struct cBrowserFavoriteItem
+{
+	tWString msKey;
+	tWString msSet;
+	tWString msLabel;
+};
+
+class cEditorBrowserFavorites
+{
+public:
+	static cEditorBrowserFavorites& Get();
+
+	void EnsureLoaded(iEditorBase* apEditor);
+	void Save(iEditorBase* apEditor);
+
+	bool IsFavorite(const tString& asScope, const tWString& asKey) const;
+	bool ToggleFavorite(iEditorBase* apEditor, const tString& asScope, const tWString& asKey, const tWString& asSet, const tWString& asLabel);
+
+	tWStringVec GetGroupNames(const tString& asScope) const;
+	bool HasGroup(const tString& asScope, const tWString& asGroup) const;
+	void CreateGroup(iEditorBase* apEditor, const tString& asScope, const tWString& asGroup);
+	void DeleteGroup(iEditorBase* apEditor, const tString& asScope, const tWString& asGroup);
+
+	bool IsInGroup(const tString& asScope, const tWString& asGroup, const tWString& asKey) const;
+	void AddToGroup(iEditorBase* apEditor, const tString& asScope, const tWString& asGroup, const tWString& asKey, const tWString& asSet, const tWString& asLabel);
+	void RemoveFromGroup(iEditorBase* apEditor, const tString& asScope, const tWString& asGroup, const tWString& asKey);
+	bool ToggleInGroup(iEditorBase* apEditor, const tString& asScope, const tWString& asGroup, const tWString& asKey, const tWString& asSet, const tWString& asLabel);
+
+	std::vector<cBrowserFavoriteItem> GetGroupItems(const tString& asScope, const tWString& asGroup) const;
+
+protected:
+	cEditorBrowserFavorites();
+
+	typedef std::map<tWString, std::vector<cBrowserFavoriteItem> > tGroupMap;
+	typedef std::map<tString, tGroupMap> tScopeMap;
+
+	tScopeMap mmapScopes;
+	bool mbLoaded;
+};
+
+//----------------------------------------------------------
 
 ////////////////////////////////////////////////////////////
 // BASE INDEX ENTRY FOR MESH OBJECTS
@@ -92,6 +136,7 @@ public:
 	cMesh* GetSelectedMesh();
 protected:
 	void OnInitLayout();
+	void OnSetActive(bool abX);
 
 	bool ObjectSets_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ObjectSets_OnChange);
@@ -102,8 +147,44 @@ protected:
 	bool Input_OnTextBoxEnter(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Input_OnTextBoxEnter);
 
+	bool Search_OnTextChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Search_OnTextChange);
+
+	bool ClearSearch_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ClearSearch_OnPressed);
+
+	bool Fav_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Fav_OnPressed);
+
+	bool AddToGroup_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AddToGroup_OnPressed);
+
+	bool NewGroup_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NewGroup_OnPressed);
+
+	bool DelGroup_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(DelGroup_OnPressed);
+
+	bool GroupName_OnTextChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(GroupName_OnTextChange);
+
 	bool Refresh_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Refresh_OnPressed);
+
+	bool ViewMode_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ViewMode_OnPressed);
+
+	bool ThumbCanvas_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ThumbCanvas_OnDraw);
+
+	bool ThumbCanvas_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ThumbCanvas_OnMouseDown);
+
+	bool ThumbCanvas_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ThumbCanvas_OnMouseMove);
+
+	bool ThumbCanvas_OnMouseLeave(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ThumbCanvas_OnMouseLeave);
 
 	void BuildObjectSetList();
 	void BuildObjectSetListHelper(const tWString& asFolder, int alLevel);
@@ -112,13 +193,32 @@ protected:
 	void BuildObjectListHelper(const tWString& asBaseFolder, const tWString& asCurrentFolder, tWStringList& alstInvalidFiles);
 	void ClearObjectList();
 	virtual void UpdateObjectList();
+	void RebuildThumbGridLayout();
+	void ClearThumbCache();
+	int HitTestThumbTile(const cVector2f& avGlobalMousePos) const;
+	void ApplyViewMode();
 
 	void WriteInvalidFileListToFile(tWString& asFolder, tWStringList& alstInvalidFiles);
 
-	void UpdateObjectInfo();
-	void AddEntriesInDirToList(iEditorObjectIndexDir* apDir,std::vector<iEditorObjectIndexEntryMeshObject*>& avEntries);
+	virtual void UpdateObjectInfo();
+	void UpdateFavGroupButtons();
+	void UpdateSelectionGroupTitle(int alCount);
+	void AddEntriesInDirToList(iEditorObjectIndexDir* apDir, std::vector<iEditorObjectIndexEntryMeshObject*>& avEntries, const tWString& asSearchLower);
+	iEditorObjectIndexEntryMeshObject* FindEntryByKey(iEditorObjectIndexDir* apDir, const tWString& asKey);
+	bool IsFavoritesSetSelected() const;
+	bool IsPersonalGroupSetSelected(tWString& asOutGroupName) const;
+	bool GetSelectedItemFavKey(tWString& asOutKey, tWString& asOutSet, tWString& asOutLabel);
 
-	iEditorObjectIndex* CreateIndex(const tWString& asFolder);
+	virtual tString GetBrowserScopeName() { return "Objects"; }
+	virtual tWString GetBaseGroupTitle() { return _W("Objects"); }
+	virtual void AddExtraCategoriesToSetList() {}
+	virtual bool IsCustomCategoryActive() { return false; }
+	virtual void PopulateCustomCategoryList(const tWString& asSearchLower) {}
+	virtual bool GetSelectedCustomItemInfo(tWString& asOutKey, tWString& asOutSet, tWString& asOutLabel) { return false; }
+	virtual void UpdateCustomCategoryObjectInfo() {}
+	virtual void OnRefreshCustomCategory() {}
+
+	iEditorObjectIndex* CreateIndex(const tWString& asFolder, bool abRefresh=true);
 	virtual iEditorObjectIndex* CreateSpecificIndex(iEditorBase* apEditorBase, const tWString& asFolder)=0;
 
 	virtual cMeshEntity* CreatePreviewEntity(iEditorObjectIndexEntryMeshObject* apEntry)=0;
@@ -126,14 +226,23 @@ protected:
 	////////////////////////////////////////////////////
 	// Data
 	tWStringVec mvBaseDirs;
-	
 	tWStringVec mvDirectories;
 
 	// Layout stuff
 	cWidgetGroup* mpSelectionGroup;
 	cWidgetComboBox* mpObjectSets;
+	cWidgetButton* mpButtonViewMode;
+	cWidgetTextBox* mpSearchBox;
+	cWidgetButton* mpButtonClearSearch;
 	cWidgetListBox* mpObjectList;
+	cWidgetFrame* mpThumbFrame;
+	cWidgetFrame* mpThumbCanvas;
+	cWidgetButton* mpButtonFav;
+	cWidgetButton* mpButtonAddToGroup;
 	cWidgetButton* mpButtonRefresh;
+	cWidgetTextBox* mpGroupNameBox;
+	cWidgetButton* mpButtonNewGroup;
+	cWidgetButton* mpButtonDelGroup;
 
 	cWidgetGroup* mpInfoGroup;
 	cWidgetLabel* mvLabelBVSize[2];
@@ -142,6 +251,7 @@ protected:
 	cWidgetImage* mpThumbnail;
 
 	tWStringVec mvCategoryStrings;
+	tWString msCurrentSearch;
 
 	bool mbAddCategoryHeaders;
 
@@ -150,6 +260,23 @@ protected:
 	std::map<tWString, iEditorObjectIndex*> mmapObjectIndices;
 	iEditorObjectIndex* mpCurrentIndex;
 	std::vector<iEditorObjectIndexEntryMeshObject*> mvCurrentListedEntries;
+
+	struct sThumbTile
+	{
+		int mlListIndex;
+		bool mbIsHeader;
+		bool mbIsFavorite;
+		cVector2f mvPos;
+		cVector2f mvSize;
+		tWString msLabel;
+		tWString msFullLabel;
+		tString msThumbFile;
+		cGuiGfxElement* mpThumbGfx;
+		bool mbThumbLoaded;
+	};
+	std::vector<sThumbTile> mvThumbTiles;
+	bool mbThumbnailView;
+	int mlHoveredTileIdx;
 
 	tIntVec mvDirIndices;
 };

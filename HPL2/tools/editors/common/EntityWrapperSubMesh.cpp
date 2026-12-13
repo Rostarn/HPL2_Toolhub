@@ -469,6 +469,11 @@ cEditorWindowEntityEditBox* cEntityWrapperSubMesh::CreateEditBox(cEditorEditMode
 	return pEditBox;
 }
 
+cEditorWindowEntityEditBoxGroup* cEntityWrapperSubMesh::CreateGroupAllSameTypeEditBox(cEditorEditModeSelect* apEditMode, tEntityWrapperList& alstEntities)
+{
+	return hplNew(cEditorWindowEntityEditBoxGroupSubMeshes, (apEditMode, alstEntities));
+}
+
 void cEntityWrapperSubMesh::SetMaterialFile(const tString& asMatFile)
 {
 	cMaterialManager* pManager = GetEditorWorld()->GetEditor()->GetEngine()->GetResources()->GetMaterialManager();

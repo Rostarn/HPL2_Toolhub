@@ -274,8 +274,11 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointBase(cWidgetTab* apPare
 
 void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(15,30,0.1f);
-	float fAddNearLabel = 18;
+	const float fLeftX = 10.0f;
+	const float fColStep = 80.0f;
+	const cVector2f vLblFont(12.0f);
+	cVector3f vPos = cVector3f(fLeftX, 10, 0.1f);
+	float fAddNearLabel = 16;
 	float fAddNear = 20;
 	float fAddFar = 25;
 
@@ -285,215 +288,236 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apPa
 	mpInpMoveType->AddValue(_W("Angular"));
 	mpInpMoveType->AddValue(_W("Linear"));
 
-	vPos.y += mpInpMoveType->GetSize().y;
+	vPos.y += mpInpMoveType->GetSize().y + 4;
     
 
 	cWidgetLabel* pLabel = NULL;
 
 	mpLabelMoveSound = mpSet->CreateWidgetLabel(vPos, 0, _W("Move Sound"), apParentTab);
+	mpLabelMoveSound->SetDefaultFontSize(vLblFont);
 
 	vPos.y+=fAddNearLabel;
-	mpInputMoveSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab);
+	mpInputMoveSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(126,25), _W(""), apParentTab);
 	mpInputMoveSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	mpButtonMoveSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(123,0,0), cVector2f(20), _W("..."), apParentTab);
+	mpButtonMoveSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(129,0,0), cVector2f(22), _W("..."), apParentTab);
 
 	mpButtonMoveSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
 
 	vPos.y += fAddFar;
 
 	pLabel = mpSet->CreateWidgetLabel(vPos, 0, _W("Min"), apParentTab);
+	pLabel->SetDefaultFontSize(vLblFont);
 
 
 	vPos.y += fAddNearLabel;
 
 	mpLabelMinMoveSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Speed"), apParentTab);
+	mpLabelMinMoveSpeed->SetDefaultFontSize(vLblFont);
 
-	vPos.x += 75;
+	vPos.x += fColStep;
 	mpLabelMinMoveFreq = mpSet->CreateWidgetLabel(vPos, 0, _W("Freq"), apParentTab);
+	mpLabelMinMoveFreq->SetDefaultFontSize(vLblFont);
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y+=fAddNearLabel;
 
-	mpInputMinMoveSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMinMoveSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMinMoveSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMinMoveSpeed->SetDecimals(3);
 
-	vPos.x += 75;
-	mpInputMinMoveFreq = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	vPos.x += fColStep;
+	mpInputMinMoveFreq = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMinMoveFreq->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMinMoveFreq->SetDecimals(3);
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y += fAddFar;
 
 	mpLabelMinMoveFreqSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Freq Speed"), apParentTab);
+	mpLabelMinMoveFreqSpeed->SetDefaultFontSize(vLblFont);
 
-	vPos.x += 75;
+	vPos.x += fColStep;
 	mpLabelMinMoveVolume = mpSet->CreateWidgetLabel(vPos, 0, _W("Volume"), apParentTab);
+	mpLabelMinMoveVolume->SetDefaultFontSize(vLblFont);
 
 	
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y+=fAddNearLabel;
 
-	mpInputMinMoveFreqSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMinMoveFreqSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMinMoveFreqSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMinMoveFreqSpeed->SetDecimals(3);
 
-	vPos.x += 75;
-	mpInputMinMoveVolume = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	vPos.x += fColStep;
+	mpInputMinMoveVolume = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMinMoveVolume->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMinMoveVolume->SetDecimals(3);
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y += fAddFar;
 
 	pLabel = mpSet->CreateWidgetLabel(vPos, 0, _W("Max"), apParentTab);
+	pLabel->SetDefaultFontSize(vLblFont);
 
 
 	vPos.y += fAddNearLabel;
 
 
 	mpLabelMaxMoveSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Speed"), apParentTab);
+	mpLabelMaxMoveSpeed->SetDefaultFontSize(vLblFont);
 
-	vPos.x += 75;
+	vPos.x += fColStep;
 	mpLabelMaxMoveFreq = mpSet->CreateWidgetLabel(vPos, 0, _W("Freq"), apParentTab);
+	mpLabelMaxMoveFreq->SetDefaultFontSize(vLblFont);
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y+=fAddNearLabel;
 
-	mpInputMaxMoveSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMaxMoveSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMaxMoveSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxMoveSpeed->SetDecimals(3);
 
-	vPos.x += 75;
-	mpInputMaxMoveFreq = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	vPos.x += fColStep;
+	mpInputMaxMoveFreq = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMaxMoveFreq->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxMoveFreq->SetDecimals(3);
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y += fAddFar;
 
 	mpLabelMaxMoveFreqSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Freq Speed"), apParentTab);
+	mpLabelMaxMoveFreqSpeed->SetDefaultFontSize(vLblFont);
 
-	vPos.x += 75;
+	vPos.x += fColStep;
 	mpLabelMaxMoveVolume = mpSet->CreateWidgetLabel(vPos, 0, _W("Volume"), apParentTab);
+	mpLabelMaxMoveVolume->SetDefaultFontSize(vLblFont);
 
 	
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y+=fAddNearLabel;
 
-	mpInputMaxMoveFreqSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMaxMoveFreqSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMaxMoveFreqSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	vPos.x += 75;
-	mpInputMaxMoveVolume = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	vPos.x += fColStep;
+	mpInputMaxMoveVolume = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMaxMoveVolume->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y += fAddFar;
 
 	pLabel = mpSet->CreateWidgetLabel(vPos, 0, _W("Middle"), apParentTab);
+	pLabel->SetDefaultFontSize(vLblFont);
 
 
 	vPos.y += fAddNearLabel;
 
 	mpLabelMiddleMoveSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Speed"), apParentTab);
+	mpLabelMiddleMoveSpeed->SetDefaultFontSize(vLblFont);
 
-	vPos.x += 75;
+	vPos.x += fColStep;
 	mpLabelMiddleMoveVolume = mpSet->CreateWidgetLabel(vPos, 0, _W("Volume"), apParentTab);
+	mpLabelMiddleMoveVolume->SetDefaultFontSize(vLblFont);
 
 
-	vPos.x =15;	
+	vPos.x = fLeftX;
 	vPos.y+=fAddNearLabel;
 
-	mpInputMiddleMoveSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMiddleMoveSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMiddleMoveSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	vPos.x += 75;
-	mpInputMiddleMoveVolume = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	vPos.x += fColStep;
+	mpInputMiddleMoveVolume = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMiddleMoveVolume->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y += fAddFar;
 
 	mpLabelBreakSound = mpSet->CreateWidgetLabel(vPos, 0, _W("Break Sound"), apParentTab);
+	mpLabelBreakSound->SetDefaultFontSize(vLblFont);
 
 	vPos.y+=fAddNearLabel;
-	mpInputBreakSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab);
+	mpInputBreakSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(126,25), _W(""), apParentTab);
 	mpInputBreakSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	mpButtonBreakSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(123,0,0), cVector2f(20), _W("..."), apParentTab);
+	mpButtonBreakSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(129,0,0), cVector2f(22), _W("..."), apParentTab);
 
 	mpButtonBreakSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
 
 	vPos.y += fAddFar;
 
 	mpLabelMinLimitSound = mpSet->CreateWidgetLabel(vPos, 0, _W("Min Limit Sound"), apParentTab);
+	mpLabelMinLimitSound->SetDefaultFontSize(vLblFont);
 
 	vPos.y+=fAddNearLabel;
-	mpInputMinLimitSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab);
+	mpInputMinLimitSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(126,25), _W(""), apParentTab);
 	mpInputMinLimitSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	mpButtonMinLimitSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(123,0,0), cVector2f(20), _W("..."), apParentTab);
+	mpButtonMinLimitSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(129,0,0), cVector2f(22), _W("..."), apParentTab);
 
 	mpButtonMinLimitSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
 
 	vPos.y += fAddFar;
 
 	mpLabelMinLimitMinSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Min Speed"), apParentTab);
+	mpLabelMinLimitMinSpeed->SetDefaultFontSize(vLblFont);
 
-	vPos.x += 75;
+	vPos.x += fColStep;
 	mpLabelMinLimitMaxSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Speed"), apParentTab);
+	mpLabelMinLimitMaxSpeed->SetDefaultFontSize(vLblFont);
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y+=fAddNearLabel;
 
-	mpInputMinLimitMinSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMinLimitMinSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMinLimitMinSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	vPos.x += 75;
-	mpInputMinLimitMaxSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	vPos.x += fColStep;
+	mpInputMinLimitMaxSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMinLimitMaxSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y += fAddFar;
 
 	mpLabelMaxLimitSound = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Limit Sound"), apParentTab);
+	mpLabelMaxLimitSound->SetDefaultFontSize(vLblFont);
 
 	vPos.y+=fAddNearLabel;
-	mpInputMaxLimitSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab);
+	mpInputMaxLimitSound = mpSet->CreateWidgetTextBox(vPos, cVector2f(126,25), _W(""), apParentTab);
 	mpInputMaxLimitSound->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	mpButtonMaxLimitSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(123,0,0), cVector2f(20), _W("..."), apParentTab);
+	mpButtonMaxLimitSoundBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(129,0,0), cVector2f(22), _W("..."), apParentTab);
 
 	mpButtonMaxLimitSoundBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
 
 	vPos.y += fAddFar;
 
 	mpLabelMinLimitMinSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Min Speed"), apParentTab);
+	mpLabelMinLimitMinSpeed->SetDefaultFontSize(vLblFont);
 
-	vPos.x += 75;
+	vPos.x += fColStep;
 	mpLabelMinLimitMaxSpeed = mpSet->CreateWidgetLabel(vPos, 0, _W("Max Speed"), apParentTab);
+	mpLabelMinLimitMaxSpeed->SetDefaultFontSize(vLblFont);
 
 
-	vPos.x = 15;
+	vPos.x = fLeftX;
 	vPos.y+=fAddNearLabel;
 
-	mpInputMaxLimitMinSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	mpInputMaxLimitMinSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMaxLimitMinSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	vPos.x += 75;
-	mpInputMaxLimitMaxSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(70,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
+	vPos.x += fColStep;
+	mpInputMaxLimitMaxSpeed = mpSet->CreateWidgetTextBox(vPos, cVector2f(74,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric,0.5f);
 	mpInputMaxLimitMaxSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
 }

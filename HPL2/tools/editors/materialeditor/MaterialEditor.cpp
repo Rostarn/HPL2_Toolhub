@@ -149,6 +149,26 @@ void cMaterialEditor::OnPostUpdateLayout()
 
 //--------------------------------------------------------------------
 
+void cMaterialEditor::OnSetEditorActive(bool abX)
+{
+	if(mpMaterialEditor)
+	{
+		if(mpMaterialEditor->GetMatWorld())
+			mpMaterialEditor->GetMatWorld()->SetActive(abX);
+	}
+}
+
+void cMaterialEditor::OnResizeLayout()
+{
+	if(mpMaterialEditor)
+	{
+		mpMaterialEditor->SetPosition(cVector3f(0, mfTopOffset, 0.05f));
+		mpMaterialEditor->SetSize(cVector2f(mvScreenSize.x, mvScreenSize.y - mfTopOffset));
+	}
+}
+
+//--------------------------------------------------------------------
+
 void cMaterialEditor::OnInitInput()
 {
 	/*
@@ -207,7 +227,8 @@ void cMaterialEditor::OnLoadConfig()
 	// Window caption
 	msCaption = "HPL Material Editor";
 	
-	SetLogFile(GetHomeDir() + _W("MaterialEditor.log"));
+	if(mbToolhubManaged == false)
+		SetLogFile(GetHomeDir() + _W("MaterialEditor.log"));
 
 	msLastLoadPath = mpLocalConfig->GetStringW("Directories", "LastUsedPath", GetMainLookUpDir(eDir_Maps));
 	if(msLastLoadPath==_W(""))

@@ -63,6 +63,7 @@ namespace hpl {
 	{
 		mpGui = apGui;
 		msName = asName;
+		mbModernDarkTheme = false;
 
 		mvGfxElements.resize(eGuiSkinGfx_LastEnum, NULL);
 		mvFonts.resize(eGuiSkinFont_LastEnum, NULL);
@@ -305,6 +306,20 @@ namespace hpl {
 	const cVector3f& cGuiSkin::GetAttribute(eGuiSkinAttribute aType)
 	{
 		return mvAttributes[aType];
+	}
+
+	void cGuiSkin::SetGfx(eGuiSkinGfx aType, cGuiGfxElement* apGfx)
+	{
+		if(aType >= eGuiSkinGfx_LastEnum) return;
+		if(mvGfxElements[aType] == apGfx) return;
+		if(mvGfxElements[aType]) mpGui->DestroyGfx(mvGfxElements[aType]);
+		mvGfxElements[aType] = apGfx;
+	}
+
+	void cGuiSkin::SetAttribute(eGuiSkinAttribute aType, const cVector3f& avVal)
+	{
+		if(aType >= eGuiSkinAttribute_LastEnum) return;
+		mvAttributes[aType] = avVal;
 	}
 	//-----------------------------------------------------------------------
 

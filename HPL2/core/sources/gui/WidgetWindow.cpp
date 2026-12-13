@@ -196,7 +196,9 @@ namespace hpl {
 	{
 		if(mvButtons[0])
 		{
-			mvButtons[0]->SetPosition(cVector3f(mvSize.x - mfButtonSize - 5 ,5,0.2f));
+			float fLabelH = (mpLabelFont ? mpLabelFont->mvSize.y : 14.0f) + mvLabelTextOffset.y * 2.0f;
+			float fBtnY = (mpSkin && mpSkin->IsModernDarkTheme()) ? ((fLabelH - mfButtonSize) * 0.5f + 1.0f) : 5.0f;
+			mvButtons[0]->SetPosition(cVector3f(mvSize.x - mfButtonSize - 6.0f, fBtnY, 0.2f));
 		}
 	}
 
@@ -211,20 +213,46 @@ namespace hpl {
 		vLabelSize.y = mpLabelFont->mvSize.y + mvLabelTextOffset.y*2;
 
 		////////////////////////////////
+		// Soft drop shadow for floating modern dark windows
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		if(bModern)
+		{
+			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(5, 6, -0.05f),
+							mvSize, cColor(0.0f, 0.0f, 0.0f, 0.42f));
+		}
+
+		////////////////////////////////
 		// Label
 		if(mbDrawLabel)
 		{
-			cColor col = mbFocused? cColor(1,1) : cColor(0.6f,0.3f);
+			cColor col = mbFocused ? cColor(1,1) : (bModern ? cColor(0.82f,0.84f,0.88f,1.0f) : cColor(0.6f,0.3f));
 			mpSet->DrawGfx(	mpGfxLabel,GetGlobalPosition() + 
 							cVector3f(mvGfxCorners[0]->GetActiveSize().x,mvGfxCorners[0]->GetActiveSize().y,0.2f),
 							vLabelSize, col);
+			if(bModern)
+			{
+				mpSet->DrawGfx(cGui::mpGfxRect,
+					GetGlobalPosition() + cVector3f(mvGfxCorners[0]->GetActiveSize().x, mvGfxCorners[0]->GetActiveSize().y + vLabelSize.y, 0.25f),
+					cVector2f(vLabelSize.x, 1.0f),
+					cColor(0.22f, 0.25f, 0.32f, 1.0f));
+			}
 		}
 
 		////////////////////////////////
 		// Label text
-		DrawSkinText(	msText,eGuiSkinFont_WindowLabel,GetGlobalPosition()+
-						cVector3f(	mvGfxCorners[0]->GetActiveSize().x+mvLabelTextOffset.x,
-									mvGfxCorners[0]->GetActiveSize().y+mvLabelTextOffset.y,0.4f));
+		if(bModern && !mbFocused)
+		{
+			DrawDefaultText(msText, GetGlobalPosition() +
+							cVector3f(mvGfxCorners[0]->GetActiveSize().x + mvLabelTextOffset.x,
+									  mvGfxCorners[0]->GetActiveSize().y + mvLabelTextOffset.y, 0.4f),
+							eFontAlign_Left, cColor(0.66f, 0.70f, 0.78f, 1.0f));
+		}
+		else
+		{
+			DrawSkinText(	msText,eGuiSkinFont_WindowLabel,GetGlobalPosition()+
+							cVector3f(	mvGfxCorners[0]->GetActiveSize().x+mvLabelTextOffset.x,
+										mvGfxCorners[0]->GetActiveSize().y+mvLabelTextOffset.y,0.4f));
+		}
 
 		////////////////////////////////
 		// Borders and background

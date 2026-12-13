@@ -71,6 +71,7 @@ public:
 	virtual void OnEditorUpdate(float afTimeStep){}
 
 	virtual void OnSetCurrent(bool abX){}
+	virtual void OnScreenResized(){}
 
 	virtual void DrawPreGrid(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cVector3f& avPos);
 	virtual void DrawPostGrid(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cVector3f& avPos);

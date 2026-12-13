@@ -120,7 +120,8 @@ void cEditorWindowEntityEditBoxBillboard::AddPropertySetBillboard(cWidgetTab* ap
 
 	mpInpConnectedLight = CreateInputString(vPos, _W("Connected light name"), "", apParentTab);
 	mpInpConnectedLight->SetCanEdit(false);
-	mpBConnectLight = mpSet->CreateWidgetButton(vPos + cVector3f(mpInpConnectedLight->GetSize().x+5,12,0), cVector2f(50,20), _W("Connect"), apParentTab);
+	mpBConnectLight = mpSet->CreateWidgetButton(vPos + cVector3f(mpInpConnectedLight->GetSize().x+5,12,0), cVector2f(58,20), _W("Connect"), apParentTab);
+	mpBConnectLight->SetDefaultFontSize(12.0f);
 
 	mpBConnectLight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 

@@ -153,9 +153,12 @@ namespace hpl {
 
 	void cWidgetCheckBox::OnInit()
 	{
-		mpLabel->SetPosition( cVector3f(mvGfxBox[0][0]->GetActiveSize().x + 3, mvBoxSize.y/2 - mvDefaultFontSize.y/2,0));
+		float fGap = (mpSkin && mpSkin->IsModernDarkTheme()) ? 6.0f : 3.0f;
+		float fRowH = cMath::Max(mvGfxBox[0][0]->GetActiveSize().y, mvDefaultFontSize.y);
+		mpLabel->SetPosition( cVector3f(mvGfxBox[0][0]->GetActiveSize().x + fGap, (fRowH - mvDefaultFontSize.y) * 0.5f, 0));
 		mpLabel->AddCallback(eGuiMessage_MouseDown,this,kGuiCallback(Label_MouseDown));
 		mpLabel->AddCallback(eGuiMessage_MouseUp,this,kGuiCallback(Label_MouseUp));
+		OnChangeSize();
 	}
 
 	//-----------------------------------------------------------------------
@@ -172,13 +175,26 @@ namespace hpl {
 
 	void cWidgetCheckBox::OnChangeSize()
 	{
-		//if(mvSize.y < mvDefaultFontSize.y) mvSize.y = mvDefaultFontSize.y;
-		//if(mvSize.x < mvGfxBox[0][0]->GetActiveSize().x) mvSize.x = mvGfxBox[0][0]->GetActiveSize().x;
-		mvBoxSize.x = mvGfxBox[0][0]->GetActiveSize().x;
-		mvBoxSize.y = mvDefaultFontSize.y;
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		cVector2f vIconSize = mvGfxBox[0][0]->GetActiveSize();
+		float fGap = bModern ? 6.0f : 3.0f;
+		float fLabelH = mpLabel->GetSize().y > 0 ? mpLabel->GetSize().y : mvDefaultFontSize.y;
+		float fRowH = cMath::Max(vIconSize.y, fLabelH);
 
-		mvSize.x = mvBoxSize.x + 3 + mpLabel->GetLocalPosition().x+mpLabel->GetSize().x;
-		mvSize.y = mpLabel->GetSize().y;
+		mvBoxSize.x = vIconSize.x;
+		mvBoxSize.y = fRowH;
+
+		if(bModern)
+		{
+			mpLabel->SetPosition(cVector3f(vIconSize.x + fGap, (fRowH - fLabelH) * 0.5f, 0));
+			mvSize.x = vIconSize.x + (msText.empty() ? 0.0f : (fGap + mpLabel->GetSize().x));
+			mvSize.y = fRowH;
+		}
+		else
+		{
+			mvSize.x = mvBoxSize.x + 3 + mpLabel->GetLocalPosition().x + mpLabel->GetSize().x;
+			mvSize.y = mpLabel->GetSize().y;
+		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -192,21 +208,27 @@ namespace hpl {
 
 	void cWidgetCheckBox::OnDraw(float afTimeStep, cGuiClipRegion *apClipRegion)
 	{
-		//Log("cWidgetCheckBox::OnDraw - text = %s - address:0x%x - Before DrawGfx ... ", cString::To8Char(msText).c_str(), this);
-		////////////////////////////////
-		// Box
-		mpSet->DrawGfx( mvGfxBox[IsEnabled()][mbChecked], GetGlobalPosition() +
-						cVector3f(0,mvBoxSize.y/2 - mvGfxBox[0][0]->GetActiveSize().y/2,0));
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		bool bEnabled = IsEnabled();
+		bool bHovered = bModern && bEnabled && (GetMouseIsOver() || mpLabel->GetMouseIsOver());
 
-		//Log("After DrawGfx\n");
-		/*
+		if(bModern)
+		{
+			cColor labelCol = bEnabled
+				? (bHovered ? cColor(0.98f, 0.99f, 1.0f, 1.0f) : mDefaultFontColor)
+				: mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor;
+			mpLabel->SetDefaultFontColor(labelCol);
+		}
+
 		////////////////////////////////
-		// Text
-		eGuiSkinFont font = IsEnabled() ? eGuiSkinFont_Default : eGuiSkinFont_Disabled;
-		DrawSkinText(			msText,font, GetGlobalPosition() + 
-							cVector3f(	mvGfxBox[0][0]->GetActiveSize().x +3.0f,
-										mvSize.y/2 - mvDefaultFontSize.y/2,0),
-							eFontAlign_Left);*/
+		// Toggle Switch / Box
+		cVector2f vIconSize = mvGfxBox[bEnabled][mbChecked]->GetActiveSize();
+		float fBoxY = bModern ? ((mvSize.y - vIconSize.y) * 0.5f) : (mvBoxSize.y/2 - mvGfxBox[0][0]->GetActiveSize().y/2);
+		cColor tint = (bModern && bEnabled && !bHovered && !mbChecked) ? cColor(0.90f, 0.92f, 0.96f, 1.0f) : cColor(1, 1);
+
+		mpSet->DrawGfx( mvGfxBox[bEnabled][mbChecked],
+						GetGlobalPosition() + cVector3f(0, fBoxY, 0),
+						-1, tint);
 	}
 
 	//-----------------------------------------------------------------------

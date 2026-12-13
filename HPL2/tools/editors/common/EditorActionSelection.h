@@ -112,4 +112,33 @@ protected:
 
 //--------------------------------------------------------------
 
+class cEditorActionSelectionFaceScale : public iEditorActionWorldModifier
+{
+public:
+	cEditorActionSelectionFaceScale(cEditorEditModeSelect* apEditMode,
+									iEditorWorld* apEditorWorld,
+									int alEntityID,
+									const cVector3f& avOldPos,
+									const cVector3f& avOldScale,
+									const cVector3f& avNewPos,
+									const cVector3f& avNewScale,
+									int alAxis);
+
+	void DoModify();
+	void UndoModify();
+
+protected:
+	cEditorEditModeSelect* mpEditMode;
+	cEditorSelection* mpSelection;
+
+	int mlEntityID;
+	cVector3f mvOldPos;
+	cVector3f mvOldScale;
+	cVector3f mvNewPos;
+	cVector3f mvNewScale;
+	int mlAxis;
+};
+
+//--------------------------------------------------------------
+
 #endif // HPLEDITOR_EDITOR_ACTION_SELECTION_TRANSLATE_H

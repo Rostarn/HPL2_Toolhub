@@ -74,9 +74,9 @@ static cVector2f gvZeroVec2f = cVector2f(0,0);
 
 //-----------------------------------------------------------------------
 
-cEditorEntityLoader::cEditorEntityLoader(iEditorBase* apEditor) : cEntityLoader_Object("EditorEntityLoader")
+cEditorEntityLoader::cEditorEntityLoader(iEditorBase* apEditor, const tString& asName) : cEntityLoader_Object(asName)
 {
-	Log("Created Entity Loader\n");
+	Log("Created Entity Loader %s\n", asName.c_str());
 	mpEditor = apEditor;
 }
 
@@ -196,6 +196,32 @@ iEditorBase::iEditorBase(const tWString& asFileCategoryName, const tWString& asF
 	mbViewportLocked = false;
 
 	mpLowerToolbar = NULL;
+	mpEditModeSidebar = NULL;
+	mpLoaderStatusWindow = NULL;
+	mpMaterialEditor = NULL;
+	mpThumbnailBuilder = NULL;
+	mpEditorWorld = NULL;
+	mpFrameBuffer = NULL;
+	mpRenderTexture = NULL;
+	mpDepthBuffer = NULL;
+	mpSet = NULL;
+	mpSkin = NULL;
+	mpViewport = NULL;
+	mpBGFrame = NULL;
+
+	mpToolhubHost = NULL;
+	msInstanceName = "Editor";
+	mfTopOffset = 0.0f;
+	mfUiScale = 1.0f;
+	mbToolhubManaged = false;
+	mbEditorActive = true;
+
+	mbSavedGridSnap = true;
+	mfSavedGridSnapSep = 0.25f;
+	mfSavedRotateSnap = kPi2f / 6.0f;
+	mfSavedScaleSnap = 0.25f;
+	mvSavedCamPlanes = cVector2f(0.05f, 1000.0f);
+	mbHasSavedStaticState = false;
 }
 
 iEditorBase::~iEditorBase()
@@ -327,6 +353,12 @@ void iEditorBase::Command_SaveAs()
 
 void iEditorBase::Command_Exit()
 {
+	if(mpToolhubHost)
+	{
+		mpToolhubHost->OnEditorRequestExit(this);
+		return;
+	}
+
 	/////////////////////////////////////////////////////////////////////
 	// Check if scene has been modified and show a save message popup if so.
 	if(mpEditorWorld && mpEditorWorld->IsModified())
@@ -701,8 +733,150 @@ bool iEditorBase::OnChangeFlags(int alFlags)
 
 //-----------------------------------------------------------------------
 
+void iEditorBase::SetEditorActive(bool abX)
+{
+	if(mbEditorActive == abX)
+		return;
+
+	mbEditorActive = abX;
+
+	if(abX == false)
+	{
+		// Save shared static settings for this editor before deactivating
+		mbSavedGridSnap = cEditorGrid::GetSnapToGrid();
+		mfSavedGridSnapSep = cEditorGrid::GetSnapSeparation();
+		mfSavedRotateSnap = cEditorSelection::GetRotateSnap();
+		mfSavedScaleSnap = cEditorSelection::GetScaleSnap();
+		mvSavedCamPlanes = cEditorWindowViewport::GetCamPlanes();
+		mbHasSavedStaticState = true;
+
+		if(mpSet)
+		{
+			mpSet->SetActive(false);
+			mpSet->SetDrawMouse(false);
+		}
+		if(mpViewport)
+		{
+			mpViewport->SetActive(false);
+			mpViewport->SetVisible(false);
+		}
+		if(mpEditorWorld && mpEditorWorld->GetWorld())
+		{
+			mpEditorWorld->GetWorld()->SetActive(false);
+		}
+		if(mpTempWorld)
+		{
+			mpTempWorld->SetActive(false);
+		}
+		for(int i=0; i<(int)mvViewports.size(); ++i)
+		{
+			mvViewports[i]->SetViewportActive(false);
+		}
+		if(mpMaterialEditor)
+		{
+			mpMaterialEditor->SetViewportActive(false);
+		}
+	}
+	else
+	{
+		// Restore shared static settings and active helper pointer
+		cEditorHelper::mpEditor = this;
+		if(mbHasSavedStaticState)
+		{
+			cEditorGrid::SetSnapToGrid(mbSavedGridSnap);
+			cEditorGrid::SetSnapSeparation(mfSavedGridSnapSep);
+			cEditorSelection::SetRotateSnap(mfSavedRotateSnap);
+			cEditorSelection::SetScaleSnap(mfSavedScaleSnap);
+			cEditorWindowViewport::SetCamPlanes(mvSavedCamPlanes);
+		}
+
+		if(mpSet)
+		{
+			mpSet->SetActive(true);
+			mpSet->SetDrawMouse(true);
+			mpEngine->GetGui()->SetFocus(mpSet);
+		}
+		if(mpViewport)
+		{
+			mpViewport->SetActive(true);
+			mpViewport->SetVisible(true);
+		}
+		if(mpEditorWorld && mpEditorWorld->GetWorld())
+		{
+			mpEditorWorld->GetWorld()->SetActive(true);
+		}
+		if(mpTempWorld)
+		{
+			mpTempWorld->SetActive(true);
+		}
+
+		bool bDisabled = GetFlags(eEditorFlag_ViewportsDisabled);
+		bool bEnlarged = GetFlags(eEditorFlag_ViewportEnlarged);
+		for(int i=0; i<(int)mvViewports.size(); ++i)
+		{
+			bool bVPActive = (bDisabled == false) && (bEnlarged == false || mvViewports[i]->IsEnlarged());
+			mvViewports[i]->SetViewportActive(bVPActive);
+		}
+		if(mpMaterialEditor && mpMaterialEditor->IsActive())
+		{
+			mpMaterialEditor->SetViewportActive(true);
+		}
+
+		SetLayoutNeedsUpdate(true);
+	}
+
+	OnSetEditorActive(abX);
+}
+
+//-----------------------------------------------------------------------
+
+bool iEditorBase::HasUnsavedChanges()
+{
+	return (mpEditorWorld && mpEditorWorld->IsModified());
+}
+
+//-----------------------------------------------------------------------
+
+void iEditorBase::SetWindowCaptionSafe(const tString& asCaption)
+{
+	if(mbToolhubManaged && mbEditorActive == false)
+		return;
+
+	if(mbToolhubManaged)
+		mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption("HPL2 Toolhub v1.0 - " + asCaption);
+	else
+		mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption(asCaption);
+}
+
+//-----------------------------------------------------------------------
+
+cAction* iEditorBase::GetOrCreateInputAction(const tString& asName, int alId)
+{
+	cInput* pInput = mpEngine->GetInput();
+	cAction* pExisting = pInput->GetAction(asName);
+	if(pExisting)
+		return pExisting;
+	return pInput->CreateAction(asName, alId);
+}
+
+//-----------------------------------------------------------------------
+
+cGuiGfxElement* iEditorBase::LoadIconGfx(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset)
+{
+	if(mpToolhubHost)
+	{
+		cGuiGfxElement* pModern = mpToolhubHost->LoadEditorIcon(asLegacyTga, avDisplaySize, avOffset);
+		if(pModern)
+			return pModern;
+	}
+	return mpSet->GetGui()->CreateGfxImage(asLegacyTga, eGuiMaterial_Alpha);
+}
+
+//-----------------------------------------------------------------------
+
 cEngine* iEditorBase::Init(cEngine* apEngine, const char* asName, const char* asBuildDate, bool abDestroyEngineOnExit)
 {
+	msInstanceName = asName ? tString(asName) : tString("Editor");
 	mbDestroyEngineOnExit = abDestroyEngineOnExit;
 
 	LoadConfig();
@@ -756,12 +930,21 @@ cEngine* iEditorBase::Init(cEngine* apEngine, const char* asName, const char* as
 	//Add all used resource dirs
 	SetUpDirectories();
 
-	mpEngine->GetUpdater()->AddUpdate("Default", this);
+	if(mbToolhubManaged == false)
+		mpEngine->GetUpdater()->AddUpdate("Default", this);
 
 	/////////////////////////
 	//Create and set up GUI
 	mpSkin = mpEngine->GetGui()->CreateSkin("gui_default.skin");
-	mpSet = mpEngine->GetGui()->CreateSet("MainSet",mpSkin);
+	if(mpToolhubHost && mpSkin)
+		mpToolhubHost->OnEditorSkinCreated(mpSkin);
+	tString sSetName = mbToolhubManaged ? (msInstanceName + "_MainSet") : tString("MainSet");
+	mpSet = mpEngine->GetGui()->CreateSet(sSetName, mpSkin);
+	if(mfUiScale > 0.01f && mfUiScale != 1.0f)
+	{
+		cVector2f vPhys = mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
+		mpSet->SetVirtualSize(vPhys / mfUiScale, -1000, 1000);
+	}
 
 	mpSet->SetDrawMouse(true);
 	mpSet->SetMouseZ(1000);
@@ -775,7 +958,8 @@ cEngine* iEditorBase::Init(cEngine* apEngine, const char* asName, const char* as
 	// the compiler will somehow ignore the hplNew and take it for a plain new, so no addition to the pointers map.
 	// LevelEditor builds okay O_O
 	//mpEntityLoader = (cEditorEntityLoader*)cMemoryManager::AddPointer(cAllocatedPointer(new cEditorEntityLoader(this), __FILE__, __LINE__, sizeof(cEditorEntityLoader)));
-	mpEntityLoader = hplNew(cEditorEntityLoader,(this));
+	tString sLoaderName = mbToolhubManaged ? (msInstanceName + "_EntityLoader") : tString("EditorEntityLoader");
+	mpEntityLoader = hplNew(cEditorEntityLoader,(this, sLoaderName));
 	mpEngine->GetResources()->AddEntityLoader(mpEntityLoader, true);
 	mpViewport->AddGuiSet(mpSet);
     
@@ -863,12 +1047,17 @@ void iEditorBase::CreateViewports()
 	vViewportPos.push_back(vViewportAreaPosition + cVector2f(0,vSmallVPSize.y));
 	vViewportPos.push_back(vViewportAreaPosition + vSmallVPSize);
 
-	// Set up viewport positions (on framebuffer)
+	// Set up viewport positions (on framebuffer - physical pixels)
+	cVector2l vFBSize = mpFrameBuffer ? mpFrameBuffer->GetSize() : cVector2l((int)vLargeVPSize.x, (int)vLargeVPSize.y);
+	cVector2l vHalfFB = cVector2l(vFBSize.x / 2, vFBSize.y / 2);
+	if(vHalfFB.x < 32) vHalfFB.x = 32;
+	if(vHalfFB.y < 32) vHalfFB.y = 32;
+
 	cVector2l vFBPos[4];
-	vFBPos[0] = cVector2l(0);
-	vFBPos[1] = cVector2l((int)vSmallVPSize.x,0);
-	vFBPos[2] = cVector2l(0,(int)vSmallVPSize.y);
-	vFBPos[3] = cVector2l((int)vSmallVPSize.x, (int)vSmallVPSize.y);
+	vFBPos[0] = cVector2l(0, 0);
+	vFBPos[1] = cVector2l(vHalfFB.x, 0);
+	vFBPos[2] = cVector2l(0, vHalfFB.y);
+	vFBPos[3] = cVector2l(vHalfFB.x, vHalfFB.y);
 
 	for(int i=0; i<4; ++i)
 	{
@@ -881,7 +1070,7 @@ void iEditorBase::CreateViewports()
 		pViewport->SetNormalSize(vSmallVPSize-4);
 		pViewport->SetEnlargedSize(vLargeVPSize);
 		pViewport->SetEngineViewportNormalPosition(vFBPos[i]);
-		pViewport->SetEngineViewportNormalSize(cVector2l((int)vSmallVPSize.x, (int)vSmallVPSize.y));
+		pViewport->SetEngineViewportNormalSize(vHalfFB);
 
 		pViewport->SetViewportActive(true);
 		pViewport->SetEnlarged(false);
@@ -890,6 +1079,148 @@ void iEditorBase::CreateViewports()
 	}
 
 	SetFocusedViewport(mvViewports[0]);
+}
+
+//-----------------------------------------------------------------------
+
+void iEditorBase::ResizeViewports()
+{
+	if(mvViewports.size() < 4 || mpFrameBuffer == NULL)
+		return;
+
+	const cVector2f& vLargeVPSize = GetLayoutVec2f(eLayoutVec2_ViewportAreaSize);
+	cVector2f vSmallVPSize = vLargeVPSize * 0.5f;
+	const cVector3f& vViewportAreaPosition = GetLayoutVec3f(eLayoutVec3_ViewportAreaPos);
+
+	cVector3f vViewportPos[4] = {
+		vViewportAreaPosition,
+		vViewportAreaPosition + cVector3f(vSmallVPSize.x, 0, 0),
+		vViewportAreaPosition + cVector3f(0, vSmallVPSize.y, 0),
+		vViewportAreaPosition + cVector3f(vSmallVPSize.x, vSmallVPSize.y, 0)
+	};
+
+	cVector2l vFBSize = mpFrameBuffer->GetSize();
+	cVector2l vHalfFB = cVector2l(vFBSize.x / 2, vFBSize.y / 2);
+	if(vHalfFB.x < 32) vHalfFB.x = 32;
+	if(vHalfFB.y < 32) vHalfFB.y = 32;
+
+	cVector2l vFBPos[4] = {
+		cVector2l(0, 0),
+		cVector2l(vHalfFB.x, 0),
+		cVector2l(0, vHalfFB.y),
+		cVector2l(vHalfFB.x, vHalfFB.y)
+	};
+
+	bool bEnlarged = GetFlags(eEditorFlag_ViewportEnlarged);
+	bool bDisabled = GetFlags(eEditorFlag_ViewportsDisabled);
+
+	for(int i=0; i<4; ++i)
+	{
+		cEditorWindowViewport* pVP = mvViewports[i];
+		pVP->SetFrameBuffer(mpFrameBuffer);
+		pVP->SetNormalPosition(vViewportPos[i]);
+		pVP->SetEnlargedPosition(vViewportPos[0]);
+		pVP->SetNormalSize(vSmallVPSize - 4);
+		pVP->SetEnlargedSize(vLargeVPSize);
+		pVP->SetEngineViewportNormalPosition(vFBPos[i]);
+		pVP->SetEngineViewportNormalSize(vHalfFB);
+
+		bool bIsSelected = (pVP == mpFocusedViewport);
+		pVP->SetEnlarged(bEnlarged ? bIsSelected : false);
+
+		bool bVPActive = mbEditorActive && !bDisabled && (!bEnlarged || bIsSelected);
+		pVP->SetViewportActive(bVPActive);
+	}
+}
+
+//-----------------------------------------------------------------------
+
+void iEditorBase::OnScreenResized(const cVector2f& avVirtualSize, float afUiScale)
+{
+	if(mpSet == NULL)
+		return;
+
+	mfUiScale = afUiScale;
+	mvScreenSize = avVirtualSize;
+	mpSet->SetVirtualSize(avVirtualSize, -1000, 1000);
+
+	if(mpBGFrame)
+	{
+		mpBGFrame->SetPosition(cVector3f(0, mfTopOffset, -1));
+		mpBGFrame->SetSize(cVector2f(mvScreenSize.x, mvScreenSize.y - mfTopOffset));
+	}
+
+	if(mpMainMenu)
+	{
+		mpMainMenu->SetSize(cVector2f(mvScreenSize.x, mpMainMenu->GetSize().y));
+	}
+
+	SetUpWindowAreas();
+
+	const cVector3f& vViewportAreaPos = GetLayoutVec3f(eLayoutVec3_ViewportAreaPos);
+	const cVector2f& vViewportAreaSize = GetLayoutVec2f(eLayoutVec2_ViewportAreaSize);
+
+	// Recreate main viewport render target at crisp physical resolution
+	iFrameBuffer* pOldFB = mpFrameBuffer;
+	iTexture* pOldTex = mpRenderTexture;
+	iDepthStencilBuffer* pOldDepth = mpDepthBuffer;
+
+	if(pOldFB != NULL && vViewportAreaSize.x > 32 && vViewportAreaSize.y > 32)
+	{
+		mpFrameBuffer = NULL;
+		mpRenderTexture = NULL;
+		mpDepthBuffer = NULL;
+
+		InitRenderTarget(vViewportAreaSize);
+		ResizeViewports();
+
+		cGraphics* pGfx = mpEngine->GetGraphics();
+		pGfx->DestroyFrameBuffer(pOldFB);
+		if(pOldTex) pGfx->DestroyTexture(pOldTex);
+		if(pOldDepth) pGfx->DestoroyDepthStencilBuffer(pOldDepth);
+	}
+
+	if(mpEditModeSidebar && mpSkin && mpSkin->IsModernDarkTheme() && mpMainMenu)
+	{
+		float fFullH = mvScreenSize.y - mfTopOffset - mpMainMenu->GetSize().y - 4.0f;
+		float fMinH = (float)mvEditModes.size() * 34.0f + 18.0f;
+		mpEditModeSidebar->SetSize(cVector2f(mpEditModeSidebar->GetSize().x, cMath::Max(fFullH, fMinH)));
+	}
+
+	if(mpLowerToolbar)
+	{
+		float fToolbarH = (mpSkin && mpSkin->IsModernDarkTheme()) ? 62.0f : 50.0f;
+		mpLowerToolbar->SetPosition(cVector3f(vViewportAreaPos.x, mvScreenSize.y - fToolbarH, 1));
+		mpLowerToolbar->SetSize(cVector2f(vViewportAreaSize.x - 4.0f, fToolbarH - 2.0f));
+	}
+
+	cVector3f vEditWindowPos = vViewportAreaPos + cVector3f(vViewportAreaSize.x, -2, 0);
+	float fRightAvailH = mvScreenSize.y - vEditWindowPos.y - 4.0f;
+	if(fRightAvailH < 200.0f) fRightAvailH = 200.0f;
+	bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+
+	for(int i=0; i<(int)mvEditModes.size(); ++i)
+	{
+		iEditorWindow* pWin = mvEditModes[i] ? mvEditModes[i]->GetEditorWindow() : NULL;
+		if(pWin)
+		{
+			pWin->SetPosition(vEditWindowPos);
+			if(bModern && mvEditModes[i]->GetName() != "Select")
+			{
+				cVector2f vCurSize = pWin->GetSize();
+				pWin->SetSize(cVector2f(cMath::Max(vCurSize.x, 206.0f), fRightAvailH));
+			}
+		}
+		if(mvEditModes[i])
+			mvEditModes[i]->OnScreenResized();
+	}
+
+	OnResizeLayout();
+
+	if(mpToolhubHost)
+		mpToolhubHost->OnEditorResized(this);
+
+	SetLayoutNeedsUpdate(true);
 }
 
 //-----------------------------------------------------------------------
@@ -1430,22 +1761,33 @@ void iEditorBase::InitInput()
 	// Enable input
 	cInput* pInput = mpEngine->GetInput();
 
-	pInput->CreateAction("LeftClick")->AddMouseButton(eMouseButton_Left);
-	pInput->CreateAction("MiddleClick")->AddMouseButton(eMouseButton_Middle);
-	pInput->CreateAction("RightClick")->AddMouseButton(eMouseButton_Right);
-	pInput->CreateAction("WheelUp")->AddMouseButton(eMouseButton_WheelUp);
-	pInput->CreateAction("WheelDown")->AddMouseButton(eMouseButton_WheelDown);
+	if(pInput->GetAction("LeftClick") == NULL)
+		pInput->CreateAction("LeftClick")->AddMouseButton(eMouseButton_Left);
+	if(pInput->GetAction("MiddleClick") == NULL)
+		pInput->CreateAction("MiddleClick")->AddMouseButton(eMouseButton_Middle);
+	if(pInput->GetAction("RightClick") == NULL)
+		pInput->CreateAction("RightClick")->AddMouseButton(eMouseButton_Right);
+	if(pInput->GetAction("WheelUp") == NULL)
+		pInput->CreateAction("WheelUp")->AddMouseButton(eMouseButton_WheelUp);
+	if(pInput->GetAction("WheelDown") == NULL)
+		pInput->CreateAction("WheelDown")->AddMouseButton(eMouseButton_WheelDown);
 
-	cAction* pAction = pInput->CreateAction("LeftAlt");
-	pAction->AddKey(eKey_LeftAlt);
+	if(pInput->GetAction("LeftAlt") == NULL)
+	{
+		cAction* pAction = pInput->CreateAction("LeftAlt");
+		pAction->AddKey(eKey_LeftAlt);
 #if defined(__linux__)
-	pAction->AddKey(eKey_LeftSuper);
-	pAction->AddKey(eKey_Z);
+		pAction->AddKey(eKey_LeftSuper);
+		pAction->AddKey(eKey_Z);
 #endif
-	pInput->CreateAction("LeftShift")->AddKey(eKey_LeftShift);
-	pInput->CreateAction("LeftControl")->AddKey(eKey_LeftCtrl);
+	}
+	if(pInput->GetAction("LeftShift") == NULL)
+		pInput->CreateAction("LeftShift")->AddKey(eKey_LeftShift);
+	if(pInput->GetAction("LeftControl") == NULL)
+		pInput->CreateAction("LeftControl")->AddKey(eKey_LeftCtrl);
 
-	pInput->CreateAction("Duplicate")->AddKey(eKey_D);
+	if(pInput->GetAction("Duplicate") == NULL)
+		pInput->CreateAction("Duplicate")->AddKey(eKey_D);
 
 	OnInitInput();
 }
@@ -1458,13 +1800,23 @@ void iEditorBase::InitLayout()
 
 	/////////////////////////////////
 	// Setup background
-	mpBGFrame = mpSet->CreateWidgetFrame(cVector3f(0,0,-1),mvScreenSize,false);
-	mpBGFrame->SetBackGroundColor(cColor(0.5f,0.5f,0.5f,1));
+	mpBGFrame = mpSet->CreateWidgetFrame(cVector3f(0, mfTopOffset, -1), cVector2f(mvScreenSize.x, mvScreenSize.y - mfTopOffset), false);
+	mpBGFrame->SetBackGroundColor(mpSkin->IsModernDarkTheme() ? cColor(0.071f, 0.078f, 0.094f, 1.0f) : cColor(0.5f,0.5f,0.5f,1));
 	mpBGFrame->SetDrawBackground(true);
 	mpBGFrame->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(EscapeKeyHandlerCallback));
 
 	mpMainMenu = CreateMainMenu();
+	if(mpMainMenu && mfTopOffset > 0.0f && mpMainMenu->GetParent() && mpMainMenu->GetParent()->GetType() == eWidgetType_Root)
+	{
+		mpMainMenu->SetPosition(cVector3f(0, mfTopOffset, 1));
+	}
 	mpEditModeSidebar = CreateEditModeSidebar();
+	if(mpEditModeSidebar && mpSkin && mpSkin->IsModernDarkTheme() && mpMainMenu)
+	{
+		float fFullH = mvScreenSize.y - mfTopOffset - mpMainMenu->GetSize().y - 4.0f;
+		if(fFullH > mpEditModeSidebar->GetSize().y)
+			mpEditModeSidebar->SetSize(cVector2f(mpEditModeSidebar->GetSize().x, fFullH));
+	}
 
 	SetUpWindowAreas();
 
@@ -1483,11 +1835,21 @@ void iEditorBase::InitLayout()
 	//SetLayoutVec3f(eLayoutVec3_EditModeWindowPos, vViewportAreaPos+cVector3f(vViewportAreaSize.x,0,0));
 
 	cVector3f vEditWindowPos = vViewportAreaPos+cVector3f(vViewportAreaSize.x,-2,0);
+	float fRightAvailH = mvScreenSize.y - vEditWindowPos.y - 4.0f;
+	if(fRightAvailH < 200.0f) fRightAvailH = 200.0f;
+	bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 	for(int i=0;i<(int)mvEditModes.size();++i)
 	{
 		iEditorWindow* pWin = mvEditModes[i]->CreateWindow();
 		if(pWin)
+		{
 			pWin->SetPosition(vEditWindowPos);
+			if(bModern && mvEditModes[i]->GetName() != "Select")
+			{
+				cVector2f vCurSize = pWin->GetSize();
+				pWin->SetSize(cVector2f(cMath::Max(vCurSize.x, 206.0f), fRightAvailH));
+			}
+		}
 	}
 
 	mpLoaderStatusWindow = cEditorWindowFactory::CreateLoaderStatusWindow(this);
@@ -1495,6 +1857,9 @@ void iEditorBase::InitLayout()
 	mpLoaderStatusWindow->SetVisible(false);
 
 	OnInitLayout();
+
+	if(mpToolhubHost)
+		mpToolhubHost->OnEditorPostInitLayout(this);
 }
 
 //----------------------------------------------------------------------------
@@ -1502,24 +1867,33 @@ void iEditorBase::InitLayout()
 void iEditorBase::InitRenderTarget(const cVector2f& avSize)
 {
 	//////////////////////////////////////////////
-	// Creates a render target and framebuffer with size avSize
+	// Creates a render target and framebuffer at crisp physical pixel resolution
 	cGraphics* pGfx = mpEngine->GetGraphics();
+	cVector2l vPhysScreen = pGfx->GetLowLevel()->GetScreenSizeInt();
 
-	int lTexW, lTexH;
-	lTexW = (int) avSize.x;
-	lTexH = (int) avSize.y;
+	int lTexW = (int)(avSize.x * mfUiScale + 0.5f);
+	int lTexH = (int)(avSize.y * mfUiScale + 0.5f);
+	if(lTexW < 64) lTexW = 64;
+	if(lTexH < 64) lTexH = 64;
+	if(lTexW > vPhysScreen.x) lTexW = vPhysScreen.x;
+	if(lTexH > vPhysScreen.y) lTexH = vPhysScreen.y;
+	// Keep dimensions even so 2x2 split viewports divide cleanly
+	lTexW &= ~1;
+	lTexH &= ~1;
 	
-	iTexture* pRenderTexture = pGfx->CreateTexture("RenderTexture",eTextureType_Rect, eTextureUsage_RenderTarget);
-	pRenderTexture->SetWrapR(eTextureWrap_ClampToEdge);
-	pRenderTexture->SetWrapS(eTextureWrap_ClampToEdge);
-	pRenderTexture->CreateFromRawData(cVector3l(lTexW, lTexH, 0), ePixelFormat_RGBA, 0);
+	tString sTexName = mbToolhubManaged ? (msInstanceName + "_RenderTexture") : tString("RenderTexture");
+	mpRenderTexture = pGfx->CreateTexture(sTexName, eTextureType_Rect, eTextureUsage_RenderTarget);
+	mpRenderTexture->SetWrapR(eTextureWrap_ClampToEdge);
+	mpRenderTexture->SetWrapS(eTextureWrap_ClampToEdge);
+	mpRenderTexture->CreateFromRawData(cVector3l(lTexW, lTexH, 0), ePixelFormat_RGBA, 0);
 
-	mpFrameBuffer = pGfx->CreateFrameBuffer("MainRenderTarget");
-	mpFrameBuffer->SetTexture2D(0, pRenderTexture);
+	tString sFBName = mbToolhubManaged ? (msInstanceName + "_MainRenderTarget") : tString("MainRenderTarget");
+	mpFrameBuffer = pGfx->CreateFrameBuffer(sFBName);
+	mpFrameBuffer->SetTexture2D(0, mpRenderTexture);
 
-	iDepthStencilBuffer *pDepthBuffer = pGfx->CreateDepthStencilBuffer(mpFrameBuffer->GetSize(),24,8,false);
+	mpDepthBuffer = pGfx->CreateDepthStencilBuffer(mpFrameBuffer->GetSize(),24,8,false);
 
-	mpFrameBuffer->SetDepthStencilBuffer(pDepthBuffer);
+	mpFrameBuffer->SetDepthStencilBuffer(mpDepthBuffer);
 	mpFrameBuffer->CompileAndValidate();
 }
 
@@ -1528,8 +1902,15 @@ void iEditorBase::InitRenderTarget(const cVector2f& avSize)
 void iEditorBase::SetUpWindowAreas()
 {
 	cVector2f vMenuSize = mpMainMenu->GetSize();
-	SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(0.77f * mvScreenSize.x, mvScreenSize.y-50 - vMenuSize.y-4));
-	SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(33, vMenuSize.y+2, 1));
+	bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+	float fSidebarW = bModern ? 142.0f : 33.0f;
+	float fRightPanelW = bModern ? 210.0f : (0.23f * mvScreenSize.x);
+	float fToolbarH = bModern ? 62.0f : 50.0f;
+	float fBottomGap = bModern ? 8.0f : 4.0f;
+	float fViewportW = bModern ? (mvScreenSize.x - fSidebarW - fRightPanelW) : (0.77f * mvScreenSize.x);
+	if(fViewportW < 360.0f) fViewportW = 360.0f;
+	SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(fViewportW, mvScreenSize.y - fToolbarH - mfTopOffset - vMenuSize.y - fBottomGap));
+	SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(fSidebarW, mfTopOffset + vMenuSize.y + 2, 1));
 }
 
 //----------------------------------------------------------------------------
@@ -1844,7 +2225,10 @@ kGuiCallbackDeclaredFuncEnd(iEditorBase, PopUpCloseCallback);
 void iEditorBase::SetUpTempWorld()
 {
 	if(mpTempWorld==NULL)
-		mpTempWorld = mpEngine->GetScene()->CreateWorld("TempWorld");
+	{
+		tString sWorldName = mbToolhubManaged ? (msInstanceName + "_TempWorld") : tString("TempWorld");
+		mpTempWorld = mpEngine->GetScene()->CreateWorld(sWorldName);
+	}
 }
 
 //----------------------------------------------------------------------------

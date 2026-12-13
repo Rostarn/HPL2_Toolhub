@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.5)
+project(HPL2_Toolhub)
+
+set(VERSION "1.0.0")
+set(EXECUTABLE_OUTPUT_PATH ${CMAKE_CURRENT_BINARY_DIR})
+
+OPTION(USERDIR_RESOURCES "Allow using local userdirectory resources" ON)
+
+# Silence noisy legacy HPL2 warnings on modern GCC/Clang
+add_definitions(
+    -Wno-switch
+    -Wno-reorder
+    -Wno-unused-variable
+    -Wno-unused-function
+)
+
+# Prebuilt static libs (libGLEW.a, libNewton.a, libangelscript.a) are non-PIE
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -no-pie")
+
+add_subdirectory(HPL2/core core2)

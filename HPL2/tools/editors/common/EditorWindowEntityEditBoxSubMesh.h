@@ -24,6 +24,7 @@
 using namespace hpl;
 
 #include "EditorWindowEntityEditBox.h"
+#include "EditorWindowEntityEditBoxGroup.h"
 #include "EditorEditModeSelect.h"
 
 //----------------------------------------------------------------------
@@ -54,6 +55,7 @@ protected:
 	kGuiCallbackDeclarationEnd(Button_OnPressed);
 
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
+	void UpdateFitAxisEnabled();
 
 	//////////////////////////////////
 	// Data
@@ -62,7 +64,40 @@ protected:
 
 	cEditorInputFile* mpInpMaterial;
 
+	cWidgetGroup* mpGFitCollider;
+	cEditorInputEnum* mpInpFitShape;
+	cEditorInputEnum* mpInpFitAxis;
+	cWidgetButton* mpBFitShape;
+	cWidgetButton* mpBCreateBodyFromMesh;
+
 	cEntityWrapperSubMesh* mpEntity;
+
+	static int mlLastFitShapeIdx;
+	static int mlLastFitAxisIdx;
+};
+
+//----------------------------------------------------------------------
+
+class cEditorWindowEntityEditBoxGroupSubMeshes : public cEditorWindowEntityEditBoxGroup
+{
+public:
+	cEditorWindowEntityEditBoxGroupSubMeshes(cEditorEditModeSelect* apEditMode, const tEntityWrapperList& alstEntities);
+	virtual ~cEditorWindowEntityEditBoxGroupSubMeshes();
+
+	void Create();
+
+protected:
+	bool Button_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Button_OnPressed);
+
+	bool WindowSpecificInputCallback(iEditorInput* apInput);
+	void UpdateFitAxisEnabled();
+
+	cWidgetGroup* mpGFitCollider;
+	cEditorInputEnum* mpInpFitShape;
+	cEditorInputEnum* mpInpFitAxis;
+	cWidgetButton* mpBFitShape;
+	cWidgetButton* mpBCreateBodyFromMesh;
 };
 
 //----------------------------------------------------------------------

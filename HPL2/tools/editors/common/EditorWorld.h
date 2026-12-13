@@ -98,7 +98,9 @@ public:
 
 
 	virtual void ImportObjects(const tString& asX, tIntList& alstImportedIDs);
+	virtual void ImportObjectsAtPosition(const tString& asX, const cVector3f& avTargetPos, const cVector3f& avTargetRot, tIntList& alstImportedIDs, bool abPlaceAtPos=true);
 	virtual void ExportObjects(const tString& asX, tEntityWrapperList& alstEntsToExport);
+	static bool ReadCompoundMeta(iEditorBase* apEditor, const tString& asFile, cVector3f& avOutBVMin, cVector3f& avOutBVMax, int& alOutComponentCount);
 
 
 	bool IsModified() { return mlNumModifications!=mlLastSavedModification; }

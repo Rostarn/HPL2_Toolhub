@@ -151,7 +151,8 @@ namespace hpl {
 				if(bEnabled)
 					DrawDefaultText(vRows[i], GetGlobalPosition()+vOffset-cVector3f(0,mfWordWrapOffset,0),mTextAlign);
 				else {
-					DrawDefaultText(vRows[i], GetGlobalPosition()+vOffset-cVector3f(0,mfWordWrapOffset,0),mTextAlign, cColor(0.5f, mDefaultFontColor.a));
+					cColor disCol = mpSkin->IsModernDarkTheme() ? mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor : cColor(0.5f, mDefaultFontColor.a);
+					DrawDefaultText(vRows[i], GetGlobalPosition()+vOffset-cVector3f(0,mfWordWrapOffset,0),mTextAlign, disCol);
 					//DrawSkinText(vRows[i],eGuiSkinFont_Disabled,GetGlobalPosition()+vOffset,mTextAlign);
 				}
 				vOffset.y += fHeight;
@@ -166,7 +167,8 @@ namespace hpl {
 				if(IsEnabled())
 					DrawDefaultText(cString::SubW(msText,0,mlMaxCharacters), GetGlobalPosition()+vOffset,mTextAlign);
 				else {
-					DrawDefaultText(cString::SubW(msText,0,mlMaxCharacters), GetGlobalPosition()+vOffset,mTextAlign, cColor(0.5f, mDefaultFontColor.a));
+					cColor disCol = mpSkin->IsModernDarkTheme() ? mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor : cColor(0.5f, mDefaultFontColor.a);
+					DrawDefaultText(cString::SubW(msText,0,mlMaxCharacters), GetGlobalPosition()+vOffset,mTextAlign, disCol);
 					//DrawSkinText(cString::SubW(msText,0,mlMaxCharacters),eGuiSkinFont_Disabled,GetGlobalPosition()+vOffset,mTextAlign);
 				}
 			}
@@ -175,7 +177,8 @@ namespace hpl {
 				if(IsEnabled())
 					DrawDefaultText(msText, GetGlobalPosition()+vOffset,mTextAlign);
 				else {
-					DrawDefaultText(msText, GetGlobalPosition()+vOffset, mTextAlign, cColor(0.5f, mDefaultFontColor.a));
+					cColor disCol = mpSkin->IsModernDarkTheme() ? mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor : cColor(0.5f, mDefaultFontColor.a);
+					DrawDefaultText(msText, GetGlobalPosition()+vOffset, mTextAlign, disCol);
 					//DrawSkinText(msText,eGuiSkinFont_Disabled,GetGlobalPosition()+vOffset,mTextAlign);
 				}
 			}
@@ -245,8 +248,10 @@ namespace hpl {
 		// Background
 		if(mbDrawBackGround)
 		{
-			mpSet->DrawGfx(	mpGfxBackground,GetGlobalPosition() - cVector3f(2,2,0.001f),
-				mvSize+4,mBackGroundColor);
+			bool bUseFlatRect = (mpSkin && mpSkin->IsModernDarkTheme() && !(mBackGroundColor == cColor(1,1)));
+			mpSet->DrawGfx(	bUseFlatRect ? cGui::mpGfxRect : mpGfxBackground,
+							GetGlobalPosition() - cVector3f(2,2,0.001f),
+							mvSize+4, mBackGroundColor);
 		}
 
 		if(mbClipsGraphics)

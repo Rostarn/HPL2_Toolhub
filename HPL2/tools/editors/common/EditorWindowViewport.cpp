@@ -334,7 +334,9 @@ void cEditorWindowViewport::Load(cXmlElement* apElement)
 
 	mCamera.SetTargetPosition(apElement->GetAttributeVector3f("CameraTarget"));
 	mCamera.SetCameraPosition(apElement->GetAttributeVector3f("CameraPosition"));
-	float fZoom = apElement->GetAttributeFloat("Zoom");
+	float fZoom = apElement->GetAttributeFloat("CameraZoom");
+	if(fZoom==0)
+		fZoom = apElement->GetAttributeFloat("Zoom");
 	if(fZoom==0)
 		fZoom = mCamera.GetZoomFunc()->GetZoomFromDistToTarget((mCamera.GetCameraPosition()-mCamera.GetTargetPosition()).Length());
 
@@ -559,7 +561,11 @@ bool cEditorWindowViewport::OnViewportDraw(const cGuiMessageData& aData)
 	bool bViewMode =mpEditor->GetFlags(eEditorFlag_ViewModeActive);
 	bool bViewLocked = mpEditor->GetFlags(eEditorFlag_ViewLocked);
 
-	cColor color = (bViewMode && bViewLocked==false)?cColor(1,1,0,1):cColor(1,0,0,1);
+	cColor color;
+	if(mpSet->GetSkin()->IsModernDarkTheme())
+		color = (bViewMode && bViewLocked==false) ? cColor(0.961f, 0.651f, 0.137f, 1.0f) : cColor(0.231f, 0.510f, 0.965f, 1.0f);
+	else
+		color = (bViewMode && bViewLocked==false) ? cColor(1,1,0,1) : cColor(1,0,0,1);
 
 	mpSet->DrawGfx(mpGfxRedFrame, vPos, cVector2f(vSize.x,2), color);
 	mpSet->DrawGfx(mpGfxRedFrame, vPos + cVector3f(0,vSize.y-2,0), cVector2f(vSize.x,2), color);
@@ -634,7 +640,8 @@ bool cEditorWindowViewport::OnViewportMouseDown(const cGuiMessageData& aData)
 bool cEditorWindowViewport::OnViewportMouseUp(const cGuiMessageData& aData)
 {
 	mpEditor->SetViewportLocked(false);
-	mpSet->SetAttentionWidget(NULL);
+	if(mpSet->GetAttentionWidget() == mpImgViewport)
+		mpSet->SetAttentionWidget(NULL);
 
 	if(mpEditor->GetFlags(eEditorFlag_ViewLocked) || 
 		mpEditor->GetFlags(eEditorFlag_ViewModeActive)==false)
@@ -693,17 +700,27 @@ void cEditorWindowViewport::OnInitLayout()
 	// Gfx Init
 	mpGfxRedFrame = mpSet->GetGui()->CreateGfxFilledRect(cColor(1,1,1,1), eGuiMaterial_Diffuse);
 	
-	mpGfxPointerTumble = mpSet->GetGui()->CreateGfxImage("gui_def_pointer_tumble.tga",eGuiMaterial_Alpha);
-	mpGfxPointerTrack = mpSet->GetGui()->CreateGfxImage("gui_def_pointer_track.tga",eGuiMaterial_Alpha);
-	mpGfxPointerZoom = mpSet->GetGui()->CreateGfxImage("gui_def_pointer_zoom.tga",eGuiMaterial_Alpha);
+	mpGfxPointerTumble = mpEditor->LoadIconGfx("gui_def_pointer_tumble.tga", cVector2f(24, 24), cVector3f(-12, -12, 0));
+	mpGfxPointerTrack = mpEditor->LoadIconGfx("gui_def_pointer_track.tga", cVector2f(24, 24), cVector3f(-12, -12, 0));
+	mpGfxPointerZoom = mpEditor->LoadIconGfx("gui_def_pointer_zoom.tga", cVector2f(24, 24), cVector3f(-12, -12, 0));
 	
 	/////////////////////////////////////////////
 	// Layout init
 	mpBGFrame->SetDrawFrame(true);
 	//mpBGFrame->AddCallback(eGuiMessage_MouseEnter, this, kGuiCallback(Viewport_OnMouseEnter));
 
-	mpPresetLabel = mpSet->CreateWidgetLabel(cVector3f(5,30,1),cVector2f(50,20),_W(""), mpBGFrame);
-	mpPresetLabel->SetDefaultFontColor(cColor(1,1));
+	mpPresetLabel = mpSet->CreateWidgetLabel(cVector3f(6,28,1),cVector2f(84,18),_W(""), mpBGFrame);
+	if(mpSet->GetSkin()->IsModernDarkTheme())
+	{
+		mpPresetLabel->SetDefaultFontColor(cColor(0.93f, 0.95f, 0.98f, 1.0f));
+		mpPresetLabel->SetDrawBackGround(true);
+		mpPresetLabel->SetBackGroundColor(cColor(0.07f, 0.08f, 0.11f, 0.78f));
+		mpPresetLabel->SetTextAlign(eFontAlign_Center);
+	}
+	else
+	{
+		mpPresetLabel->SetDefaultFontColor(cColor(1,1));
+	}
 
 	cVector2f vMenuSize = 0;
 	// Menu Init

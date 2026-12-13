@@ -40,17 +40,52 @@ protected:
 	void OnLoadLevel(){}
 	void OnUpdate(float afTimeStep){}
 
-    bool AreaType_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
-	kGuiCallbackDeclarationEnd(AreaType_OnChange);
+	bool FilterSet_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(FilterSet_OnChange);
 
-	
+	bool Search_OnTextChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Search_OnTextChange);
+
+	bool ClearSearch_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ClearSearch_OnPressed);
+
+	bool AreaList_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AreaList_OnChange);
+
+	bool Fav_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Fav_OnPressed);
+
+	bool AddToGroup_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AddToGroup_OnPressed);
+
+	bool NewGroup_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NewGroup_OnPressed);
+
+	bool DelGroup_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(DelGroup_OnPressed);
+
+	void BuildFilterSets();
+	void UpdateAreaList();
+	void UpdateFavGroupButtons();
+	bool IsPersonalGroupSelected(tWString& asOutGroup) const;
+
 	////////////////////////////////////////////////////
 	// Data
-	// Layout stuff
 	tWStringVec mvAreaTypes;
+	tIntVec mvListedTypeIndices;
+	tWString msSearch;
+	int mlCurrentSubType;
 
 	cWidgetGroup* mpGroupTypeSelector;
-	cWidgetComboBox* mpComboBoxAreaType;
+	cWidgetComboBox* mpFilterSets;
+	cWidgetTextBox* mpSearchBox;
+	cWidgetButton* mpButtonClearSearch;
+	cWidgetListBox* mpListAreaTypes;
+	cWidgetButton* mpButtonFav;
+	cWidgetButton* mpButtonAddToGroup;
+	cWidgetTextBox* mpGroupNameBox;
+	cWidgetButton* mpButtonNewGroup;
+	cWidgetButton* mpButtonDelGroup;
 };
 
 //----------------------------------------------------------

@@ -17,14 +17,7 @@
  * along with Amnesia: The Dark Descent.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef LEVEL_EDITOR_TYPES_H
-#define LEVEL_EDITOR_TYPES_H
+#ifndef PARTICLE_EDITOR_TYPES_H
+#define PARTICLE_EDITOR_TYPES_H
 
-class cLevelEditorGroup;
-
-
-typedef std::map<unsigned int,cLevelEditorGroup> tGroupMap;
-typedef tGroupMap::iterator tGroupMapIt;
-
-
-#endif // LEVEL_EDITOR_TYPES_H
+#endif // PARTICLE_EDITOR_TYPES_H

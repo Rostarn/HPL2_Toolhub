@@ -211,3 +211,58 @@ void cEditorActionSelectionScale::UndoModify()
 }
 
 //-------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------
+
+cEditorActionSelectionFaceScale::cEditorActionSelectionFaceScale(cEditorEditModeSelect* apEditMode,
+																 iEditorWorld* apEditorWorld,
+																 int alEntityID,
+																 const cVector3f& avOldPos,
+																 const cVector3f& avOldScale,
+																 const cVector3f& avNewPos,
+																 const cVector3f& avNewScale,
+																 int alAxis) : iEditorActionWorldModifier("Face scale", apEditorWorld)
+{
+	mpEditMode = apEditMode;
+	mpEditorWorld = apEditorWorld;
+	mpSelection = apEditorWorld->GetEditor()->GetSelection();
+
+	mlEntityID = alEntityID;
+	mvOldPos = avOldPos;
+	mvOldScale = avOldScale;
+	mvNewPos = avNewPos;
+	mvNewScale = avNewScale;
+	mlAxis = alAxis;
+}
+
+//-------------------------------------------------------------------------------------
+
+void cEditorActionSelectionFaceScale::DoModify()
+{
+	iEntityWrapper* pEnt = mpEditorWorld->GetEntity(mlEntityID);
+	if(pEnt)
+	{
+		pEnt->SetAbsPosition(mvNewPos);
+		pEnt->SetAbsScale(mvNewScale, mlAxis);
+		pEnt->UpdateEntity();
+	}
+	mpSelection->UpdateCenter();
+	mpSelection->UpdateReferenceTransforms();
+}
+
+//-------------------------------------------------------------------------------------
+
+void cEditorActionSelectionFaceScale::UndoModify()
+{
+	iEntityWrapper* pEnt = mpEditorWorld->GetEntity(mlEntityID);
+	if(pEnt)
+	{
+		pEnt->SetAbsPosition(mvOldPos);
+		pEnt->SetAbsScale(mvOldScale, mlAxis);
+		pEnt->UpdateEntity();
+	}
+	mpSelection->UpdateCenter();
+	mpSelection->UpdateReferenceTransforms();
+}
+
+//-------------------------------------------------------------------------------------

@@ -27,6 +27,7 @@
 #include "graphics/FontData.h"
 
 
+#include "gui/Gui.h"
 #include "gui/GuiSet.h"
 #include "gui/GuiSkin.h"
 
@@ -79,7 +80,7 @@ namespace hpl {
 														 cString::To16Char(asName), 
 														 this);
 		pLabel->SetDefaultFontSize(mvDefaultFontSize);
-		pLabel->SetBackGroundColor(cColor(0.82f,0.81f,0.79f,1));
+		pLabel->SetBackGroundColor(mpSkin->IsModernDarkTheme() ? cColor(0.15f,0.17f,0.22f,1.0f) : cColor(0.82f,0.81f,0.79f,1));
 		mvColumns.push_back(pLabel);
 
 		SetColumnWidth((int)mvColumns.size()-1, 0);
@@ -148,7 +149,9 @@ namespace hpl {
 
 		///////////////////////////////////////
 		// Draw Header background
-		mpSet->DrawGfx(mpGfxBackground, vPosition, cVector2f(mvSize.x, mvDefaultFontSize.y+2), cColor(0.82f,0.81f,0.79f,1));
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		cColor headerCol = bModern ? cColor(0.145f,0.165f,0.212f,1.0f) : cColor(0.82f,0.81f,0.79f,1);
+		mpSet->DrawGfx(bModern ? cGui::mpGfxRect : mpGfxBackground, vPosition, cVector2f(mvSize.x, mvDefaultFontSize.y+2), headerCol);
 
 		/////////////////////////////
 		// Sets up column clipping

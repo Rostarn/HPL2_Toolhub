@@ -78,6 +78,9 @@ protected:
 
 	void ResetInputs();
 
+	tString GetBrowserScopeName() { return "StaticObjects"; }
+	tWString GetBaseGroupTitle() { return _W("Static Objects"); }
+
 	cMeshEntity* CreatePreviewEntity(iEditorObjectIndexEntryMeshObject* apEntry);
 
 

@@ -138,7 +138,7 @@ void cEditorWindowSoundBrowser::OnInitLayout()
 
 	tString vIconNames[] = { "gui_icon_play.tga", "gui_icon_stop.tga" };
 	for(int i=0;i<2;++i)
-		mvGfxButtons[i] = mpSet->GetGui()->CreateGfxImage(vIconNames[i], eGuiMaterial_Alpha);
+		mvGfxButtons[i] = mpEditor->LoadIconGfx(vIconNames[i], cVector2f(16, 16));
 
 	mpBPlayStop->SetImage(mvGfxButtons[0]);
 }

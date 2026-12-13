@@ -30,6 +30,19 @@ class cEditorObjectIndexEntities;
 class cEditorObjectIndexDirEntities;
 class cEditorObjectIndexEntryEntity;
 
+//----------------------------------------------------------
+
+struct cCompoundBrowserItem
+{
+	bool mbIsHeader;
+	bool mbIsMapCompound;
+	int mlMapCompoundID;
+	tString msFilePath;
+	tWString msDisplayName;
+	cVector3f mvLocalBVMin;
+	cVector3f mvLocalBVMax;
+	int mlComponentCount;
+};
 
 //----------------------------------------------------------
 
@@ -37,8 +50,6 @@ class cEditorObjectIndexEntryEntity : public iEditorObjectIndexEntryMeshObject
 {
 public:
 	cEditorObjectIndexEntryEntity(cEditorObjectIndexDirEntities* apDir);
-
-	//tWString& GetMeshFileName();
 
 	cMeshEntity* CreateTempEntity(cWorld* apWorld);
 };
@@ -68,6 +79,10 @@ public:
 	~cEditorWindowEntities();
 
 	void Reset();
+
+	bool IsCompoundsCategorySelected();
+	const cCompoundBrowserItem* GetSelectedCompound();
+
 protected:
 	iEditorObjectIndex* CreateSpecificIndex(iEditorBase* apEditorBase, const tWString& asFolder);
 
@@ -82,12 +97,22 @@ protected:
 
 	void ResetInputs();
 
+	tString GetBrowserScopeName() { return "Entities"; }
+	tWString GetBaseGroupTitle() { return _W("Entities"); }
+	void AddExtraCategoriesToSetList();
+	bool IsCustomCategoryActive();
+	void PopulateCustomCategoryList(const tWString& asSearchLower);
+	bool GetSelectedCustomItemInfo(tWString& asOutKey, tWString& asOutSet, tWString& asOutLabel);
+	void UpdateCustomCategoryObjectInfo();
+	void OnRefreshCustomCategory();
+
 	cMeshEntity* CreatePreviewEntity(iEditorObjectIndexEntryMeshObject* apEntry);
 
 	////////////////////////////////////////////////////
 	// Data
+	std::vector<cCompoundBrowserItem> mvListedCompounds;
 };
 
 //----------------------------------------------------------
 
-#endif // HPLEDITOR_EDITOR_WINDOW_STATIC_OBJECTS_H
+#endif // HPLEDITOR_EDITOR_WINDOW_ENTITIES_H

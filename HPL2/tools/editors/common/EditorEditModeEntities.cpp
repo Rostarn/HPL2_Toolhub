@@ -26,7 +26,9 @@
 #include "EditorWindowEntities.h"
 
 #include "EntityWrapperEntity.h"
+#include "EditorActionCompoundObject.h"
 #include "EditorWorld.h"
+#include "EditorHelper.h"
 
 #include "../leveleditor/LevelEditor.h"
 
@@ -69,6 +71,29 @@ void cEditorEditModeEntities::DrawObjectPreview(cEditorWindowViewport* apViewpor
 
 	apFunctions->GetLowLevelGfx()->DrawSphere(mpEditor->GetPosOnGridFromMousePos(),0.1f,cColor(1,0,0,1));
 
+	// Compound prefab placement wireframe bounding-box preview
+	const cCompoundBrowserItem* pComp = pWin->GetSelectedCompound();
+	if(pComp)
+	{
+		cMatrixf mtxComp = cMath::MatrixMul(cMath::MatrixTranslate(GetCreatorPosition()),
+											cMath::MatrixRotate(GetCreatorRotation(), eEulerRotationOrder_XYZ));
+		apFunctions->SetMatrix(&mtxComp);
+		if(abPreCreationActive)
+		{
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
+			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pComp->mvLocalBVMin, pComp->mvLocalBVMax, cColor(1.0f, 0.35f, 0.25f, 0.6f));
+			apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
+			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pComp->mvLocalBVMin, pComp->mvLocalBVMax, cColor(0.22f, 0.94f, 0.86f, 0.95f));
+		}
+		else
+		{
+			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pComp->mvLocalBVMin, pComp->mvLocalBVMax, cColor(0.28f, 0.78f, 1.0f, 0.85f));
+		}
+		apFunctions->SetBlendMode(eMaterialBlendMode_None);
+		apFunctions->SetMatrix(NULL);
+		return;
+	}
+
 	iEditorObjectIndexEntryMeshObject* pObj = pWin->GetSelectedObject();
 
 	if(pObj)
@@ -76,17 +101,18 @@ void cEditorEditModeEntities::DrawObjectPreview(cEditorWindowViewport* apViewpor
 		const cVector3f& vBVMin = pObj->GetBVMin();
 		const cVector3f& vBVMax = pObj->GetBVMax();		
 
-		apFunctions->SetMatrix((cMatrixf*)&amtxTransform);
 		cMeshEntity* pEnt = pWin->GetPreviewEntity();
 		if(pEnt)
 		{
 			pEnt->SetMatrix(amtxTransform);
-			pEnt->SetVisible(abPreCreationActive);
-
+			pEnt->SetRenderFlagBit(eRenderableFlag_ShadowCaster, false);
+			pEnt->SetCoverageAmount(abPreCreationActive ? 1.0f : 0.5f);
+			pEnt->SetVisible(true);
 		}
 
 		if(abPreCreationActive)
 		{
+			apFunctions->SetMatrix((cMatrixf*)&amtxTransform);
 			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
 			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0,0,0.6f));
 			apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
@@ -94,12 +120,41 @@ void cEditorEditModeEntities::DrawObjectPreview(cEditorWindowViewport* apViewpor
 		}
 		else
 		{
-			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0.5f));
+			apFunctions->SetMatrix((cMatrixf*)&amtxTransform);
+			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0.35f));
 		}
 	}
 
 	apFunctions->SetBlendMode(eMaterialBlendMode_None);
 	apFunctions->SetMatrix(NULL);	
+}
+
+//-----------------------------------------------------------------
+
+void cEditorEditModeEntities::OnViewportMouseUp(int alButtons)
+{
+	if(mpEditor->GetFlags(eEditorFlag_Placing)==false ||
+		(alButtons & eGuiMouseButton_Left)==0)
+		return;
+
+	cEditorWindowEntities* pWin = (cEditorWindowEntities*)mpWindow;
+	const cCompoundBrowserItem* pComp = pWin ? pWin->GetSelectedCompound() : NULL;
+	if(pComp)
+	{
+		cVector3f vPos = GetCreatorPosition();
+		cVector3f vRot = mbCreateOnSurface ? GetCreatorRotation() : pWin->GetRotate();
+
+		iEditorAction* pAction = hplNew(cEditorActionPlaceCompound, (mpEditorWorld, pComp->msFilePath, pComp->mlMapCompoundID, vPos, vRot));
+		mpEditor->AddAction(pAction);
+
+		mpEditor->SetFlags(eEditorFlag_Placing, false);
+		UpdateLocalRotation();
+		UpdateCreatorScale();
+		mbPreCreationActive = false;
+		return;
+	}
+
+	iEditorEditModeObjectCreator::OnViewportMouseUp(alButtons);
 }
 
 //-----------------------------------------------------------------

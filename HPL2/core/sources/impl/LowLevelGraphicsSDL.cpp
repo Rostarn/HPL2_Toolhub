@@ -119,6 +119,7 @@ namespace hpl {
 		}
 
 		mbInitHasBeenRun = false;
+		mbWindowResized = false;
 
 		//Init extra stuff
 #ifdef WITH_CG
@@ -177,7 +178,7 @@ namespace hpl {
 
 	bool cLowLevelGraphicsSDL::Init(int alWidth, int alHeight, int alDisplay, int alBpp, int abFullscreen, 
 		int alMultisampling, eGpuProgramFormat aGpuProgramFormat,const tString& asWindowCaption,
-		const cVector2l &avWindowPos)
+		const cVector2l &avWindowPos, bool abResizable)
 	{
 		mvScreenSize.x = alWidth;
 		mvScreenSize.y = alHeight;
@@ -224,6 +225,8 @@ namespace hpl {
             mlFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
         } else if (abFullscreen) {
             mlFlags |= SDL_WINDOW_FULLSCREEN;
+        } else if (abResizable) {
+            mlFlags |= SDL_WINDOW_RESIZABLE;
         }
 
 
@@ -256,6 +259,9 @@ namespace hpl {
             int w,h;
             SDL_GetWindowSize(mpScreen, &w, &h);
             mvScreenSize = cVector2l(w, h);
+            if (abResizable) {
+                SDL_SetWindowMinimumSize(mpScreen, 1024, 700);
+            }
         }
         mGLContext = SDL_GL_CreateContext(mpScreen);
 #else
@@ -774,6 +780,34 @@ namespace hpl {
 		;
 
 		return mvScreenSize;
+	}
+
+	void cLowLevelGraphicsSDL::OnWindowResized(int alWidth, int alHeight)
+	{
+		if(alWidth < 320) alWidth = 320;
+		if(alHeight < 240) alHeight = 240;
+		if(alWidth == mvScreenSize.x && alHeight == mvScreenSize.y)
+			return;
+
+		mvScreenSize = cVector2l(alWidth, alHeight);
+		mvScissorSize = mvScreenSize;
+		if(mpFrameBuffer == NULL)
+		{
+			mvFrameBufferSize = mvScreenSize;
+			mvFrameBufferTotalSize = mvScreenSize;
+			glViewport(0, 0, alWidth, alHeight);
+		}
+		mbWindowResized = true;
+	}
+
+	bool cLowLevelGraphicsSDL::ConsumeWindowResized(cVector2l& avNewSize)
+	{
+		if(mbWindowResized == false)
+			return false;
+
+		mbWindowResized = false;
+		avNewSize = mvScreenSize;
+		return true;
 	}
 
 	//-----------------------------------------------------------------------

@@ -37,9 +37,31 @@ cEntityIcon::cEntityIcon(iEntityWrapper* apParent, const tString& asIconGfxName)
 	for(int i=0;i<2;++i)
 		mvIconGfx[i] = NULL;
 
-	cTextureManager* pTexMgr = apParent->GetEditorWorld()->GetEditor()->GetEngine()->GetResources()->GetTextureManager();
-	mvIconGfx[0] = pTexMgr->Create2D("Billboard" + asIconGfxName + ".tga", true);
-	mvIconGfx[1] = pTexMgr->Create2D("Billboard" + asIconGfxName + "Selected.tga", true);
+	cResources* pRes = apParent->GetEditorWorld()->GetEditor()->GetEngine()->GetResources();
+	cTextureManager* pTexMgr = pRes->GetTextureManager();
+	cFileSearcher* pSearcher = pRes->GetFileSearcher();
+	bool bToolhub = apParent->GetEditorWorld()->GetEditor()->IsToolhubManaged();
+
+	const tString sNames[2] = {
+		"Billboard" + asIconGfxName,
+		"Billboard" + asIconGfxName + "Selected"
+	};
+
+	for(int i=0; i<2; ++i)
+	{
+		if(bToolhub && pSearcher && pSearcher->GetFilePath(sNames[i] + ".png").empty() == false)
+		{
+			mvIconGfx[i] = pTexMgr->Create2D(sNames[i] + ".png", true);
+			if(mvIconGfx[i])
+			{
+				mvIconGfx[i]->SetFilter(eTextureFilter_Trilinear);
+				mvIconGfx[i]->SetWrapS(eTextureWrap_ClampToEdge);
+				mvIconGfx[i]->SetWrapT(eTextureWrap_ClampToEdge);
+			}
+		}
+		if(mvIconGfx[i] == NULL)
+			mvIconGfx[i] = pTexMgr->Create2D(sNames[i] + ".tga", true);
+	}
 }
 
 //------------------------------------------------------------------
@@ -91,9 +113,12 @@ void cEntityIcon::DrawIcon(cEditorWindowViewport* apViewport,
 
 	if(mvIconGfx[abIsSelected])
 	{
-		cColor bbColor = abIsSelected ? cColor(1,1) : (abIsActive ? cColor(0.5f,1) : aDisabledCol);
+		bool bToolhub = mpParent->GetEditorWorld()->GetEditor()->IsToolhubManaged();
+		cColor bbColor = abIsSelected
+			? cColor(1, 1)
+			: (abIsActive ? (bToolhub ? cColor(0.90f, 0.92f, 0.96f, 0.95f) : cColor(0.5f, 1)) : aDisabledCol);
 	
-		cEditorHelper::DrawBillboard(mvIconGfx[abIsSelected], avPos, 0.1f,bbColor, apViewport, apFunctions);
+		cEditorHelper::DrawBillboard(mvIconGfx[abIsSelected], avPos, 0.1f, bbColor, apViewport, apFunctions);
 	}
 }
 

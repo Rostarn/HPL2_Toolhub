@@ -48,12 +48,7 @@ class cModelEditorEditModeToolbox;
 class cModelEditorLowerToolbar;
 class cModelEditorWindowPhysiscTest;
 
-enum eDirExt
-{
-	eDir_Maps = eDir_LastEnum,
-
-	eDirExt_LastEnum
-};
+// eDir_Maps is defined in EditorBaseClasses.h
 
 
 enum eModelEditorFlags
@@ -110,6 +105,8 @@ protected:
 	void OnSetSelectedViewport(){}
 
 	void OnPostUpdateLayout();
+	void OnSetEditorActive(bool abX);
+	void OnResizeLayout();
 
 	void OnInit();
 	void OnInitInput();

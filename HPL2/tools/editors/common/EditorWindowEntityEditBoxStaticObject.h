@@ -42,6 +42,10 @@ public:
 	void Create();
 protected:
 	void AddPropertySetStaticObject(cWidgetTab* apParentTab);
+	void AddDoorPlacerControls(cWidgetTab* apParentTab, const cVector3f& avPos);
+
+	bool PlaceDoor_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PlaceDoor_OnPressed);
 
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
@@ -55,6 +59,14 @@ protected:
 	cEditorInputFile* mpInpMeshFile;
 	cEditorInputBool* mpInpCastShadows;
 	cEditorInputBool* mpInpCollides;
+
+	// Doorframe auto-place door controls (only created for matching doorframe meshes)
+	cWidgetGroup* mpGDoorPlacer;
+	cEditorInputEnum* mpInpDoorChoice;
+	cEditorInputBool* mpInpFlipDoor;
+	cWidgetButton* mpBPlaceDoor;
+	tString msDoorFrameKey;
+	tStringVec mvMatchingDoors;
 };
 
 //----------------------------------------------------------------------

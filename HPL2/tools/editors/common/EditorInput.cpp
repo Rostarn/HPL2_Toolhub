@@ -78,7 +78,7 @@ void iEditorInput::SetValue(const tWString& asX, bool abGenerateCallback, bool a
 
 void iEditorInput::AddCallback(eEditorInputCallback aCallback, void* apCallbackObject, tGuiCallbackFunc apCallback)
 {
-	eGuiMessage msg;
+	eGuiMessage msg = eGuiMessage_LastEnum;
 	switch(aCallback)
 	{
 	case eEditorInputCallback_ValueEnter:
@@ -91,7 +91,7 @@ void iEditorInput::AddCallback(eEditorInputCallback aCallback, void* apCallbackO
 		msg = eGuiMessage_ButtonPressed;
 		break;
 	default:
-		break;
+		return;
 	}
 
 	mpHandle->AddCallback(msg, apCallbackObject, apCallback);
@@ -218,10 +218,15 @@ cEditorInputText::cEditorInputText(iEditorWindow* apWindow,
 								   const tWStringList& alstInputLabels) : iEditorInputLabeled(apWindow, avPos, asLabel, asName, apParent)
 {
 	tWStringList::const_iterator itLabels = alstInputLabels.begin();
-	for(int i=0;i<alAmount;++i,++itLabels)
+	for(int i=0;i<alAmount;++i)
 	{
 		// Setup Label
-		tWString sLabel = (itLabels==alstInputLabels.end())?_W(""):*itLabels;
+		tWString sLabel = _W("");
+		if(itLabels != alstInputLabels.end())
+		{
+			sLabel = *itLabels;
+			++itLabels;
+		}
 		cWidgetLabel* pL = mpSet->CreateWidgetLabel(0,0,sLabel, mpHandle);
 		mvL.push_back(pL);
 		pL->SetSize(cVector2f(pL->GetDefaultFontType()->GetLength(mvFontSize, sLabel.c_str()), mvFontSize.y));
@@ -667,7 +672,7 @@ void cEditorInputVec2::SetValue(const cVector2f& avX, bool abGenerateCallback, b
 {
 	tWString sValue;
 
-	for(int i=0;i<4;++i)
+	for(int i=0;i<2;++i)
 	{
 		sValue += cString::ToStringW(avX.v[i],mlDecimals,true) + _W(" ");
 	}
@@ -894,11 +899,14 @@ cEditorInputColorFrame::cEditorInputColorFrame(iEditorWindow* apWindow,
 {
 	mCol = cColor(1,1);
 
-	mpFColor = mpSet->CreateWidgetFrame(0, cVector2f(15), true, mpHandle);
+	bool bModern = (mpSet && mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	mpFColor = mpSet->CreateWidgetFrame(0, bModern ? cVector2f(28, 16) : cVector2f(15), true, mpHandle);
 	mpFColor->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(Frame_OnClick));
 	mpFColor->SetDrawBackground(true);
 	mpFColor->SetBackgroundZ(0);
 	mpFColor->SetBackGroundColor(mCol);
+	mpFColor->SetToolTipEnabled(true);
+	mpFColor->SetToolTip(_W("Click to open Color Picker"));
 }
 
 //--------------------------------------------------------

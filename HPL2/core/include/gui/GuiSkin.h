@@ -62,10 +62,17 @@ namespace hpl {
         cGuiGfxElement* GetGfx(eGuiSkinGfx aType);
 		cGuiSkinFont* GetFont(eGuiSkinFont aType);
 		const cVector3f& GetAttribute(eGuiSkinAttribute aType);
+
+		void SetGfx(eGuiSkinGfx aType, cGuiGfxElement* apGfx);
+		void SetAttribute(eGuiSkinAttribute aType, const cVector3f& avVal);
+
+		void SetModernDarkTheme(bool abX) { mbModernDarkTheme = abX; }
+		bool IsModernDarkTheme() const { return mbModernDarkTheme; }
 	private:
 					
 		tString msName;
 		cGui *mpGui;
+		bool mbModernDarkTheme;
 
 		std::vector<cGuiGfxElement*> mvGfxElements;
 		std::vector<cGuiSkinFont*> mvFonts;

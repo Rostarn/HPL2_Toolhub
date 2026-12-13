@@ -402,9 +402,18 @@ void cEditorActionEntityTranslate::Apply(tVector3fList &alstParam)
 		iEntityWrapper* pEnt = mpEditorWorld->GetEntity(*it);
 		cVector3f vPos = (*itPos);
 
-		pEnt->SetAbsPosition(vPos);
-		pEnt->UpdateEntity();
+		if(pEnt)
+		{
+			pEnt->SetAbsPosition(vPos);
+			pEnt->UpdateEntity();
+		}
 		++itPos;
+	}
+
+	if(mpEditorWorld && mpEditorWorld->GetEditor() && mpEditorWorld->GetEditor()->GetSelection())
+	{
+		mpEditorWorld->GetEditor()->GetSelection()->UpdateCenter();
+		mpEditorWorld->GetEditor()->GetSelection()->UpdateReferenceTransforms();
 	}
 }
 
@@ -587,16 +596,18 @@ cEditorActionEntityAttachChildren::cEditorActionEntityAttachChildren(iEditorWorl
 	mlID = alID;
 
 	iEntityWrapper* pEnt = mpEditorWorld->GetEntity(mlID);
-
-	tEntityWrapperList& lstChildren = pEnt->GetChildren();
-	cEditorHelper::GetIDsFromEntityList(lstChildren, mlstOldChildIDs);
+	if(pEnt)
+	{
+		tEntityWrapperList& lstChildren = pEnt->GetChildren();
+		cEditorHelper::GetIDsFromEntityList(lstChildren, mlstOldChildIDs);
+	}
 
 	mlstChildIDs = alstChildIDs;
 	tIntListIt it = mlstChildIDs.begin();
 	for(;it!=mlstChildIDs.end();++it)
 	{
 		iEntityWrapper* pChild = mpEditorWorld->GetEntity(*it);
-		iEntityWrapper* pOldParent = pChild->GetParent();
+		iEntityWrapper* pOldParent = pChild ? pChild->GetParent() : NULL;
 
 		mlstChildOldParentIDs.push_back(pOldParent?pOldParent->GetID():-1);
 	}

@@ -119,6 +119,7 @@ namespace hpl {
 		void OnChangeText();
 		
 		void OnDraw(float afTimeStep, cGuiClipRegion *apClipRegion);
+		void OnUpdate(float afTimeStep);
 
 		bool OnMouseMove(const cGuiMessageData& aData);
 		bool OnMouseDown(const cGuiMessageData& aData);
@@ -196,6 +197,7 @@ namespace hpl {
 		bool mbGotFocusRecently;
 
 		bool mbUIKeyboardOpen;
+		float mfCaretBlinkTimer;
 	};
 
 };

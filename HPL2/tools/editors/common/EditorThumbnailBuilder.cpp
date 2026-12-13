@@ -90,21 +90,22 @@ cEditorThumbnailBuilder::cEditorThumbnailBuilder(iEditorBase* apEditor)
 
 	//////////////////////////////////////////
 	// Set up render targets
-	iTexture* pRenderTarget64 = pGfx->CreateTexture("Thumbnail", eTextureType_2D, eTextureUsage_RenderTarget);
+	tString sPrefix = mpEditor->IsToolhubManaged() ? (mpEditor->GetInstanceName() + "_") : tString("");
+	iTexture* pRenderTarget64 = pGfx->CreateTexture(sPrefix + "Thumbnail", eTextureType_2D, eTextureUsage_RenderTarget);
 	pRenderTarget64->SetWrapR(eTextureWrap_Clamp);
 	pRenderTarget64->SetWrapS(eTextureWrap_Clamp);
 	pRenderTarget64->CreateFromRawData(cVector3l(64,64,0), ePixelFormat_RGBA, NULL);
 
-	mpFB64 = pGfx->CreateFrameBuffer("Thumbnail");
+	mpFB64 = pGfx->CreateFrameBuffer(sPrefix + "Thumbnail");
 	mpFB64->SetTexture2D(0, pRenderTarget64);
 	mpFB64->CompileAndValidate();
 
-	mpRenderTarget128 = pGfx->CreateTexture("ThumbnailDest",eTextureType_2D, eTextureUsage_RenderTarget);
+	mpRenderTarget128 = pGfx->CreateTexture(sPrefix + "ThumbnailDest",eTextureType_2D, eTextureUsage_RenderTarget);
 	mpRenderTarget128->SetWrapR(eTextureWrap_Clamp);
 	mpRenderTarget128->SetWrapS(eTextureWrap_Clamp);
 	mpRenderTarget128->CreateFromRawData(cVector3l(128,128,0), ePixelFormat_RGBA, NULL);
 
-	mpFB128 = pGfx->CreateFrameBuffer("ThumbnailDestination");
+	mpFB128 = pGfx->CreateFrameBuffer(sPrefix + "ThumbnailDestination");
 	mpFB128->SetTexture2D(0,mpRenderTarget128);
 	mpFB128->CompileAndValidate();
 

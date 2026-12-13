@@ -308,8 +308,9 @@ void cEditorWindowEntityEditBoxLight::AddPropertySetBox(cWidgetTab* apParentTab)
 	//mvLabelScale[3]->SetText(_W("Size"));
 
 	mpLabelBlendFunc = mpSet->CreateWidgetLabel(vPos,0,_W("Blend Function"), apParentTab);
+	mpLabelBlendFunc->SetDefaultFontSize(12.0f);
 
-	vPos.y+= 15;
+	vPos.y+= 18;
 	mpComboBoxBlendFunc = mpSet->CreateWidgetComboBox(vPos,cVector2f(90,25),_W(""),apParentTab);
 	mpComboBoxBlendFunc->AddItem(_W("Replace"));
 	mpComboBoxBlendFunc->AddItem(_W("Add"));

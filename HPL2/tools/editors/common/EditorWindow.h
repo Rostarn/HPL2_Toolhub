@@ -135,6 +135,7 @@ protected:
 
 	bool mbEnabled;
 	bool mbVisible;
+	bool mbAllowBGScroll;
 
 	std::list<iEditorInput*> mlstInputs;
 };
@@ -174,6 +175,11 @@ protected:
 
 	bool SurfaceButton_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(SurfaceButton_OnPressed);
+	bool Rotate90CCW_OnShortcut(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Rotate90CCW_OnShortcut);
+	bool Rotate90CW_OnShortcut(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Rotate90CW_OnShortcut);
+	void ApplyQuickYawDelta(float afDeltaDeg);
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
 	cWidgetDummy* mpGSurface;

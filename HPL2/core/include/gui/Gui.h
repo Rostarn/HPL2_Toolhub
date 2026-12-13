@@ -153,6 +153,7 @@ namespace hpl {
 		///////////////////////////////
 		// Properties
 		cResources* GetResources(){ return mpResources;}
+		cGraphics* GetGraphics(){ return mpGraphics;}
 		cInput*	GetInput() { return mpInput; }
 
 

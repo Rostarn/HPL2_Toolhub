@@ -66,6 +66,11 @@ enum eDir
 	eDir_Sounds,
 	eDir_Decals,
 
+	// Editor-specific lookup dirs (shared enum so all editors can coexist in one binary)
+	eDir_Maps,
+	eDir_StaticObjects,
+	eDir_Entities,
+
 	eDir_LastEnum,
 };
 
@@ -123,7 +128,7 @@ enum eLayoutVec2
 class cEditorEntityLoader : public cEntityLoader_Object
 {
 public:
-	cEditorEntityLoader(iEditorBase* apEditor);
+	cEditorEntityLoader(iEditorBase* apEditor, const tString& asName="EditorEntityLoader");
 
 	void BeforeLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTransform,cWorld *apWorld, cResourceVarsObject *apInstanceVars){}
 	
@@ -157,6 +162,20 @@ public:
 //---------------------------------------------------------------
 
 //////////////////////////////////////////////////////////
+// iToolhubHost
+// Optional host interface when running inside HPL2_Toolhub
+class iToolhubHost
+{
+public:
+	virtual ~iToolhubHost() {}
+	virtual void OnEditorSkinCreated(cGuiSkin* apSkin) {}
+	virtual void OnEditorPostInitLayout(iEditorBase* apEditor) = 0;
+	virtual void OnEditorResized(iEditorBase* apEditor) {}
+	virtual void OnEditorRequestExit(iEditorBase* apEditor) = 0;
+	virtual cGuiGfxElement* LoadEditorIcon(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0) { return NULL; }
+};
+
+//////////////////////////////////////////////////////////
 // iEditorBase
 // Base interface
 class iEditorBase : public iUpdateable
@@ -186,6 +205,30 @@ public:
 	// Called by implemented class 
 	virtual void SetUpClassDefinitions(cEditorUserClassDefinitionManager* apManager)=0;
 	cEditorUserClassDefinitionManager* GetClassDefinitionManager() { return mpClassDefManager; }
+
+	///////////////////////////////////////////////
+	// Toolhub hosting support
+	void SetToolhubHost(iToolhubHost* apHost, float afTopOffset, float afUiScale=1.0f)
+	{
+		mpToolhubHost = apHost;
+		mfTopOffset = afTopOffset;
+		mfUiScale = afUiScale;
+		mbToolhubManaged = (apHost != NULL);
+	}
+	bool IsToolhubManaged() const { return mbToolhubManaged; }
+	float GetTopOffset() const { return mfTopOffset; }
+	float GetUiScale() const { return mfUiScale; }
+	const tString& GetInstanceName() const { return msInstanceName; }
+
+	void OnScreenResized(const cVector2f& avVirtualSize, float afUiScale);
+
+	void SetEditorActive(bool abX);
+	bool IsEditorActive() const { return mbEditorActive; }
+	virtual bool HasUnsavedChanges();
+
+	void SetWindowCaptionSafe(const tString& asCaption);
+	cAction* GetOrCreateInputAction(const tString& asName, int alId=-1);
+	cGuiGfxElement* LoadIconGfx(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0);
 
 	///////////////////////////////////////////////
 	// Commands
@@ -313,6 +356,7 @@ public:
 	///////////////////////////////////////////////
 	// Viewport Management
 	virtual void CreateViewports();
+	virtual void ResizeViewports();
 	void SetFocusedViewport(cEditorWindowViewport* apViewport);
 	cEditorWindowViewport* GetFocusedViewport() { return mpFocusedViewport; }
 	void SetViewportLocked(bool abX);
@@ -396,6 +440,7 @@ public:
 	void OnStart(){}
 	void OnExit(){}
 
+	void AppGotInputFocus();
 	void AppGotMouseFocus();
 	void AppLostMouseFocus();
 
@@ -415,7 +460,6 @@ protected:
 	virtual void SetUpViewports();
 
 	virtual void OnUpdate(float afTimeStep){}
-	virtual void AppGotInputFocus();
 
 	virtual void OnLoadConfig()=0;
 	virtual void OnSaveConfig()=0;
@@ -427,6 +471,8 @@ protected:
 	virtual void OnSetFocusedViewport(){}
 
 	virtual void OnPostUpdateLayout(){}
+	virtual void OnSetEditorActive(bool abX){}
+	virtual void OnResizeLayout(){}
 
 	virtual void OnWorldModify();
 	virtual void OnSelectionChange();
@@ -518,6 +564,8 @@ protected:
 	// Engine stuff	
 	cEngine* mpEngine;
 	iFrameBuffer* mpFrameBuffer;
+	iTexture* mpRenderTexture;
+	iDepthStencilBuffer* mpDepthBuffer;
 	cGuiSet* mpSet;
 	cGuiSkin* mpSkin;
 	cViewport* mpViewport;
@@ -559,6 +607,22 @@ protected:
 	tWString msLastSavePath;
 
 	tWString msFilename;
+
+	///////////////////////
+	// Toolhub hosting state
+	iToolhubHost* mpToolhubHost;
+	tString msInstanceName;
+	float mfTopOffset;
+	float mfUiScale;
+	bool mbToolhubManaged;
+	bool mbEditorActive;
+
+	bool mbSavedGridSnap;
+	float mfSavedGridSnapSep;
+	float mfSavedRotateSnap;
+	float mfSavedScaleSnap;
+	cVector2f mvSavedCamPlanes;
+	bool mbHasSavedStaticState;
 };
 
 //---------------------------------------------------------------

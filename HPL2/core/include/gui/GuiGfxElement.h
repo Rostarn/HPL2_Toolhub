@@ -94,7 +94,7 @@ namespace hpl {
 
 		cGuiGfxAnimation* CreateAnimtion(const tString& asName);
 		void PlayAnimation(int alNum);
-		cGuiGfxAnimation* GetAnimation(int alIdx){return mvAnimations[alIdx];}
+		cGuiGfxAnimation* GetAnimation(int alIdx){ return (alIdx >= 0 && alIdx < (int)mvAnimations.size()) ? mvAnimations[alIdx] : NULL; }
 		void SetAnimationTime(float afTime);
 
 		void SetAnimationPaused(bool abX){mbAnimationPaused = abX;}
@@ -108,6 +108,7 @@ namespace hpl {
 		bool GetFlipUvYAxis() { return mbFlipUvYAxis;}
 
 		cVector2f GetImageSize();
+		void SetImageSize(const cVector2f& avSize){ mvImageSize = avSize; }
 
 		void Flush();
 	private:

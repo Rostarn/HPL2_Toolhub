@@ -120,8 +120,8 @@ void cLevelEditorWindowLevelSettings::OnInitLayout()
 	mpInpGlobalMaxDecalTris = CreateInputNumber(vPos, _W("Global Max Triangles per decal"), "", pTab, 70, 10.0f);
 	mpInpGlobalMaxDecalTris->SetLowerBound(true, 0.0f);
 
-	vPos.x += mpInpGlobalMaxDecalTris->GetSize().x + 15;
-	mpBResetDecals = mpSet->CreateWidgetButton(vPos, cVector2f(100,20), _W("Reset created decals"), pTab);
+	vPos.y += mpInpGlobalMaxDecalTris->GetSize().y + 10;
+	mpBResetDecals = mpSet->CreateWidgetButton(vPos, cVector2f(150,24), _W("Reset created decals"), pTab);
 	mpBResetDecals->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ResetDecals));
 
 }

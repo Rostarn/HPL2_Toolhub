@@ -62,6 +62,19 @@ void cParticleEditorWindowEmitterParams::SetCurrentEmitter(cEntityWrapperParticl
 
 //-------------------------------------------------------------
 
+void cParticleEditorWindowEmitterParams::UpdateLayoutForScreenSize()
+{
+	float fTopY = mpEditor->GetTopOffset() + 124.0f;
+	float fAvailH = mpSet->GetVirtualSize().y - fTopY - 4.0f;
+	if(fAvailH < 240.0f) fAvailH = 240.0f;
+	SetPosition(cVector3f(0, fTopY, 0.1f));
+	SetSize(cVector2f(512.0f, fAvailH));
+	if(mpTFCategories)
+		mpTFCategories->SetSize(cVector2f(502.0f, cMath::Max(180.0f, fAvailH - 10.0f)));
+}
+
+//-------------------------------------------------------------
+
 //-------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////
@@ -81,10 +94,13 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 	lstLabelXYZ.push_back(_W("Y:"));
 	lstLabelXYZ.push_back(_W("Z:"));
 
-	SetSize(cVector2f(512,620));
-	SetPosition(cVector3f(0,120,0.1f));
+	float fTopY = mpEditor->GetTopOffset() + 124;
+	float fAvailH = mpSet->GetVirtualSize().y - fTopY - 4;
+	if(fAvailH < 240.0f) fAvailH = 240.0f;
+	SetSize(cVector2f(512, fAvailH));
+	SetPosition(cVector3f(0, fTopY, 0.1f));
 
-	mpTFCategories = mpSet->CreateWidgetTabFrame(cVector3f(5,5,0.1f), GetSize()-cVector2f(10,4),_W(""), mpBGFrame);
+	mpTFCategories = mpSet->CreateWidgetTabFrame(cVector3f(5,5,0.1f), GetSize()-cVector2f(10,10), _W(""), mpBGFrame, false, true);
 
 	cWidgetTab* pTab = NULL;
 	cWidgetGroup* pGroup = NULL;
@@ -95,64 +111,64 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 	// Tab General
 	pTab = mpTFCategories->AddTab(_W("General"));
 	{
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(200,300), _W("General"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(204,320), _W("General"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpName = CreateInputString(vPos, _W("Name"), "InputName", pGroup);
 		pInp = mpInpName;
-		vPos.y += pInp->GetSize().y;
+		vPos.y += pInp->GetSize().y + 2;
 		mpInpMaxParticles = CreateInputNumber(vPos, _W("Max particles"), "InputMaxParticles", pGroup);
 		pInp = mpInpMaxParticles;
-		vPos.y += pInp->GetSize().y;
+		vPos.y += pInp->GetSize().y + 2;
 		mpInpParticlesPerSec = CreateInputNumber(vPos, _W("Particles per sec"), "InputParticlesPerSec", pGroup);
 		pInp = mpInpParticlesPerSec;
-		vPos.y += pInp->GetSize().y;
+		vPos.y += pInp->GetSize().y + 2;
 		mpInpStartTimeOffset = CreateInputNumber(vPos, _W("Start time offset(s)"), "InputStartTimeOffset", pGroup);
 		pInp = mpInpStartTimeOffset;
-		vPos.y += pInp->GetSize().y;
+		vPos.y += pInp->GetSize().y + 4;
 		mpInpRespawn = CreateInputBool(vPos, _W("Respawn dead particles"), "InputRespawnDeadParticles", pGroup);
-		vPos.y += mpInpRespawn->GetSize().y;
+		vPos.y += mpInpRespawn->GetSize().y + 4;
 		mpInpWarmUpTime = CreateInputNumber(vPos, _W("Warmup time(s)"), "InputWarmupTime", pGroup);
-		vPos.y += mpInpWarmUpTime->GetSize().y;
+		vPos.y += mpInpWarmUpTime->GetSize().y + 2;
 		mpInpWarmUpStepsPerSec = CreateInputNumber(vPos, _W("Warmup Steps/Sec"), "InputWarmupSteps", pGroup);
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(220, 35,0.1f), cVector2f(200,175), _W("Pause"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(224, 35, 0.1f), cVector2f(252, 152), _W("Pause"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpLength = CreateInputVec2(vPos, _W("Length(s)"), "InputLength", pGroup, 50, lstLabelMinMax);
-		vPos.y += mpInpLength->GetSize().y;
+		vPos.y += mpInpLength->GetSize().y + 6;
 		mpInpInterval = CreateInputVec2(vPos, _W("Interval(s)"), "InputInterval", pGroup, 50, lstLabelMinMax);
 		
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(220,240,0.1f), cVector2f(200,175), _W("Offset"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(224, 200, 0.1f), cVector2f(252, 155), _W("Offset"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpOffsetPos = CreateInputVec3(vPos, _W("Position(m)"), "InputPosition", pGroup, 50, lstLabelXYZ);
 		pInp = mpInpOffsetPos;
-		vPos.y += pInp->GetSize().y;
+		vPos.y += pInp->GetSize().y + 6;
 		mpInpOffsetAng = CreateInputVec3(vPos, _W("Angles(deg)"), "InputAngles", pGroup, 50, lstLabelXYZ);
 	}
 	//////////////////////////////////////////////////////
 	// Tab Start
 	pTab = mpTFCategories->AddTab(_W("Start"));
 	{
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(480,100), _W("General"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(466,100), _W("General"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 
 		tWStringList lstValues;
 		lstValues.push_back(_W("Box"));
 		lstValues.push_back(_W("Sphere"));
 		mpInpStartType = CreateInputEnum(vPos, _W("Start Type"), "InputStartType", lstValues, pGroup);
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,150,0.1f), cVector2f(480,100), _W("Box Start"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,150,0.1f), cVector2f(466,100), _W("Box Start"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 
 		mpInpBoxStartMinPos = CreateInputVec3(vPos, _W("Min Position(m)"), "InputMinPosition", pGroup, 50, lstLabelXYZ);
-		vPos.x += mpInpBoxStartMinPos->GetSize().x;
+		vPos.x += mpInpBoxStartMinPos->GetSize().x + 14;
 		mpInpBoxStartMaxPos = CreateInputVec3(vPos, _W("Max Position(m)"), "InputMaxPosition", pGroup, 50, lstLabelXYZ);
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,260,0.1f), cVector2f(480,80), _W("Sphere Start"), pTab);
-		vPos = cVector3f(10,20,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,264,0.1f), cVector2f(466,86), _W("Sphere Start"), pTab);
+		vPos = cVector3f(10,18,0.1f);
 		mpInpSphStartMinAng = CreateInputVec2(vPos, _W("Min Angles(deg)"), "InputMinAngles", pGroup, 50, lstLabelXYZ);
-		vPos.x += mpInpSphStartMinAng->GetSize().x + 20;
+		vPos.x += mpInpSphStartMinAng->GetSize().x + 18;
 		mpInpSphStartMaxAng = CreateInputVec2(vPos, _W("Max Angles(deg)"), "InputMaxAngles", pGroup, 50, lstLabelXYZ);
-		vPos.x += mpInpSphStartMaxAng->GetSize().x + 20;
+		vPos.x += mpInpSphStartMaxAng->GetSize().x + 18;
 		mpInpSphStartRadius = CreateInputVec2(vPos, _W("Radius(m)"), "InputRadius", pGroup, 50, lstLabelMinMax);
 	}
     
@@ -164,49 +180,49 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 		lstValues.push_back(_W("Box"));
 		lstValues.push_back(_W("Sphere"));
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(225,100), _W("General"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(228,112), _W("General"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpVelType = CreateInputEnum(vPos, _W("Velocity Type"), "", lstValues, pGroup);
 		lstValues.clear();
 		lstValues.push_back(_W("World"));
 		lstValues.push_back(_W("Local"));
-		mpInpCoordSys = CreateInputEnum(vPos + cVector3f(mpInpVelType->GetSize().x, 0, 0), _W("Coord System"), "", lstValues, pGroup);
-		vPos.y += mpInpVelType->GetSize().y;
+		mpInpCoordSys = CreateInputEnum(vPos + cVector3f(mpInpVelType->GetSize().x + 8, 0, 0), _W("Coord System"), "", lstValues, pGroup);
+		vPos.y += mpInpVelType->GetSize().y + 8;
 		mpInpUseDir = CreateInputBool(vPos, _W("Uses Direction"), "InputUseDir", pGroup);
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(245,35,0.1f), cVector2f(225,100), _W("Gravity"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(248,35,0.1f), cVector2f(228,112), _W("Gravity"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 
 		lstValues.clear();
 		lstValues.push_back(_W("None"));
 		lstValues.push_back(_W("Vector"));
 		lstValues.push_back(_W("Center"));
 		mpInpGravType = CreateInputEnum(vPos, _W("Gravity Type"), "", lstValues, pGroup);
-		vPos.y += mpInpGravType->GetSize().y;
+		vPos.y += mpInpGravType->GetSize().y + 4;
 		mpInpGravAcc = CreateInputVec3(vPos, _W("Acceleration(m/s^2)"), "InputAccel", pGroup,50,lstLabelXYZ);
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 145,0.1f), cVector2f(480,100), _W("Box velocity"), pTab);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 160, 0.1f), cVector2f(466, 102), _W("Box velocity"), pTab);
 
-		vPos = cVector3f(10,10,0.1f);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpMinVel = CreateInputVec3(vPos, _W("Min velocity(m/s)"), "InputMinVel", pGroup, 50,lstLabelXYZ);
 		vPos.x += mpInpMinVel->GetSize().x + 20;
 		mpInpMaxVel = CreateInputVec3(vPos, _W("Max velocity(m/s)"), "InputMaxVel", pGroup, 50,lstLabelXYZ);
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,260,0.1f), cVector2f(480,80), _W("Sphere Velocity"), pTab);
-		vPos = cVector3f(10,20,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 274, 0.1f), cVector2f(466, 86), _W("Sphere Velocity"), pTab);
+		vPos = cVector3f(10,18,0.1f);
 		mpInpSphVelMinAng = CreateInputVec2(vPos, _W("Min Angles(deg)"), "InputSphVelMinAngles", pGroup, 50,lstLabelXYZ);
-		vPos.x += mpInpSphVelMinAng->GetSize().x + 20;
+		vPos.x += mpInpSphVelMinAng->GetSize().x + 18;
 		mpInpSphVelMaxAng = CreateInputVec2(vPos, _W("Max Angles(deg)"), "InputSphVelMaxAngles", pGroup, 50,lstLabelXYZ);
-		vPos.x += mpInpSphVelMaxAng->GetSize().x + 20;
+		vPos.x += mpInpSphVelMaxAng->GetSize().x + 18;
 		mpInpSphVelSpeed = CreateInputVec2(vPos, _W("Speed(m/s)"), "InputSphVelSpeed", pGroup, 50,lstLabelMinMax);
 		
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,360,0.1f), cVector2f(480,150), _W("Acceleration"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 372, 0.1f), cVector2f(466, 152), _W("Acceleration"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpMinAcc = CreateInputVec3(vPos, _W("Min acceleration(m/s^2)"), "InputMinAccel", pGroup, 50,lstLabelXYZ);
-		mpInpSpeedMul = CreateInputVec2(vPos + cVector3f(0,mpInpMinAcc->GetSize().y,0), _W("Speed multiplier"), "InputSpeedMul", pGroup, 50,lstLabelMinMax);
-		vPos = cVector3f(240,10,0.1f);
+		mpInpSpeedMul = CreateInputVec2(vPos + cVector3f(0,mpInpMinAcc->GetSize().y + 6,0), _W("Speed multiplier"), "InputSpeedMul", pGroup, 50,lstLabelMinMax);
+		vPos = cVector3f(240,12,0.1f);
 		mpInpMaxAcc = CreateInputVec3(vPos, _W("Max acceleration(m/s^2)"), "InputMaxAccel", pGroup, 50,lstLabelXYZ);
-		mpInpMaxSpeed = CreateInputVec2(vPos + cVector3f(0,mpInpMaxAcc->GetSize().y,0), _W("Maximum speed"), "InputMaxSpeed", pGroup, 50,lstLabelMinMax);
+		mpInpMaxSpeed = CreateInputVec2(vPos + cVector3f(0,mpInpMaxAcc->GetSize().y + 6,0), _W("Maximum speed"), "InputMaxSpeed", pGroup, 50,lstLabelMinMax);
 	}
 
 	//////////////////////////////////////////////////////
@@ -214,36 +230,32 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 	pTab = mpTFCategories->AddTab(_W("Rendering"));
 	{
 		tWStringList lstValues;
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(400,100), _W("General"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(466, 86), _W("General"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		lstValues.push_back(_W("Point"));
 		lstValues.push_back(_W("Line"));
 		lstValues.push_back(_W("Axis"));
 		mpInpDrawType = CreateInputEnum(vPos, _W("Draw Type"), "InputDrawType", lstValues, pGroup);
 		pInp = mpInpDrawType;
-		vPos.x += pInp->GetSize().x + 20;
-		mpInpMulRGBWithAlpha = CreateInputBool(vPos, _W("Multiply RGB with alpha"), "InputMulRGB", pGroup);
+		vPos.x += pInp->GetSize().x + 28;
+		mpInpMulRGBWithAlpha = CreateInputBool(vPos + cVector3f(0, 14, 0), _W("Multiply RGB with alpha"), "InputMulRGB", pGroup);
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,235,0.1f), cVector2f(400,100), _W("Size"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 134, 0.1f), cVector2f(466, 94), _W("Size"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpMinSize = CreateInputVec2(vPos, _W("Min Size(m)"), "InputMinSize", pGroup, 50,lstLabelXYZ);
 		pInp = mpInpMinSize;
-		mpInpMaxSize = CreateInputVec2(vPos + cVector3f(pInp->GetSize().x + 20,0,0), _W("Max Size(m)"), "InputMaxSize", pGroup, 50,lstLabelXYZ);
+		mpInpMaxSize = CreateInputVec2(vPos + cVector3f(pInp->GetSize().x + 28,0,0), _W("Max Size(m)"), "InputMaxSize", pGroup, 50,lstLabelXYZ);
 		pInp = mpInpMaxSize;
 		vPos.y += pInp->GetSize().y;
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,350,0.1f), cVector2f(400,150), _W("Size Fading"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 242, 0.1f), cVector2f(466, 162), _W("Size Fading"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpStartRelSize = CreateInputNumber(vPos, _W("Start Relative Size:"), "InputStartRelSize", pGroup);
-		pInp = mpInpStartRelSize;
-		mpInpMiddleRelSizeStart = CreateInputNumber(vPos+cVector3f(pInp->GetSize().x,0,0), _W("Middle Relative start:"), "InputMidRelSize", pGroup);
-		pInp = mpInpMiddleRelSizeStart;
-		vPos.y += pInp->GetSize().y;
+		mpInpMiddleRelSizeStart = CreateInputNumber(cVector3f(236, vPos.y, 0.1f), _W("Middle Relative start:"), "InputMidRelSizeStart", pGroup);
+		vPos.y += mpInpStartRelSize->GetSize().y + 6;
 		mpInpMiddleRelSize = CreateInputNumber(vPos, _W("Middle Relative Size:"), "InputMidRelSize", pGroup);
-		pInp = mpInpMiddleRelSize;
-		mpInpMiddleRelSizeLength = CreateInputNumber(vPos+cVector3f(pInp->GetSize().x,0,0), _W("Middle Relative length:"), "InputMidRelLen", pGroup);
-		pInp = mpInpMiddleRelSizeLength;
-		vPos.y += pInp->GetSize().y;
+		mpInpMiddleRelSizeLength = CreateInputNumber(cVector3f(236, vPos.y, 0.1f), _W("Middle Relative length:"), "InputMidRelLen", pGroup);
+		vPos.y += mpInpMiddleRelSize->GetSize().y + 6;
 		mpInpEndRelSize = CreateInputNumber(vPos, _W("End Relative Size:"), "InputEndRelSize", pGroup);
 	}
 
@@ -252,24 +264,24 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 	// Tab Color
 	pTab = mpTFCategories->AddTab(_W("Color"));
 	{
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(480,100), _W("General"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(466, 96), _W("General"), pTab);
+		vPos = cVector3f(10,14,0.1f);
 		mpInpMinCol = CreateInputColorFrame(vPos, _W("Min Color"), "InputMinCol", pGroup);
-		vPos.x += mpInpMinCol->GetSize().x + 10;
+		vPos.x += mpInpMinCol->GetSize().x + 24;
 		mpInpMaxCol = CreateInputColorFrame(vPos, _W("Max Color"), "InputMaxCol", pGroup);
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 145, 0.1f), cVector2f(480,120), _W("Fading"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 144, 0.1f), cVector2f(466, 142), _W("Fading"), pTab);
+		vPos = cVector3f(10,14,0.1f);
 		mpInpStartRelCol = CreateInputColorFrame(vPos, _W("Start Relative Color"), "InputStartRelCol", pGroup);
-		mpInpMiddleRelColStart = CreateInputNumber(vPos + cVector3f(mpInpStartRelCol->GetSize().x + 50,0,0), _W("Middle relative start"), "InputMidRelStart", pGroup);
+		mpInpMiddleRelColStart = CreateInputNumber(cVector3f(215, vPos.y, 0.1f), _W("Middle relative start"), "InputMidRelStart", pGroup);
 		mpInpMiddleRelColStart->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
 		mpInpMiddleRelColStart->UpdateLayout();
-        vPos.y += mpInpMiddleRelColStart->GetSize().y + 10;
-		mpInpMiddleRelCol = CreateInputColorFrame(vPos, _W("Middle Relative Color"), "InputStartRelCol", pGroup);
-		mpInpMiddleRelColLength = CreateInputNumber(vPos + cVector3f(mpInpMiddleRelCol->GetSize().x + 41,0,0), _W("Middle relative length"), "InputMidRelLen", pGroup);
+        vPos.y += mpInpMiddleRelColStart->GetSize().y + 12;
+		mpInpMiddleRelCol = CreateInputColorFrame(vPos, _W("Middle Relative Color"), "InputMidRelCol", pGroup);
+		mpInpMiddleRelColLength = CreateInputNumber(cVector3f(215, vPos.y, 0.1f), _W("Middle relative length"), "InputMidRelLen", pGroup);
 		mpInpMiddleRelColLength->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
 		mpInpMiddleRelColLength->UpdateLayout();
-		vPos.y += mpInpMiddleRelColLength->GetSize().y + 10;
+		vPos.y += mpInpMiddleRelColLength->GetSize().y + 12;
 		mpInpEndRelCol = CreateInputColorFrame(vPos, _W("End Relative Color"), "InputEndRelCol", pGroup);
 	}
 
@@ -278,15 +290,15 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 	pTab = mpTFCategories->AddTab(_W("Life"));
 	{
 		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(200,100), _W("Life"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpLifeSpan = CreateInputVec2(vPos, _W("Life Span(s)"), "InputLifeSpan", pGroup, 50,lstLabelMinMax, eEditorInputLayoutStyle_ColumnLabelOnTop);
 
 		pGroup = mpSet->CreateWidgetGroup(cVector3f(220,35,0.1f), cVector2f(250,100), _W("Death"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		vPos = cVector3f(10,12,0.1f);
 		tWStringList lstValues;
 		lstValues.push_back(_W("Age"));
 		mpInpDeathType = CreateInputEnum(vPos, _W("Death Type"), "", lstValues, pGroup);
-		vPos.x += mpInpDeathType->GetSize().x;
+		vPos.x += mpInpDeathType->GetSize().x + 12;
 		mpInpDeathPS = CreateInputFile(vPos, _W("PS created at death"), "InputDeathPS", pGroup);
 		mpInpDeathPS->SetBrowserType(eEditorResourceType_ParticleSystem);
 	}
@@ -295,20 +307,20 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 	// Tab Material
 	pTab = mpTFCategories->AddTab(_W("Material"));
 	{
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(300,100), _W("Material"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(296, 116), _W("Material"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpMaterial = CreateInputFile(vPos, _W("Material file"), "InputMatFile", pGroup);
 		mpInpMaterial->SetBrowserType(eEditorResourceType_Material);
 		mpInpMaterial->SetInitialPath(cString::AddSlashAtEndW(mpEditor->GetMainLookUpDir(eDir_Particles)) + _W("materials"));
-		vPos.y += mpInpMaterial->GetSize().y;
+		vPos.y += mpInpMaterial->GetSize().y + 6;
 		mpInpNumFiles = CreateInputNumber(vPos, _W("Number of files"), "InputNumFiles", pGroup);
-		vPos.x += mpInpNumFiles->GetSize().x;
+		vPos.x += mpInpNumFiles->GetSize().x + 14;
 		mpInpAnimLen = CreateInputNumber(vPos, _W("Animation length(s)"), "InputAnimLen", pGroup);
 
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(310,35,0.1f), cVector2f(180,100), _W("Sub Division"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(316,35,0.1f), cVector2f(160, 116), _W("Sub Division"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpSubDAmount = CreateInputVec2(vPos, _W("Amount"), "InpSDAmount", pGroup, 50,lstLabelXYZ);
-		vPos.y += mpInpSubDAmount->GetSize().y;
+		vPos.y += mpInpSubDAmount->GetSize().y + 6;
 		tWStringList lstValues;
 		lstValues.push_back(_W("Random"));
 		lstValues.push_back(_W("Animation"));
@@ -320,23 +332,23 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 	pTab = mpTFCategories->AddTab(_W("Rotation"));
 	{
 		tWStringList lstValues;
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(480,150), _W("General"), pTab);
-		vPos = cVector3f(10,10,0.1f);
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(466, 184), _W("General"), pTab);
+		vPos = cVector3f(10,12,0.1f);
 		mpInpUsePartSpin = CreateInputBool(vPos, _W("Use Particle Spinning"), "InputUsePartSpin", pGroup);
 		pInp = mpInpUsePartSpin;
-		vPos.y+=pInp->GetSize().y;
+		vPos.y+=pInp->GetSize().y + 8;
 		lstValues.push_back(_W("Constant"));
 		lstValues.push_back(_W("Movement"));
 		mpInpSpinType = CreateInputEnum(vPos, _W("Spin Type"), "InputSpinType", lstValues, pGroup);
-		vPos.y+=50;
-		mpInpSpinVelRange = CreateInputVec2(vPos,_W("Particle Spin Velocity Range(rad/s)"), "InputSpinVelRange", pGroup, 50,lstLabelMinMax);
-		vPos = cVector3f(200,10,0.1f);
+		vPos.y += mpInpSpinType->GetSize().y + 8;
+		mpInpSpinVelRange = CreateInputVec2(vPos,_W("Spin Velocity Range(rad/s)"), "InputSpinVelRange", pGroup, 50,lstLabelMinMax);
+		vPos = cVector3f(236,12,0.1f);
 		mpInpUseRev = CreateInputBool(vPos, _W("Use Revolution"), "InputUseRev", pGroup);
 		pInp = mpInpUseRev;
-		vPos.y += pInp->GetSize().y;
+		vPos.y += pInp->GetSize().y + 8;
 		mpInpMinRevVel = CreateInputVec3(vPos,_W("Min"), "InputMinRevVel", pGroup, 50,lstLabelXYZ);
 		pInp = mpInpMinRevVel;
-		vPos.y += pInp->GetSize().y;
+		vPos.y += pInp->GetSize().y + 6;
 		mpInpMaxRevVel = CreateInputVec3(vPos,_W("Max"), "InputMaxRevVel", pGroup, 50,lstLabelXYZ);
 	}
 	
@@ -344,14 +356,14 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 	// Tab Collision
 	pTab = mpTFCategories->AddTab(_W("Collision"));
 	{
-		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(480,100), _W("General"), pTab);
-		vPos = cVector3f(10,10,0.1f);
-		mpInpUseCollision = CreateInputBool(vPos, _W("Use Collisions"), "InputUseCollisions", pGroup);
-		mpInpUpdateRate = CreateInputNumber( vPos + cVector3f(150,0,0), _W("Update Rate"), "InputUpdRate", pGroup);
-		vPos.y += 50;
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,35,0.1f), cVector2f(466, 124), _W("General"), pTab);
+		vPos = cVector3f(10,12,0.1f);
+		mpInpUseCollision = CreateInputBool(vPos + cVector3f(0, 12, 0), _W("Use Collisions"), "InputUseCollisions", pGroup);
+		mpInpUpdateRate = CreateInputNumber( vPos + cVector3f(170, 0, 0), _W("Update Rate"), "InputUpdRate", pGroup);
+		vPos.y += 52;
         mpInpMaxCollisions = CreateInputVec2(vPos, _W("Max Collisions"), "InputCol", pGroup, 50,lstLabelMinMax);
 		pInp = mpInpMaxCollisions;
-		vPos.x += pInp->GetSize().x;
+		vPos.x += pInp->GetSize().x + 24;
 		mpInpBounceAmount = CreateInputVec2(vPos, _W("Bounce Amount"), "InputBounce", pGroup, 50, lstLabelMinMax);	
 	}
 

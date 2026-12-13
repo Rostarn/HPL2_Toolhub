@@ -96,6 +96,7 @@ namespace hpl {
 		mbNumericValueUpdated = true;
 
 		mbUIKeyboardOpen = false;
+		mfCaretBlinkTimer = 0.0f;
 	}
 
 	//-----------------------------------------------------------------------
@@ -487,13 +488,32 @@ namespace hpl {
 
 	void cWidgetTextBox::OnChangeSize()
 	{
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		float fVPad = bModern ? 3.0f : 2.0f;
 		mvSize.y =	mvGfxBorders[0]->GetActiveSize().y +
 					mvGfxBorders[2]->GetActiveSize().y +
-					mvDefaultFontSize.y + 2 * 2;
+					mvDefaultFontSize.y + fVPad * 2.0f;
 
 		float fButtonWidth = 0;
 		if(mInputType==eWidgetTextBoxInputType_Numeric && mvButtons[0])
-			fButtonWidth = mvButtons[0]->GetSize().x;
+		{
+			if(bModern)
+			{
+				float fBtnW = 14.0f;
+				float fBtnH = (mvSize.y - 2.0f) * 0.5f;
+				for(int i=0; i<2; ++i)
+				{
+					mvButtons[i]->SetPosition(cVector3f(mvSize.x - fBtnW - 1.0f, 1.0f + i * fBtnH, 0.1f));
+					mvButtons[i]->SetSize(cVector2f(fBtnW, fBtnH));
+					mvButtons[i]->SetDefaultFontSize(cVector2f(9.5f));
+				}
+				fButtonWidth = fBtnW + 1.0f;
+			}
+			else
+			{
+				fButtonWidth = mvButtons[0]->GetSize().x;
+			}
+		}
 
 		mfTextMaxSize = mvSize.x - mvGfxBorders[0]->GetActiveSize().x -
 						mvGfxBorders[1]->GetActiveSize().x  - 3 * 2 -
@@ -554,6 +574,7 @@ namespace hpl {
 		// Init numeric value + text
 		mfNumericValue = -1;
 		SetNumericValue(0);
+		OnChangeSize();
 	}
 
 	//-----------------------------------------------------------------------
@@ -580,13 +601,32 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	void cWidgetTextBox::OnUpdate(float afTimeStep)
+	{
+		if(mlMarkerCharPos >= 0)
+		{
+			mfCaretBlinkTimer += afTimeStep;
+			if(mfCaretBlinkTimer >= 1.06f)
+				mfCaretBlinkTimer -= 1.06f;
+		}
+		else
+		{
+			mfCaretBlinkTimer = 0.0f;
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
 	void cWidgetTextBox::OnDraw(float afTimeStep, cGuiClipRegion *apClipRegion)
 	{
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+
 		////////////////////////////////
 		// Text
 		cColor col = IsEnabled()? mDefaultFontColor : mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor;
 
-		cVector3f vTextAdd = cVector3f(3,2,0.2f) + mvGfxCorners[0]->GetActiveSize();
+		float fVPad = bModern ? 3.0f : 2.0f;
+		cVector3f vTextAdd = cVector3f(bModern ? 5.0f : 3.0f, fVPad, 0.2f) + mvGfxCorners[0]->GetActiveSize();
 		DrawDefaultText(cString::SubW(msText,mlFirstVisibleChar,mlVisibleCharSize),
 						GetGlobalPosition()+ vTextAdd,
 						eFontAlign_Left,col);
@@ -595,8 +635,12 @@ namespace hpl {
 		if(mlMarkerCharPos >=0)
 		{
 			float fMarkerPos = CharToLocalPos(mlMarkerCharPos);
-			mpSet->DrawGfx(	mpGfxMarker,GetGlobalPosition() + vTextAdd + cVector3f(fMarkerPos,0,0.1f),
-							cVector2f(2, mvDefaultFontSize.y));
+			bool bShowCaret = (!bModern) || (mfCaretBlinkTimer < 0.56f);
+			if(bShowCaret)
+			{
+				mpSet->DrawGfx(	mpGfxMarker,GetGlobalPosition() + vTextAdd + cVector3f(fMarkerPos,0,0.1f),
+								cVector2f(bModern ? 1.5f : 2.0f, mvDefaultFontSize.y));
+			}
 
 			//Selected text
 			if(mlSelectedTextEnd >=0)
@@ -634,6 +678,24 @@ namespace hpl {
 		// Background and Borders
 		DrawBordersAndCorners(	mpGfxBackground, mvGfxBorders, mvGfxCorners, 
 								GetGlobalPosition(), mvSize);
+
+		// Modern focus ring & subtle hover border
+		if(bModern && IsEnabled() && mbCanEdit)
+		{
+			bool bFocused = (HasFocus() || mlMarkerCharPos >= 0);
+			bool bHovered = GetMouseIsOver();
+			if(bFocused || bHovered)
+			{
+				cColor ringCol = bFocused
+					? cColor(0.231f, 0.510f, 0.965f, 1.0f)
+					: cColor(0.320f, 0.365f, 0.455f, 1.0f);
+				cVector3f vPos = GetGlobalPosition() + cVector3f(0, 0, 0.18f);
+				mpSet->DrawGfx(cGui::mpGfxRect, vPos, cVector2f(mvSize.x, 1), ringCol);
+				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(0, mvSize.y - 1, 0), cVector2f(mvSize.x, 1), ringCol);
+				mpSet->DrawGfx(cGui::mpGfxRect, vPos, cVector2f(1, mvSize.y), ringCol);
+				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(mvSize.x - 1, 0, 0), cVector2f(1, mvSize.y), ringCol);
+			}
+		}
 	}
 
 	//-----------------------------------------------------------------------
@@ -662,6 +724,7 @@ namespace hpl {
 
 		SetMarkerPos(WorldToCharPos(aData.mvPos));
 		mlSelectedTextEnd=-1;
+		mfCaretBlinkTimer = 0.0f;
 
 		mbPressed = true;
 		mpPrevAttention = mpSet->GetAttentionWidget();
@@ -805,6 +868,7 @@ namespace hpl {
 		int mod = aData.mKeyPress.mlModifier;
 
 		if(mpGfxMarker)mpGfxMarker->SetAnimationTime(0);
+		mfCaretBlinkTimer = 0.0f;
  
 		//////////////////////////////
 		//Enter
@@ -1029,7 +1093,7 @@ namespace hpl {
 						{
 							if(mlMarkerCharPos==0)
 							{
-								if(msText[0]!=_W('-'))
+								if(msText.empty() || msText[0]!=_W('-'))
 								{
 									SetText(unicode + cString::SubW(msText,0));
 									SetMarkerPos(mlMarkerCharPos+1);
@@ -1197,6 +1261,7 @@ namespace hpl {
 	void cWidgetTextBox::OnUIKeyboardClose()
 	{
 		mbUIKeyboardOpen = false;
+		mfCaretBlinkTimer = 0.0f;
 		OnLostFocus(cGuiMessageData());
 	}
 	

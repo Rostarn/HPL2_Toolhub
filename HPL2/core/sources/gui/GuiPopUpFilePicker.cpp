@@ -72,6 +72,13 @@ namespace hpl {
 
 		mpSaveFileDest = NULL;
 		mpLoadFileListDest = NULL;
+		for(int i=0; i<3; ++i) mvButtons[i] = NULL;
+		mpCurrentDirectory = NULL;
+		mpCurrentFileName = NULL;
+		mpFileList = NULL;
+		mpFilterList = NULL;
+		mpGfxUpButton = NULL;
+		for(int i=0; i<6; ++i) mvGfxFileTypeIcons[i] = NULL;
 	}
 
     //-------------------------------------------------------------------------------
@@ -256,7 +263,11 @@ namespace hpl {
 	{
 		/////////////////////////////////////
 		// Get path item which got the double click
-		tWString sPath = mpFileList->GetItem(mpFileList->GetSelectedItem())->GetProperty(1)->GetText();
+		int lSelected = mpFileList->GetSelectedItem();
+		if(lSelected < 0) return true;
+		cWidgetItem* pItem = mpFileList->GetItem(lSelected);
+		if(pItem == NULL || pItem->GetProperty(1) == NULL) return true;
+		tWString sPath = pItem->GetProperty(1)->GetText();
 
 		// Try to navigate to path (if folder)
 		if(NavigateTo(sPath)==false)
@@ -316,14 +327,15 @@ namespace hpl {
 
 	void cGuiPopUpFilePicker::BuildSaveFileName()
 	{
-        *mpSaveFileDest = GetCurrentFullPath() + mpCurrentFileName->GetText();
+		if(mpSaveFileDest)
+			*mpSaveFileDest = GetCurrentFullPath() + mpCurrentFileName->GetText();
 	}
 
 	//-------------------------------------------------------------------------
 
 	void cGuiPopUpFilePicker::BuildLoadFileList()
 	{
-		// TODO : Build load file list
+		if(mpLoadFileListDest == NULL) return;
 		mpLoadFileListDest->clear();
 
 		mpLoadFileListDest->push_back(GetCurrentFullPath() + mpCurrentFileName->GetText());
@@ -503,21 +515,22 @@ namespace hpl {
 			mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_Pressed));
 		}
 
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
         if(mpGfxUpButton) mvButtons[0]->SetImage( mpGfxUpButton, false);
-		mvButtons[0]->SetPosition(cVector3f(435,60,0.1f));
-		mvButtons[0]->SetSize(23);
+		mvButtons[0]->SetPosition(cVector3f(438, 60, 0.1f));
+		mvButtons[0]->SetSize(bModern ? cVector2f(26, 22) : cVector2f(23, 23));
 		
 		mvButtons[1]->SetText(sCaption);
-		mvButtons[1]->SetPosition(cVector3f(500,425, 0.5f));
-		mvButtons[1]->SetSize(cVector2f(70,20));
+		mvButtons[1]->SetPosition(bModern ? cVector3f(486, 416, 0.5f) : cVector3f(500, 425, 0.5f));
+		mvButtons[1]->SetSize(bModern ? cVector2f(84, 26) : cVector2f(70, 20));
 		
 		mvButtons[2]->SetText(_W("Cancel"));
-		mvButtons[2]->SetPosition(cVector3f(500,450, 0.5f));
-		mvButtons[2]->SetSize(cVector2f(70,20));
+		mvButtons[2]->SetPosition(bModern ? cVector3f(486, 448, 0.5f) : cVector3f(500, 450, 0.5f));
+		mvButtons[2]->SetSize(bModern ? cVector2f(84, 26) : cVector2f(70, 20));
 
 		// Current file name TextBox
-		mpCurrentFileName = mpSet->CreateWidgetTextBox(	cVector3f(30,425,0.5f),
-														cVector2f(400,mpWindow->GetDefaultFontSize().y+2),
+		mpCurrentFileName = mpSet->CreateWidgetTextBox(	bModern ? cVector3f(30, 418, 0.5f) : cVector3f(30,425,0.5f),
+														cVector2f(bModern ? 440.0f : 400.0f, mpWindow->GetDefaultFontSize().y+4),
 														msStartFilename, 
 														mpWindow);
 		mpCurrentFileName->SetForceCallBackOnEnter(true);
@@ -529,23 +542,23 @@ namespace hpl {
 		
 		// Filters ComboBox
 		mpFilterList = mpSet->CreateWidgetComboBox(	cVector3f(30, 450, 0.5f), 
-													cVector2f(300, mpWindow->GetDefaultFontSize().y+2),
+													cVector2f(bModern ? 340.0f : 300.0f, mpWindow->GetDefaultFontSize().y+4),
 													_W(""), 
 													mpWindow);
 		mpFilterList->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(FilterList_OnSelectionChange));
 
 		// File ListBox        
 		mpFileList = mpSet->CreateWidgetMultiPropertyListBox(cVector3f(30,90,1),
-															 cVector2f(540,300),
+															 cVector2f(540,310),
 															 mpWindow);
 		mpFileList->AddColumn("",0);
 		mpFileList->SetColumnWidth(0,24);
 		mpFileList->AddColumn("Name",1);
-		mpFileList->SetColumnWidth(1,300);
+		mpFileList->SetColumnWidth(1, bModern ? 290.0f : 300.0f);
 		mpFileList->AddColumn("Size",2, eFontAlign_Right);
 		mpFileList->SetColumnWidth(2,75);
 		mpFileList->AddColumn("Date modified",3);
-		mpFileList->SetColumnWidth(3,125);
+		mpFileList->SetColumnWidth(3, bModern ? 130.0f : 125.0f);
 
 		mpFileList->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(FileList_OnSelectionChange));
 		mpFileList->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(FileList_OnSelectionDblClick));

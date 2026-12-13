@@ -50,7 +50,7 @@ void cEditorWindowInputWorldName::OnInitLayout()
 
 	for(int i=0;i<2;++i)
 	{
-		mvButtons[i] = mpSet->CreateWidgetButton(cVector3f(10 + (float)i*45,80,0.1f), cVector2f(40,25), _W(""), mpWindow);
+		mvButtons[i] = mpSet->CreateWidgetButton(cVector3f(10 + (float)i*66,80,0.1f), cVector2f(60,25), _W(""), mpWindow);
 		AddWidget(mvButtons[i]);
 		mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 	}

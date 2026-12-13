@@ -313,11 +313,12 @@ void cModelEditor::OnInitLayout()
 {
 	///////////////////////////////////
 	// EditMode Tool box
-	mpEditModeSidebar->SetPosition(cVector3f(0,mpMainMenu->GetSize().y+2,1));
+	mpEditModeSidebar->SetPosition(cVector3f(0, mfTopOffset + mpMainMenu->GetSize().y + 2, 1));
 
     ///////////////////////////////////
 	// Lower Toolbar
-	mpLowerToolbar->SetPosition(cVector3f(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, mvScreenSize.y-50,1));
+	float fToolbarH = (mpSkin && mpSkin->IsModernDarkTheme()) ? 62.0f : 50.0f;
+	mpLowerToolbar->SetPosition(cVector3f(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, mvScreenSize.y - fToolbarH, 1));
 	
 	SetCurrentEditMode(GetEditMode("Select"));
 
@@ -362,7 +363,7 @@ void cModelEditor::OnPostUpdateLayout()
 		sTitlebarFilename = cString::To8Char(cString::SubW(msSaveFilename, sLastSlashPos+1)) + sModified;
 	}
 
-    mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption(sTitlebarFilename + " - " + msCaption);
+	SetWindowCaptionSafe(sTitlebarFilename + " - " + msCaption);
 
 	mpMainMenuRecent->ClearMenuItems();
 
@@ -387,18 +388,47 @@ void cModelEditor::OnPostUpdateLayout()
 
 //--------------------------------------------------------------------
 
+void cModelEditor::OnSetEditorActive(bool abX)
+{
+	if(mpTestWindow)
+	{
+		cModelEditorWindowPhysicsTest* pTestWin = (cModelEditorWindowPhysicsTest*)mpTestWindow;
+		pTestWin->SetViewportActive(abX);
+	}
+}
+
+void cModelEditor::OnResizeLayout()
+{
+	if(mpTestWindow)
+	{
+		cModelEditorWindowPhysicsTest* pTestWin = (cModelEditorWindowPhysicsTest*)mpTestWindow;
+		pTestWin->SetFrameBuffer(GetViewportsFrameBuffer());
+		pTestWin->SetPosition(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos));
+		pTestWin->SetSize(GetLayoutVec2f(eLayoutVec2_ViewportAreaSize));
+		pTestWin->UpdateViewport();
+	}
+}
+
+//--------------------------------------------------------------------
+
 void cModelEditor::OnInitInput()
 {
 	/////////////////////////////////////////////////////////
 	// Set up Special input keys
-	cAction *pAction = mpEngine->GetInput()->CreateAction("ViewMode",-1);
-	pAction->AddKey(eKey_LeftAlt);
+	cInput* pInput = mpEngine->GetInput();
+	if(pInput->GetAction("ViewMode") == NULL)
+	{
+		cAction *pAction = pInput->CreateAction("ViewMode",-1);
+		pAction->AddKey(eKey_LeftAlt);
 #if defined(__linux__)
-	pAction->AddKey(eKey_LeftSuper);
-	pAction->AddKey(eKey_Z);
+		pAction->AddKey(eKey_LeftSuper);
+		pAction->AddKey(eKey_Z);
 #endif
-	mpEngine->GetInput()->CreateAction("SelectToolActive",-1)->AddKey(eKey_LeftShift);
-	mpEngine->GetInput()->CreateAction("AddToCurrentSelection",-1)->AddKey(eKey_LeftCtrl);
+	}
+	if(pInput->GetAction("SelectToolActive") == NULL)
+		pInput->CreateAction("SelectToolActive",-1)->AddKey(eKey_LeftShift);
+	if(pInput->GetAction("AddToCurrentSelection") == NULL)
+		pInput->CreateAction("AddToCurrentSelection",-1)->AddKey(eKey_LeftCtrl);
 }
 
 //--------------------------------------------------------------------
@@ -440,7 +470,8 @@ void cModelEditor::OnLoadConfig()
 
 
 	msCaption = "HPL Model Editor";
-	SetLogFile(GetHomeDir() + _W("ModelEditor.log"));
+	if(mbToolhubManaged == false)
+		SetLogFile(GetHomeDir() + _W("ModelEditor.log"));
 
 	msLastLoadPath = mpLocalConfig->GetStringW("Directories", "LastUsedPath", GetMainLookUpDir(eDir_Maps));
 	msLastMeshPath = mpLocalConfig->GetStringW("Directories", "LastUsedMeshPath", _W(""));

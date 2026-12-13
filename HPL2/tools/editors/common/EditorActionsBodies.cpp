@@ -43,6 +43,8 @@ cEditorActionBodyAddShapes::cEditorActionBodyAddShapes(iEditorWorld* apWorld, in
 
 iEntityWrapperAggregate* cEditorActionBodyAddShapes::GetAggregateFromEntity(iEntityWrapper* apEntity)
 {
+	if(apEntity==NULL)
+		return NULL;
 	return ((cEntityWrapperBodyShape*)apEntity)->GetParentBody();
 }
 

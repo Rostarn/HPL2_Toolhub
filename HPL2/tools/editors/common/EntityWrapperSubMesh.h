@@ -125,6 +125,7 @@ public:
 
     // Edition Helpers
 	cEditorWindowEntityEditBox* CreateEditBox(cEditorEditModeSelect* apEditMode);
+	cEditorWindowEntityEditBoxGroup* CreateGroupAllSameTypeEditBox(cEditorEditModeSelect* apEditMode, tEntityWrapperList& alstEntities);
 
 	int GetSubMeshID() { return mlSubMeshID; }
 	const tString& GetMeshFilename() { return msMeshFilename; }

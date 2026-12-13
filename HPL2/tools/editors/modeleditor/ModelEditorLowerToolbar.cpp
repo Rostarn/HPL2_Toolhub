@@ -61,29 +61,31 @@ cModelEditorLowerToolbar::~cModelEditorLowerToolbar()
 void cModelEditorLowerToolbar::OnInitLayout()
 {
 	//Set up size of window
-	SetSize(cVector2f(mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x,50));
+	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	SetSize(cVector2f(mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x - 4.0f, bModern ? 60.0f : 50.0f));
 
-	cVector3f vPos = cVector3f(5,5,0.1f);
+	cVector3f vPos = cVector3f(6, bModern ? 11.0f : 5.0f, 0.1f);
+	float fGap = bModern ? 6.0f : 10.0f;
 
 	iWidget* pHandle = AddGridControls();
 	pHandle->SetPosition(vPos);
-	vPos.x += pHandle->GetSize().x+10;
+	vPos.x += pHandle->GetSize().x + fGap;
 	pHandle = AddViewportControls();
 	pHandle->SetPosition(vPos);
-	vPos.x += pHandle->GetSize().x+5;
+	vPos.x += pHandle->GetSize().x + fGap;
 	
-	cGuiGfxElement* pImg = mpSet->GetGui()->CreateGfxImage("button_test.tga", eGuiMaterial_Alpha);
-	mpButtonTest = mpSet->CreateWidgetButton(vPos, 40, _W(""), mpBGFrame,true);
+	cGuiGfxElement* pImg = mpEditor->LoadIconGfx("button_test.tga", cVector2f(24, 24));
+	mpButtonTest = mpSet->CreateWidgetButton(vPos + cVector3f(0, bModern ? 2.0f : 0.0f, 0), bModern ? cVector2f(42, 42) : cVector2f(40, 40), _W(""), mpBGFrame, true);
 	mpButtonTest->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
 	mpButtonTest->SetImage(pImg);
 	mpButtonTest->SetToolTip(_W("Start model test"));
 	mpButtonTest->SetToolTipEnabled(true);
 
 	pHandle = mpButtonTest;
-	vPos.x += pHandle->GetSize().x+10;
+	vPos.x += pHandle->GetSize().x + fGap;
 	pHandle = AddLightingControls();
 	pHandle->SetPosition(vPos);
-	vPos.x += pHandle->GetSize().x+5;
+	vPos.x += pHandle->GetSize().x + fGap;
 	pHandle = AddCameraControls();
 	pHandle->SetPosition(vPos);
 

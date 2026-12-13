@@ -29,6 +29,7 @@
 #include "EntityWrapperBody.h"
 
 #include "EditorActionsBodies.h"
+#include "EditorActionSelection.h"
 
 //---------------------------------------------------------------------------
 
@@ -497,6 +498,269 @@ iEditorAction* cEntityWrapperBodyShape::CreateActionCreateBodyFromShapes(iEditor
 	pCompoundAction->AddAction(pEditMode->CreateSelectEntityAction(tIntList(1,lBodyID), eSelectActionType_Select));
 
 	return pCompoundAction;
+}
+
+//---------------------------------------------------------------------------
+
+void cEntityWrapperBodyShape::GetAllSubMeshesInWorld(iEditorWorld* apWorld, tEntityWrapperList& alstOutSubMeshes)
+{
+	alstOutSubMeshes.clear();
+	if(apWorld==NULL)
+		return;
+
+	tEntityWrapperMap& mapEnts = apWorld->GetEntities();
+	for(tEntityWrapperMapIt it = mapEnts.begin(); it != mapEnts.end(); ++it)
+	{
+		iEntityWrapper* pEnt = it->second;
+		if(pEnt && pEnt->GetTypeID() == eEditorEntityType_SubMesh)
+			alstOutSubMeshes.push_back(pEnt);
+	}
+}
+
+//---------------------------------------------------------------------------
+
+bool cEntityWrapperBodyShape::ComputeSubMeshesWorldBounds(const tEntityWrapperList& alstSubMeshes, cVector3f& avOutMin, cVector3f& avOutMax)
+{
+	avOutMin = cVector3f(1e30f);
+	avOutMax = cVector3f(-1e30f);
+	bool bFoundAny = false;
+
+	for(tEntityWrapperList::const_iterator it = alstSubMeshes.begin(); it != alstSubMeshes.end(); ++it)
+	{
+		iEntityWrapper* pEnt = *it;
+		if(pEnt==NULL || pEnt->GetTypeID() != eEditorEntityType_SubMesh)
+			continue;
+
+		iEngineEntity* pEngEnt = pEnt->GetEngineEntity();
+		if(pEngEnt==NULL || pEngEnt->GetEntity()==NULL)
+			continue;
+
+		cSubMeshEntity* pSub = (cSubMeshEntity*)pEngEnt->GetEntity();
+		iVertexBuffer* pVB = pSub->GetVertexBuffer();
+		bool bSubVerts = false;
+
+		if(pVB && pVB->GetVertexNum() > 0)
+		{
+			float* pPos = pVB->GetFloatArray(eVertexBufferElement_Position);
+			int lStride = pVB->GetElementNum(eVertexBufferElement_Position);
+			const cMatrixf& mtxWorld = pSub->GetWorldMatrix();
+
+			if(pPos && lStride >= 3)
+			{
+				for(int v = 0; v < pVB->GetVertexNum(); ++v)
+				{
+					cVector3f vW = cMath::MatrixMul(mtxWorld, cVector3f(pPos[0], pPos[1], pPos[2]));
+					if(vW.x < avOutMin.x) avOutMin.x = vW.x;
+					if(vW.y < avOutMin.y) avOutMin.y = vW.y;
+					if(vW.z < avOutMin.z) avOutMin.z = vW.z;
+					if(vW.x > avOutMax.x) avOutMax.x = vW.x;
+					if(vW.y > avOutMax.y) avOutMax.y = vW.y;
+					if(vW.z > avOutMax.z) avOutMax.z = vW.z;
+					pPos += lStride;
+				}
+				bSubVerts = true;
+				bFoundAny = true;
+			}
+		}
+
+		if(bSubVerts==false && pSub->GetBoundingVolume())
+		{
+			cBoundingVolume* pBV = pSub->GetBoundingVolume();
+			const cVector3f& vMin = pBV->GetMin();
+			const cVector3f& vMax = pBV->GetMax();
+			if(vMin.x < avOutMin.x) avOutMin.x = vMin.x;
+			if(vMin.y < avOutMin.y) avOutMin.y = vMin.y;
+			if(vMin.z < avOutMin.z) avOutMin.z = vMin.z;
+			if(vMax.x > avOutMax.x) avOutMax.x = vMax.x;
+			if(vMax.y > avOutMax.y) avOutMax.y = vMax.y;
+			if(vMax.z > avOutMax.z) avOutMax.z = vMax.z;
+			bFoundAny = true;
+		}
+	}
+
+	return bFoundAny;
+}
+
+//---------------------------------------------------------------------------
+
+void cEntityWrapperBodyShape::ComputeFittedShapeTransform(const cVector3f& avMin, const cVector3f& avMax,
+														  eEditorBodyShape aShapeType, eShapeFitAxis aAxis,
+														  cVector3f& avOutPos, cVector3f& avOutRot, cVector3f& avOutScale)
+{
+	avOutPos = (avMin + avMax) * 0.5f;
+	avOutRot = cVector3f(0);
+
+	cVector3f vSize = avMax - avMin;
+	vSize.x = cMath::Max(0.02f, vSize.x);
+	vSize.y = cMath::Max(0.02f, vSize.y);
+	vSize.z = cMath::Max(0.02f, vSize.z);
+
+	switch(aShapeType)
+	{
+	case eEditorBodyShape_Box:
+		avOutScale = vSize;
+		break;
+
+	case eEditorBodyShape_Sphere:
+		{
+			float fRadius = cMath::Max(0.01f, cMath::Max(vSize.x, cMath::Max(vSize.y, vSize.z)) * 0.5f);
+			avOutScale = cVector3f(fRadius);
+		}
+		break;
+
+	case eEditorBodyShape_Cylinder:
+	case eEditorBodyShape_Capsule:
+		{
+			int lAxis = 1; // Default upright Y
+			if(aAxis == eShapeFitAxis_X)      lAxis = 0;
+			else if(aAxis == eShapeFitAxis_Y) lAxis = 1;
+			else if(aAxis == eShapeFitAxis_Z) lAxis = 2;
+			else
+			{
+				// Auto: pick longest bounding-box axis (tie-break favors Y, then X, then Z)
+				lAxis = 1;
+				if(vSize.x > vSize.v[lAxis]) lAxis = 0;
+				if(vSize.z > vSize.v[lAxis]) lAxis = 2;
+			}
+
+			int lU = (lAxis + 1) % 3;
+			int lV = (lAxis + 2) % 3;
+
+			float fRadius = cMath::Max(0.01f, cMath::Max(vSize.v[lU], vSize.v[lV]) * 0.5f);
+			float fHeight = vSize.v[lAxis];
+			if(aShapeType == eEditorBodyShape_Capsule)
+				fHeight = cMath::Max(fHeight, fRadius * 2.0f);
+
+			avOutScale = cVector3f(fRadius, fHeight, fRadius);
+
+			if(lAxis == 0)      avOutRot = cVector3f(0, 0, kPi2f);
+			else if(lAxis == 2) avOutRot = cVector3f(kPi2f, 0, 0);
+			else                avOutRot = cVector3f(0);
+		}
+		break;
+
+	default:
+		avOutScale = vSize;
+		break;
+	}
+}
+
+//---------------------------------------------------------------------------
+
+iEditorAction* cEntityWrapperBodyShape::CreateActionFitShapeToSubMeshes(iEditorWorld* apWorld,
+																		const tEntityWrapperList& alstSubMeshes,
+																		eEditorBodyShape aShapeType,
+																		eShapeFitAxis aAxis,
+																		bool abCreateBodyAndAttach)
+{
+	if(apWorld==NULL || alstSubMeshes.empty())
+		return NULL;
+
+	cVector3f vMin, vMax;
+	if(ComputeSubMeshesWorldBounds(alstSubMeshes, vMin, vMax)==false)
+		return NULL;
+
+	cVector3f vPos, vRot, vScale;
+	ComputeFittedShapeTransform(vMin, vMax, aShapeType, aAxis, vPos, vRot, vScale);
+
+	iEntityWrapperType* pShapeType = apWorld->GetEntityTypeByID(eEditorEntityType_BodyShape);
+	if(pShapeType==NULL)
+		return NULL;
+
+	iEntityWrapperData* pShapeData = pShapeType->CreateData();
+	int lShapeID = apWorld->GetFreeID();
+	pShapeData->SetID(lShapeID);
+
+	tString sBaseShapeName = (alstSubMeshes.size() == 1) ? ("Shape_" + alstSubMeshes.front()->GetName()) : tString("Shape");
+	pShapeData->SetName(apWorld->GenerateName(sBaseShapeName));
+	pShapeData->SetString(eShapeStr_ShapeType, EditorBodyShapeToString(aShapeType));
+	pShapeData->SetVec3f(eObjVec3f_Position, vPos);
+	pShapeData->SetVec3f(eObjVec3f_Rotation, vRot);
+	pShapeData->SetVec3f(eObjVec3f_Scale, vScale);
+
+	cEditorEditModeSelect* pSelectMode = (cEditorEditModeSelect*)apWorld->GetEditor()->GetEditMode("Select");
+	bool bInSelectMode = (pSelectMode != NULL && apWorld->GetEditor()->GetCurrentEditMode() == pSelectMode);
+
+	if(abCreateBodyAndAttach == false)
+	{
+		cEditorActionCompoundAction* pCompound = hplNew(cEditorActionCompoundAction, ("Fit Shape to SubMesh"));
+		pCompound->AddAction(hplNew(cEditorActionObjectCreate, (apWorld, pShapeData)));
+		if(bInSelectMode)
+			pCompound->AddAction(pSelectMode->CreateSelectEntityAction(tIntList(1, lShapeID), eSelectActionType_Select));
+		return pCompound;
+	}
+
+	// Create Body + attach submesh(es) in one atomic step
+	iEntityWrapperType* pBodyType = apWorld->GetEntityTypeByID(eEditorEntityType_Body);
+	if(pBodyType==NULL)
+	{
+		hplDelete(pShapeData);
+		return NULL;
+	}
+
+	iEntityWrapperData* pBodyData = pBodyType->CreateData();
+	int lBodyID = apWorld->GetFreeID();
+	pBodyData->SetID(lBodyID);
+
+	tString sBaseBodyName = (alstSubMeshes.size() == 1) ? ("Body_" + alstSubMeshes.front()->GetName()) : tString("Body");
+	pBodyData->SetName(apWorld->GenerateName(sBaseBodyName));
+
+	tIntList lstSubMeshIDs;
+	for(tEntityWrapperList::const_iterator it = alstSubMeshes.begin(); it != alstSubMeshes.end(); ++it)
+	{
+		if(*it) lstSubMeshIDs.push_back((*it)->GetID());
+	}
+
+	cEditorActionCompoundAction* pCompound = hplNew(cEditorActionCompoundAction, ("Create Body from SubMesh"));
+	pCompound->AddAction(hplNew(cEditorActionObjectCreate, (apWorld, pShapeData)));
+	pCompound->AddAction(hplNew(cEditorActionObjectCreate, (apWorld, pBodyData)));
+	pCompound->AddAction(hplNew(cEditorActionBodyAddShapes, (apWorld, lBodyID, tIntList(1, lShapeID))));
+	pCompound->AddAction(hplNew(cEditorActionEntityAttachChildren, (apWorld, lBodyID, lstSubMeshIDs)));
+	if(bInSelectMode)
+		pCompound->AddAction(pSelectMode->CreateSelectEntityAction(tIntList(1, lBodyID), eSelectActionType_Select));
+
+	return pCompound;
+}
+
+//---------------------------------------------------------------------------
+
+iEditorAction* cEntityWrapperBodyShape::CreateActionCenterShapesOnSubMeshes(iEditorWorld* apWorld,
+																			const tIntList& alstShapeIDs,
+																			const tEntityWrapperList& alstSubMeshes)
+{
+	if(apWorld==NULL || alstShapeIDs.empty() || alstSubMeshes.empty())
+		return NULL;
+
+	cVector3f vMin, vMax;
+	if(ComputeSubMeshesWorldBounds(alstSubMeshes, vMin, vMax)==false)
+		return NULL;
+
+	cVector3f vTargetCenter = (vMin + vMax) * 0.5f;
+
+	cVector3f vCurrentCenter(0);
+	int lCount = 0;
+	for(tIntList::const_iterator it = alstShapeIDs.begin(); it != alstShapeIDs.end(); ++it)
+	{
+		iEntityWrapper* pEnt = apWorld->GetEntity(*it);
+		if(pEnt)
+		{
+			vCurrentCenter += pEnt->GetPosition();
+			++lCount;
+		}
+	}
+	if(lCount == 0)
+		return NULL;
+
+	vCurrentCenter = vCurrentCenter / (float)lCount;
+	cVector3f vDelta = vTargetCenter - vCurrentCenter;
+	if(vDelta == cVector3f(0))
+		return NULL;
+
+	cEditorEditModeSelect* pSelectMode = (cEditorEditModeSelect*)apWorld->GetEditor()->GetEditMode("Select");
+	if(pSelectMode==NULL)
+		return NULL;
+
+	return hplNew(cEditorActionSelectionTranslate, (pSelectMode, vDelta, false));
 }
 
 //---------------------------------------------------------------------------

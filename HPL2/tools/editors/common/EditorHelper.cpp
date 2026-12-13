@@ -893,3 +893,53 @@ void cEditorHelper::GetViewSpacePosAndSize(cCamera* apCamera, const cVector3f& a
 }
 
 //----------------------------------------------------------------------------------
+
+void cEditorHelper::DrawPreviewMeshGhost(cMeshEntity* apEntity, cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, const cMatrixf& amtxTransform, float afAlpha)
+{
+	if(apEntity == NULL || apFunctions == NULL)
+		return;
+
+	apEntity->SetMatrix(amtxTransform);
+
+	bool bWireframe = (apViewport && apViewport->GetRenderMode() == eRenderer_WireFrame);
+
+	apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+	apFunctions->SetDepthTest(true);
+	apFunctions->SetDepthTestFunc(eDepthTestFunc_LessOrEqual);
+	apFunctions->SetDepthWrite(false);
+	apFunctions->SetProgram(NULL);
+	apFunctions->SetTextureRange(NULL, 0);
+	apFunctions->SetAlphaMode(eMaterialAlphaMode_Solid);
+
+	for(int i = 0; i < apEntity->GetSubMeshEntityNum(); ++i)
+	{
+		cSubMeshEntity* pSub = apEntity->GetSubMeshEntity(i);
+		if(pSub == NULL) continue;
+		iVertexBuffer* pVB = pSub->GetVertexBuffer();
+		if(pVB == NULL) continue;
+
+		cMatrixf mtxSub = pSub->GetWorldMatrix();
+		apFunctions->SetMatrix(&mtxSub);
+
+		if(bWireframe)
+		{
+			apFunctions->SetTexture(0, NULL);
+			apFunctions->DrawWireFrame(pVB, cColor(0.55f, 0.85f, 1.0f, afAlpha));
+		}
+		else
+		{
+			cMaterial* pMat = pSub->GetMaterial();
+			iTexture* pDiff = pMat ? pMat->GetTexture(eMaterialTexture_Diffuse) : NULL;
+			apFunctions->SetTexture(0, pDiff);
+			apFunctions->GetLowLevelGfx()->SetColor(pDiff ? cColor(1.0f, 1.0f, 1.0f, afAlpha) : cColor(0.72f, 0.80f, 0.90f, afAlpha));
+			apFunctions->SetVertexBuffer(pVB);
+			apFunctions->DrawCurrent();
+		}
+	}
+
+	apFunctions->SetTexture(0, NULL);
+	apFunctions->GetLowLevelGfx()->SetColor(cColor(1.0f, 1.0f, 1.0f, 1.0f));
+	apFunctions->SetMatrix(NULL);
+}
+
+//----------------------------------------------------------------------------------

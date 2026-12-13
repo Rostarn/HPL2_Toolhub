@@ -23,6 +23,7 @@
 
 #include "EditorBaseClasses.h"
 #include "EditorActionHandler.h"
+#include "EditorHelper.h"
 
 #include "EditorWindowFactory.h"
 #include "EditorWindowStaticObjects.h"
@@ -79,28 +80,27 @@ void cEditorEditModeStaticObjects::DrawObjectPreview(cEditorWindowViewport* apVi
 		const cVector3f& vBVMin = pObj->GetBVMin();
 		const cVector3f& vBVMax = pObj->GetBVMax();
 
-		apFunctions->SetMatrix((cMatrixf*)&amtxTransform);
 		cMeshEntity* pEnt = pWin->GetPreviewEntity();
 		if(pEnt)
-			pEnt->SetVisible(abPreCreationActive);
+		{
+			pEnt->SetMatrix(amtxTransform);
+			pEnt->SetRenderFlagBit(eRenderableFlag_ShadowCaster, false);
+			pEnt->SetCoverageAmount(abPreCreationActive ? 1.0f : 0.5f);
+			pEnt->SetVisible(true);
+		}
 
 		if(abPreCreationActive)
 		{
+			apFunctions->SetMatrix((cMatrixf*)&amtxTransform);
 			apFunctions->SetDepthTestFunc(eDepthTestFunc_Greater);
 			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0,0,0.6f));
 			apFunctions->SetDepthTestFunc(eDepthTestFunc_Less);
 			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(0,1,0,0.6f));
-			
-			/////////////////////////////////////////
-			// Draw Textured Mesh
-			if(pEnt)
-			{
-				pEnt->SetMatrix(amtxTransform);
-			}
 		}
 		else
 		{
-			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0.5f));
+			apFunctions->SetMatrix((cMatrixf*)&amtxTransform);
+			apFunctions->GetLowLevelGfx()->DrawBoxMinMax(vBVMin,vBVMax, cColor(1,0.35f));
 		}
 	}
 

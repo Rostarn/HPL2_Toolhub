@@ -20,13 +20,15 @@
 #include "EditorWorld.h"
 #include "EditorBaseClasses.h"
 #include "EntityWrapper.h"
+#include "EntityWrapperCompoundObject.h"
+#include "EngineEntity.h"
 #include "EntityPicker.h"
 #include "SurfacePicker.h"
 #include "EditorClipPlane.h"
 #include "EditorHelper.h"
 
-
 #include <algorithm>
+#include <set>
 
 static tString gsEmptyString = "";
 
@@ -42,7 +44,8 @@ iEditorWorld::iEditorWorld(iEditorBase* apEditor, const tString& asElementName)
 {
 	mpEditor = apEditor;
 	msElementName = asElementName;
-	mpWorld = mpEditor->GetEngine()->GetScene()->CreateWorld("Level");
+	tString sWorldName = mpEditor->IsToolhubManaged() ? (mpEditor->GetInstanceName() + "_Level") : tString("Level");
+	mpWorld = mpEditor->GetEngine()->GetScene()->CreateWorld(sWorldName);
 	mpWorld->SetSkyBoxActive(true);
 
 	mpPicker = hplNew(cEntityPicker,(this));
@@ -116,7 +119,10 @@ void iEditorWorld::OnEditorUpdate()
 
 void iEditorWorld::Reset()
 {
-	SetBGDefaultColor(cColor(0.2f,1));
+	if(mpEditor->GetSkin() && mpEditor->GetSkin()->IsModernDarkTheme())
+		SetBGDefaultColor(cColor(0.102f, 0.114f, 0.141f, 1.0f));
+	else
+		SetBGDefaultColor(cColor(0.2f,1));
 
 	ClearEntities();
 
@@ -472,14 +478,152 @@ typedef std::map<tString, tIDRedirector> tMapIDRedirectors;
 
 void iEditorWorld::ImportObjects(const tString& asX, tIntList& alstImportedIDs)
 {
-	iXmlDocument* pDoc = mpEditor->GetEngine()->GetResources()->LoadXmlDocument(asX);
+	ImportObjectsAtPosition(asX, cVector3f(0), cVector3f(0), alstImportedIDs, false);
+}
+
+//----------------------------------------------------------------------------
+
+static iXmlDocument* LoadXmlDocumentFromDisk(iEditorBase* apEditor, const tString& asFile)
+{
+	if(apEditor==NULL || asFile=="")
+		return NULL;
+
+	cResources* pRes = apEditor->GetEngine()->GetResources();
+	tWString sPath = cString::To16Char(asFile);
+	if(cPlatform::FileExists(sPath)==false)
+	{
+		tWString sSearchPath = pRes->GetFileSearcher()->GetFilePath(asFile);
+		if(sSearchPath.empty()==false)
+			sPath = sSearchPath;
+	}
+	if(cPlatform::FileExists(sPath)==false)
+		return NULL;
+
+	iXmlDocument* pDoc = pRes->GetLowLevel()->CreateXmlDocument();
+	if(pDoc==NULL)
+		return NULL;
+
+	if(pDoc->CreateFromFile(sPath)==false)
+	{
+		hplDelete(pDoc);
+		return NULL;
+	}
+
+	return pDoc;
+}
+
+static void ExpandEntityRecursive(iEntityWrapper* apEnt, std::set<int>& asetAddedIDs, tEntityWrapperList& alstOut)
+{
+	if(apEnt==NULL)
+		return;
+	if(asetAddedIDs.find(apEnt->GetID()) != asetAddedIDs.end())
+		return;
+
+	if(apEnt->GetTypeID() == eEditorEntityType_Compound)
+	{
+		cEntityWrapperCompoundObject* pComp = (cEntityWrapperCompoundObject*)apEnt;
+		const tEntityWrapperList& lstComps = pComp->GetComponents();
+		for(tEntityWrapperList::const_iterator itC = lstComps.begin(); itC != lstComps.end(); ++itC)
+			ExpandEntityRecursive(*itC, asetAddedIDs, alstOut);
+	}
+
+	if(asetAddedIDs.insert(apEnt->GetID()).second)
+		alstOut.push_back(apEnt);
+}
+
+static void ExpandExportListWithCompounds(const tEntityWrapperList& alstIn, tEntityWrapperList& alstOut)
+{
+	std::set<int> setAddedIDs;
+	for(tEntityWrapperList::const_iterator it = alstIn.begin(); it != alstIn.end(); ++it)
+		ExpandEntityRecursive(*it, setAddedIDs, alstOut);
+}
+
+//----------------------------------------------------------------------------
+
+bool iEditorWorld::ReadCompoundMeta(iEditorBase* apEditor, const tString& asFile, cVector3f& avOutBVMin, cVector3f& avOutBVMax, int& alOutComponentCount)
+{
+	avOutBVMin = cVector3f(-0.5f);
+	avOutBVMax = cVector3f(0.5f);
+	alOutComponentCount = 0;
+
+	iXmlDocument* pDoc = LoadXmlDocumentFromDisk(apEditor, asFile);
+	if(pDoc==NULL)
+		return false;
+
+	bool bFound = false;
+	cXmlElement* pWorldData = pDoc->GetFirstElement("MapData");
+	if(pWorldData)
+	{
+		cXmlElement* pMeta = pWorldData->GetFirstElement("CompoundMeta");
+		if(pMeta)
+		{
+			avOutBVMin = pMeta->GetAttributeVector3f("LocalBVMin", cVector3f(-0.5f));
+			avOutBVMax = pMeta->GetAttributeVector3f("LocalBVMax", cVector3f(0.5f));
+			alOutComponentCount = pMeta->GetAttributeInt("ComponentCount", 0);
+			bFound = true;
+		}
+		else
+		{
+			cXmlElement* pContents = pWorldData->GetFirstElement("MapContents");
+			if(pContents)
+			{
+				int lCount = 0;
+				cXmlNodeListIterator itCat = pContents->GetChildIterator();
+				while(itCat.HasNext())
+				{
+					cXmlElement* pCat = itCat.Next()->ToElement();
+					if(pCat==NULL) continue;
+					tString sVal = pCat->GetValue();
+					if(sVal.find("FileIndex_") == 0 || sVal == "Misc" || sVal == "StaticObjectCombos")
+						continue;
+					cXmlNodeListIterator itObj = pCat->GetChildIterator();
+					while(itObj.HasNext())
+					{
+						itObj.Next();
+						++lCount;
+					}
+				}
+				alOutComponentCount = lCount;
+				bFound = (lCount > 0);
+			}
+		}
+	}
+
+	hplDelete(pDoc);
+	return bFound;
+}
+
+//----------------------------------------------------------------------------
+
+void iEditorWorld::ImportObjectsAtPosition(const tString& asX, const cVector3f& avTargetPos, const cVector3f& avTargetRot, tIntList& alstImportedIDs, bool abPlaceAtPos)
+{
+	iXmlDocument* pDoc = LoadXmlDocumentFromDisk(mpEditor, asX);
 	if(pDoc==NULL)
 		return;
 
 	cXmlElement* pWorldData = pDoc->GetFirstElement("MapData");
+	if(pWorldData==NULL)
+	{
+		hplDelete(pDoc);
+		return;
+	}
 
 	cXmlElement* pXmlObjectsData = pWorldData->GetFirstElement("MapContents");
-	
+	if(pXmlObjectsData==NULL)
+	{
+		hplDelete(pDoc);
+		return;
+	}
+
+	bool bHasMetaCenter = false;
+	cVector3f vMetaCenter(0);
+	cXmlElement* pMeta = pWorldData->GetFirstElement("CompoundMeta");
+	if(pMeta)
+	{
+		vMetaCenter = pMeta->GetAttributeVector3f("Origin", cVector3f(0));
+		bHasMetaCenter = true;
+	}
+
 	tStringVec vIndexStrings;
 	vIndexStrings.push_back("StaticObjects");
 	vIndexStrings.push_back("Entities");
@@ -506,72 +650,250 @@ void iEditorWorld::ImportObjects(const tString& asX, tIntList& alstImportedIDs)
 			while(it.HasNext())
 			{
 				cXmlElement* pFile = it.Next()->ToElement();
-				int lOldIdx = pFile->GetAttributeInt("Id");
-				tString sFilename = GetFileRelativePath(pFile->GetAttributeString("Path"));
+				if(pFile==NULL) continue;
+				int lOldIdx = pFile->GetAttributeInt("Id", -1);
+				tString sRawPath = pFile->GetAttributeString("Path", "");
+				tString sFilename = GetFileRelativePath(sRawPath);
+				if(sFilename=="")
+					sFilename = sRawPath;
 				int lNewIdx = AddFilenameToIndex(vFiles, sFilename);
-				mapRedirector.insert(std::pair<int,int>(lOldIdx, lNewIdx));
+				if(lOldIdx != -1 && lNewIdx != -1)
+					mapRedirector[lOldIdx] = lNewIdx;
 			}
 		}
 	}
-	
+
+	// Pass 0: Pre-assign fresh unique IDs for all elements so parent/child and compound references remap cleanly
+	std::vector<cXmlElement*> vRegularElems;
+	std::vector<cXmlElement*> vDeferredCompounds;
+
 	for(int i=0; i<(int)mvEntityCategories.size(); ++i)
 	{
-		//////////////////////////////////////////////////////////////////
-		// Iterate through category strings and all entities in each
 		cXmlElement* pCurrentXmlCategory = pXmlObjectsData->GetFirstElement(mvEntityCategories[i]);
-
 		if(pCurrentXmlCategory==NULL)
 			continue;
 
 		cXmlNodeListIterator it = pCurrentXmlCategory->GetChildIterator();
 		while(it.HasNext())
 		{
-			iEntityWrapper* pEnt = NULL;
 			cXmlElement* pXmlEntity = it.Next()->ToElement();
-			tString sVal = pXmlEntity->GetValue();
-
-			int lFileIndex=pXmlEntity->GetAttributeInt("FileIndex",-1);
-			if(lFileIndex!=-1)
-				pXmlEntity->SetAttributeInt("FileIndex", mapFileIndexRedirectors[sVal][lFileIndex]);
+			if(pXmlEntity==NULL) continue;
 
 			int lNewID = GetFreeID();
-			int lID = pXmlEntity->GetAttributeInt("ID", lNewID);
-			tString sName = pXmlEntity->GetAttributeString("Name", "");
-			if(IsNameAvailable(sName)==false)
-				pXmlEntity->SetAttributeString("Name", GenerateName(sName));
-
-			mapIDRedirectors.insert(std::pair<int, int>(lID, lNewID));
+			int lOldID = pXmlEntity->GetAttributeInt("ID", lNewID);
+			mapIDRedirectors[lOldID] = lNewID;
 			pXmlEntity->SetAttributeInt("ID", lNewID);
 
-			pEnt = CreateEntityWrapperFromXMLElement(pXmlEntity);
-			alstImportedIDs.push_back(lNewID);
+			if(pXmlEntity->GetValue() == "Compound")
+				vDeferredCompounds.push_back(pXmlEntity);
+			else
+				vRegularElems.push_back(pXmlEntity);
 		}
 	}
 
-	tIntListIt it = alstImportedIDs.begin();
-	for(;it!=alstImportedIDs.end();++it)
+	tIntList lstAllCreatedIDs;
+
+	// Pass 1: Create all non-Compound entities first so every component ID exists before Compounds load
+	for(size_t i = 0; i < vRegularElems.size(); ++i)
+	{
+		cXmlElement* pXmlEntity = vRegularElems[i];
+		tString sVal = pXmlEntity->GetValue();
+
+		// Redirect FileIndex (StaticObject / Entity) and MaterialIndex (Decal)
+		const char* pIdxAttr = (sVal == "Decal") ? "MaterialIndex" : "FileIndex";
+		int lFileIndex = pXmlEntity->GetAttributeInt(pIdxAttr, -1);
+		if(lFileIndex != -1)
+		{
+			tIDRedirector& mapRedir = mapFileIndexRedirectors[sVal];
+			tIDRedirector::iterator itRedir = mapRedir.find(lFileIndex);
+			if(itRedir != mapRedir.end())
+				pXmlEntity->SetAttributeInt(pIdxAttr, itRedir->second);
+		}
+
+		// Remap <Children><Child ID="..."/></Children>
+		cXmlElement* pChildren = pXmlEntity->GetFirstElement("Children");
+		if(pChildren)
+		{
+			cXmlNodeListIterator itCh = pChildren->GetChildIterator();
+			while(itCh.HasNext())
+			{
+				cXmlElement* pChild = itCh.Next()->ToElement();
+				if(pChild && pChild->GetValue() == "Child")
+				{
+					int lOldChildID = pChild->GetAttributeInt("ID", -1);
+					tIDRedirector::iterator itMap = mapIDRedirectors.find(lOldChildID);
+					pChild->SetAttributeInt("ID", (itMap != mapIDRedirectors.end()) ? itMap->second : -1);
+				}
+			}
+		}
+
+		tString sName = pXmlEntity->GetAttributeString("Name", "");
+		if(IsNameAvailable(sName)==false)
+			pXmlEntity->SetAttributeString("Name", GenerateName(sName));
+
+		iEntityWrapper* pEnt = CreateEntityWrapperFromXMLElement(pXmlEntity);
+		if(pEnt)
+			lstAllCreatedIDs.push_back(pEnt->GetID());
+	}
+
+	// Pass 2: Remap <Component ID="..."/> and <Child ID="..."/> references and create Compound objects
+	for(size_t i = 0; i < vDeferredCompounds.size(); ++i)
+	{
+		cXmlElement* pXmlComp = vDeferredCompounds[i];
+
+		cXmlNodeListIterator itComp = pXmlComp->GetChildIterator();
+		while(itComp.HasNext())
+		{
+			cXmlElement* pChildElem = itComp.Next()->ToElement();
+			if(pChildElem == NULL) continue;
+
+			if(pChildElem->GetValue() == "Component")
+			{
+				int lOldCompID = pChildElem->GetAttributeInt("ID", -1);
+				tIDRedirector::iterator itMap = mapIDRedirectors.find(lOldCompID);
+				pChildElem->SetAttributeInt("ID", (itMap != mapIDRedirectors.end()) ? itMap->second : -1);
+			}
+			else if(pChildElem->GetValue() == "Children")
+			{
+				cXmlNodeListIterator itCh = pChildElem->GetChildIterator();
+				while(itCh.HasNext())
+				{
+					cXmlElement* pCh = itCh.Next()->ToElement();
+					if(pCh && pCh->GetValue() == "Child")
+					{
+						int lOldChildID = pCh->GetAttributeInt("ID", -1);
+						tIDRedirector::iterator itMap = mapIDRedirectors.find(lOldChildID);
+						pCh->SetAttributeInt("ID", (itMap != mapIDRedirectors.end()) ? itMap->second : -1);
+					}
+				}
+			}
+		}
+
+		tString sName = pXmlComp->GetAttributeString("Name", "");
+		if(IsNameAvailable(sName)==false)
+			pXmlComp->SetAttributeString("Name", GenerateName(sName));
+
+		iEntityWrapper* pCompEnt = CreateEntityWrapperFromXMLElement(pXmlComp);
+		if(pCompEnt)
+			lstAllCreatedIDs.push_back(pCompEnt->GetID());
+	}
+
+	// Finalize deployment so Compounds attach all their components and compute relative transforms
+	for(tIntListIt it = lstAllCreatedIDs.begin(); it != lstAllCreatedIDs.end(); ++it)
 	{
 		iEntityWrapper* pEnt = GetEntity(*it);
-		//pEnt->PostCreateAllLoadedObjects();
-		//pEnt->PostCreationCleanUp();
+		if(pEnt)
+			pEnt->OnPostDeployAll(true);
 	}
+
+	// Return top-level imported entities (avoid selecting children inside an imported Compound)
+	for(tIntListIt it = lstAllCreatedIDs.begin(); it != lstAllCreatedIDs.end(); ++it)
+	{
+		iEntityWrapper* pEnt = GetEntity(*it);
+		if(pEnt && pEnt->BelongsToCompoundObject()==false)
+			alstImportedIDs.push_back(pEnt->GetID());
+	}
+
+	// Reposition & rotate imported compound/objects to target placement position
+	if(abPlaceAtPos && alstImportedIDs.empty()==false)
+	{
+		cVector3f vSourceOrigin(0);
+		if(bHasMetaCenter)
+		{
+			vSourceOrigin = vMetaCenter;
+		}
+		else
+		{
+			int lCount = 0;
+			for(tIntListIt it = alstImportedIDs.begin(); it != alstImportedIDs.end(); ++it)
+			{
+				iEntityWrapper* pEnt = GetEntity(*it);
+				if(pEnt) { vSourceOrigin += pEnt->GetPosition(); ++lCount; }
+			}
+			if(lCount > 0) vSourceOrigin = vSourceOrigin / (float)lCount;
+		}
+
+		cMatrixf mtxRot = cMath::MatrixRotate(avTargetRot, eEulerRotationOrder_XYZ);
+		for(tIntListIt it = alstImportedIDs.begin(); it != alstImportedIDs.end(); ++it)
+		{
+			iEntityWrapper* pEnt = GetEntity(*it);
+			if(pEnt==NULL) continue;
+
+			cVector3f vOffset = pEnt->GetPosition() - vSourceOrigin;
+			cVector3f vRotatedOffset = cMath::MatrixMul(mtxRot, vOffset);
+			pEnt->SetAbsPosition(avTargetPos + vRotatedOffset);
+
+			if(avTargetRot != cVector3f(0) && (pEnt->CanRotate() || pEnt->GetTypeID() == eEditorEntityType_Compound))
+			{
+				cMatrixf mtxNewRot = cMath::MatrixMul(mtxRot, cMath::MatrixRotate(pEnt->GetRotation(), eEulerRotationOrder_XYZ));
+				pEnt->SetAbsRotation(cMath::MatrixToEulerAngles(mtxNewRot, eEulerRotationOrder_XYZ));
+			}
+
+			pEnt->UpdateEntity();
+		}
+	}
+
+	hplDelete(pDoc);
 }
 
 //----------------------------------------------------------------------------
 
 void iEditorWorld::ExportObjects(const tString& asX, tEntityWrapperList& alstEntsToExport)
 {
+	tEntityWrapperList lstExpanded;
+	ExpandExportListWithCompounds(alstEntsToExport, lstExpanded);
+
 	iXmlDocument* pDoc = mpEditor->GetEngine()->GetResources()->GetLowLevel()->CreateXmlDocument();
 	pDoc->SetValue("Level");
 
 	cXmlElement* pXmlWorldData = CreateWorldDataElement(pDoc);
 	SaveWorldData(pXmlWorldData);
 
+	// Save bounding metadata so the Entities browser can preview & place the compound at cursor
+	cVector3f vBVMin(1e30f), vBVMax(-1e30f);
+	int lLeafCount = 0;
+	for(tEntityWrapperListIt it = lstExpanded.begin(); it != lstExpanded.end(); ++it)
+	{
+		iEntityWrapper* pEnt = *it;
+		if(pEnt==NULL || pEnt->GetTypeID() == eEditorEntityType_Compound)
+			continue;
+
+		++lLeafCount;
+		cVector3f vPos = pEnt->GetPosition();
+		cVector3f vMin = vPos - cVector3f(0.25f);
+		cVector3f vMax = vPos + cVector3f(0.25f);
+		if(pEnt->GetEngineEntity() && pEnt->GetEngineEntity()->GetRenderBV())
+		{
+			cBoundingVolume* pBV = pEnt->GetEngineEntity()->GetRenderBV();
+			vMin = pBV->GetMin();
+			vMax = pBV->GetMax();
+		}
+		else if(pEnt->GetTypeID() == eEditorEntityType_Area || pEnt->GetTypeID() == eEditorEntityType_FogArea)
+		{
+			cVector3f vHalf = pEnt->GetScale() * 0.5f;
+			vMin = vPos - vHalf;
+			vMax = vPos + vHalf;
+		}
+		cMath::ExpandAABB(vBVMin, vBVMax, vMin, vMax);
+	}
+
+	if(lLeafCount > 0)
+	{
+		// Place origin at bottom-center so compounds sit cleanly on floors/grids when placed
+		cVector3f vOrigin((vBVMin.x + vBVMax.x) * 0.5f, vBVMin.y, (vBVMin.z + vBVMax.z) * 0.5f);
+		cXmlElement* pMeta = pXmlWorldData->CreateChildElement("CompoundMeta");
+		pMeta->SetAttributeVector3f("Origin", vOrigin);
+		pMeta->SetAttributeVector3f("LocalBVMin", vBVMin - vOrigin);
+		pMeta->SetAttributeVector3f("LocalBVMax", vBVMax - vOrigin);
+		pMeta->SetAttributeInt("ComponentCount", lLeafCount);
+	}
+
 	cXmlElement* pXmlWorldObjects = CreateWorldObjectsElement(pXmlWorldData);
 	if(pXmlWorldObjects)
-		SaveWorldObjects(pXmlWorldObjects, alstEntsToExport);
+		SaveWorldObjects(pXmlWorldObjects, lstExpanded);
 
 	pDoc->SaveToFile(cString::To16Char(asX));
+	hplDelete(pDoc);
 }
 
 //----------------------------------------------------------------------------
@@ -935,6 +1257,8 @@ int iEditorWorld::AddFilenameToIndex(tStringVec& avIndex, const tString& asFilen
 		return -1;
 
 	tString sFilename = GetFileRelativePath(asFilename);
+	if(sFilename=="")
+		sFilename = asFilename;
 	for(int i=0;i<(int)avIndex.size();++i)
 	{
         if(sFilename==avIndex[i])
@@ -1282,7 +1606,7 @@ tString iEditorWorld::GenerateName(const tString& asName)
 	int lIndex;
 
 	lNum = cString::ToInt(cString::GetNumericSuffix(asName, &lIndex).c_str(),-1);
-	if(lIndex==-1)
+	if(lIndex<=0)
 	{
 		lNum = 0;
 		sBaseName = asName;
@@ -1291,11 +1615,13 @@ tString iEditorWorld::GenerateName(const tString& asName)
 	{
 		if(asName.at(lIndex-1)!='_')
 		{
-			lIndex = 0;
 			lNum = 0;
+			sBaseName = asName;
 		}
-		
-		sBaseName = cString::Sub(asName, 0, lIndex-1);
+		else
+		{
+			sBaseName = cString::Sub(asName, 0, lIndex-1);
+		}
 	}
 
 	do

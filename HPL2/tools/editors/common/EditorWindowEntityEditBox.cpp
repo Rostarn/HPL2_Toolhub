@@ -58,12 +58,15 @@ cEditorWindowEntityEditBox::cEditorWindowEntityEditBox(cEditorEditModeSelect* ap
 	mpInpRotation = NULL;
 
 	mpChildHighlighter = NULL;
+	mbAllowBGScroll = false;
 }
 
 cEditorWindowEntityEditBox::~cEditorWindowEntityEditBox()
 {
 	if(mpChildHighlighter)
 	{
+		if(mpEditMode && mpEditMode->GetCurrentEntitySelector() == mpChildHighlighter)
+			mpEditMode->SetCurrentEntitySelector(NULL);
 		hplDelete(mpChildHighlighter);
 	}
 }
@@ -269,7 +272,7 @@ bool cEditorWindowEntityEditBox::InputCallback(iWidget* apWidget, const cGuiMess
 				if(mpChildHighlighter->IsAtLeastOneFilterActive()==false)
 				{
 					mpEditor->ShowMessageBox(_W("Warning"), _W("You must activate at least one filter"), _W("OK"),_W(""),NULL,NULL);
-					mpChildHighlighter->GetFilter()->SetTypeFilter((eEditorEntityType)i, true);
+					mpChildHighlighter->GetFilter()->SetTypeFilter((eEditorEntityType)pButton->GetUserValue(), true);
 				}
 
 				mpEditor->SetLayoutNeedsUpdate(true);
@@ -288,11 +291,31 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBox, InputCallback);
 
 void cEditorWindowEntityEditBox::OnInitLayout()
 {
-	mpBGFrame->SetSize(cVector2f(200,620));
+	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	float fW = bModern ? 206.0f : 200.0f;
+	mpBGFrame->SetSize(cVector2f(fW, 620));
 
-	mpTabs = mpSet->CreateWidgetTabFrame(cVector3f(5,10,0.1f),cVector2f(190,600),_W(""), mpBGFrame);
+	mpTabs = mpSet->CreateWidgetTabFrame(cVector3f(5, 8, 0.1f), cVector2f(fW - 10.0f, 604), _W(""), mpBGFrame, false, bModern);
 
 	Create();
+}
+
+//----------------------------------------------------------------------------
+
+void cEditorWindowEntityEditBox::UpdateEditBoxHeight()
+{
+	if(mpBGFrame == NULL || mpSet == NULL || mpSet->GetSkin() == NULL || mpSet->GetSkin()->IsModernDarkTheme() == false)
+		return;
+
+	float fTopY = GetPosition().y;
+	float fAvailH = mpSet->GetVirtualSize().y - fTopY - 4.0f;
+	if(fAvailH < 180.0f) fAvailH = 180.0f;
+	if(fAvailH > 680.0f) fAvailH = 680.0f;
+
+	float fW = mpBGFrame->GetSize().x;
+	mpBGFrame->SetSize(cVector2f(fW, fAvailH));
+	if(mpTabs)
+		mpTabs->SetSize(cVector2f(fW - 10.0f, cMath::Max(120.0f, fAvailH - 14.0f)));
 }
 
 //----------------------------------------------------------------------------
@@ -431,6 +454,7 @@ cEditorWindowEntityEditBoxUserDefinedEntity::cEditorWindowEntityEditBoxUserDefin
 {
 	mpEntity = apVarEntity;
 
+	mpFVars = NULL;
 	mpInputPanel = NULL;
 	mbRefreshInputs = false;
 }
@@ -447,10 +471,27 @@ cEditorWindowEntityEditBoxUserDefinedEntity::~cEditorWindowEntityEditBoxUserDefi
 void cEditorWindowEntityEditBoxUserDefinedEntity::AddInputs(cWidgetTab* apParentTab, const cVector3f& avStartPos)
 {
 	cVector3f vPos = cVector3f(4,4,0.1f);
-	mpFVars = mpSet->CreateWidgetFrame(vPos, apParentTab->GetSize()-cVector2f(12,40), false, apParentTab);
+	cVector2f vTabFrameSize = apParentTab->GetSize() - cVector2f(12, 40);
+	mpFVars = mpSet->CreateWidgetFrame(vPos, vTabFrameSize, false, apParentTab);
 
 	mpInputPanel = mpEntity->GetClass()->CreateInputPanel(this, mpFVars, false);
 	mpInputPanel->SetCallback(this, VarInputCallbackStaticHelper);
+}
+
+//----------------------------------------------------------------------------
+
+void cEditorWindowEntityEditBoxUserDefinedEntity::UpdateEditBoxHeight()
+{
+	cEditorWindowEntityEditBox::UpdateEditBoxHeight();
+
+	if(mpFVars && mpTabs)
+	{
+		cVector2f vTabsSize = mpTabs->GetSize();
+		cVector2f vFrameSize(cMath::Max(60.0f, vTabsSize.x - 10.0f), cMath::Max(60.0f, vTabsSize.y - 38.0f));
+		mpFVars->SetSize(vFrameSize);
+		if(mpInputPanel && mpInputPanel->GetHandle())
+			mpInputPanel->GetHandle()->SetSize(vFrameSize - cVector2f(4.0f, 4.0f));
+	}
 }
 
 //----------------------------------------------------------------------------

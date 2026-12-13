@@ -95,16 +95,16 @@ void cModelEditorWindowOutlineHelper::OnInitLayout()
 
 	cVector3f vPos = cVector3f(10,30, 0.1f);
 
-	mpListObjects = mpSet->CreateWidgetListBox(vPos+cVector3f(0,0,1), cVector2f(210, 340), mpWindow);
+	mpListObjects = mpSet->CreateWidgetListBox(vPos+cVector3f(0,0,1), cVector2f(210, 325), mpWindow);
 
 	mpListObjects->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(List_OnSelectionChange));
 	mpListObjects->SetAllowMultiSelection(true);
 
-	vPos.y += mpListObjects->GetSize().y+5;
+	vPos.y += mpListObjects->GetSize().y + 8;
 
 	for(int i=0;i<2;i++)
 	{
-		mvButtons[i] = mpSet->CreateWidgetButton(vPos + cVector3f(10.05f+i*45,0,0), cVector2f(40,25), _W(""), mpWindow);
+		mvButtons[i] = mpSet->CreateWidgetButton(vPos + cVector3f(15.0f + i*98.0f, 0, 0), cVector2f(82, 25), _W(""), mpWindow);
 
 		mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
 	}
@@ -235,7 +235,7 @@ void cModelEditorWindowOutline::AddButtonDetach()
 
 void cModelEditorWindowOutline::AddButtonAttachParent()
 {
-	mpButtonAttachParent = mpSet->CreateWidgetButton(0, cVector2f(100,25), _W("Attach Parent"), mpGroupPanel);
+	mpButtonAttachParent = mpSet->CreateWidgetButton(0, cVector2f(120,25), _W("Attach Parent"), mpGroupPanel);
 	mpButtonAttachParent->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 }
 
@@ -243,7 +243,7 @@ void cModelEditorWindowOutline::AddButtonAttachParent()
 
 void cModelEditorWindowOutline::AddButtonAttachChild()
 {
-	mpButtonAttachChild = mpSet->CreateWidgetButton(cVector3f(0, 60, 0),cVector2f(100,25) , _W("Attach Child"), mpGroupPanel);
+	mpButtonAttachChild = mpSet->CreateWidgetButton(cVector3f(0, 60, 0),cVector2f(120,25) , _W("Attach Child"), mpGroupPanel);
 	mpButtonAttachChild->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 }
 
@@ -251,7 +251,7 @@ void cModelEditorWindowOutline::AddButtonAttachChild()
 
 void cModelEditorWindowOutline::AddButtonEditAttachments()
 {
-	mpButtonEditAttachments = mpSet->CreateWidgetButton(0, cVector2f(100,25), _W("Edit attachments"), mpGroupPanel);
+	mpButtonEditAttachments = mpSet->CreateWidgetButton(0, cVector2f(120,25), _W("Edit attachments"), mpGroupPanel);
 	mpButtonEditAttachments->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 }
 
@@ -259,7 +259,7 @@ void cModelEditorWindowOutline::AddButtonEditAttachments()
 
 void cModelEditorWindowOutline::AddButtonDetachParent()
 {
-	mpButtonDetachParent = mpSet->CreateWidgetButton(cVector3f(0,30,0), cVector2f(100,25),  _W("Detach Parent"), mpGroupPanel);
+	mpButtonDetachParent = mpSet->CreateWidgetButton(cVector3f(0,30,0), cVector2f(120,25),  _W("Detach Parent"), mpGroupPanel);
 	mpButtonDetachParent->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 
 	iEntityWrapperJoint* pJoint = (iEntityWrapperJoint*)GetSelectedEntity();
@@ -271,7 +271,7 @@ void cModelEditorWindowOutline::AddButtonDetachParent()
 
 void cModelEditorWindowOutline::AddButtonDetachChild()
 {
-	mpButtonDetachChild = mpSet->CreateWidgetButton(cVector3f(0,90,0), cVector2f(100,25), _W("Detach Child"), mpGroupPanel);
+	mpButtonDetachChild = mpSet->CreateWidgetButton(cVector3f(0,90,0), cVector2f(120,25), _W("Detach Child"), mpGroupPanel);
 	mpButtonDetachChild->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 
 	iEntityWrapperJoint* pJoint = (iEntityWrapperJoint*)GetSelectedEntity();

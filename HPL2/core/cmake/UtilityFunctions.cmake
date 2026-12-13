@@ -10,10 +10,17 @@ function(FindPrebuiltLibrary result_var libname)
     endif()
 
     # check prebuilt directory first
-    find_library(${result_var}
-        NAMES ${libname}
-        PATHS ${PREBUILT_PLATFORM_ROOT}/lib ${PREBUILT_PLATFORM_ROOT}
-        NO_DEFAULT_PATH)
+    if(CMAKE_SIZEOF_VOID_P MATCHES "8" AND NOT(FORCE32))
+        find_library(${result_var}
+            NAMES ${libname}
+            PATHS ${PREBUILT_PLATFORM_ROOT}/lib64 ${PREBUILT_PLATFORM_ROOT}
+            NO_DEFAULT_PATH)
+    else()
+        find_library(${result_var}
+            NAMES ${libname}
+            PATHS ${PREBUILT_PLATFORM_ROOT}/lib ${PREBUILT_PLATFORM_ROOT}
+            NO_DEFAULT_PATH)
+    endif()
     # Check system dir
     find_library(${result_var}
         NAMES ${libname})

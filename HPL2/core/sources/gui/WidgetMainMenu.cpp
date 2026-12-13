@@ -18,11 +18,13 @@
  */
 
 #include "gui/WidgetMainMenu.h"
+#include "gui/Gui.h"
 #include "gui/GuiSet.h"
 
 #include "gui/WidgetMenuItem.h"
 
 #include "graphics/FontData.h"
+#include "math/Math.h"
 
 #include "system/LowLevelSystem.h"
 
@@ -56,7 +58,9 @@ namespace hpl {
 
 	void cWidgetMainMenu::UpdateMenuItemsPos(cWidgetMenuItem* apNewItem)
 	{
-		cVector3f vPos = cVector3f(3,mfItemVPadding,1);
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		float fY = bModern ? 0.0f : mfItemVPadding;
+		cVector3f vPos = cVector3f(bModern ? 6.0f : 3.0f, fY, 1);
 		
 		size_t lNumItems = mvMenuItems.size();
 
@@ -65,9 +69,9 @@ namespace hpl {
 		// and set it as new item's position.
 		if(lNumItems > 1)
 		{
-			vPos.x += mvMenuItems[lNumItems-2]->GetLocalPosition().x;
-			vPos.x += mvMenuItems[lNumItems-2]->GetSize().x;
-			vPos.x += mfItemSeparation;
+			vPos.x = mvMenuItems[lNumItems-2]->GetLocalPosition().x
+				   + mvMenuItems[lNumItems-2]->GetSize().x
+				   + mfItemSeparation;
 		}
 
 		apNewItem->SetPosition(vPos);
@@ -80,11 +84,13 @@ namespace hpl {
 		//////////////////////////////////////
 		// Set item text length as items size 
 		float fLength = apNewItem->GetTextLength();
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		float fItemH = bModern ? cMath::Max(20.0f, mvSize.y - 1.0f) : (mpDefaultFont->mvSize.y + 2*mfItemVPadding);
 
-        apNewItem->SetSize(cVector2f(fLength + 2*mfItemTextPadding, mpDefaultFont->mvSize.y + 2*mfItemVPadding));
+		apNewItem->SetSize(cVector2f(fLength + 2*mfItemTextPadding, fItemH));
 
 		// Also set text offset
-		SetTextPos(cVector3f(mfItemTextPadding,mfItemVPadding,0.2f));
+		SetTextPos(cVector3f(mfItemTextPadding, bModern ? ((fItemH - apNewItem->GetDefaultFontSize().y) * 0.5f) : mfItemVPadding, 0.2f));
 	}
 
 	//-----------------------------------------------------------------------
@@ -116,7 +122,11 @@ namespace hpl {
 		////////////////////////////////
 		// Draw background 
 		mpSet->DrawGfx( mpGfxBackground,GetGlobalPosition(),mvSize-cVector2f(0,1));
-		//mpSet->DrawGfx( mpGfxBackground, GetGlobalPosition()+cVector3f(0,mvSize.y-1,0.05f), cVector2f(mvSize.x,1), cColor(0.5f,1));
+		if(mpSkin->IsModernDarkTheme())
+		{
+			mpSet->DrawGfx( cGui::mpGfxRect, GetGlobalPosition()+cVector3f(0,mvSize.y-1,0.05f),
+							cVector2f(mvSize.x,1), cColor(0.18f,0.21f,0.27f,1.0f));
+		}
 
 	}
 
@@ -136,7 +146,8 @@ namespace hpl {
 	void cWidgetMainMenu::OnInit()
 	{
 		float fWidth;
-		float fHeight = mpDefaultFont->mvSize.y + 4 + 4;
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		float fHeight = bModern ? 26.0f : (mpDefaultFont->mvSize.y + 4 + 4);
 		float fXOffset = 0;
 
 		/////////////////////////////////////////////////////////////////////

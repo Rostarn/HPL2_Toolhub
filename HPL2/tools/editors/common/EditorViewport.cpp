@@ -851,6 +851,20 @@ void iEditorViewport::SetFrameBuffer(iFrameBuffer* apFB)
 	if(pColorBuffer) mpRenderTarget = pColorBuffer->ToTexture();
 	
 	mpEngineViewport->SetFrameBuffer(mpFB);
+
+	// Recompute UVs against new framebuffer dimensions
+	const cVector2l& vFBSize = mpFB->GetSize();
+	if(vFBSize.x > 0 && vFBSize.y > 0 && mvEngineViewportSize.x > 0 && mvEngineViewportSize.y > 0)
+	{
+		cVector2f vFBSizeFloat = cVector2f((float)vFBSize.x, (float)vFBSize.y);
+		cVector2f vPosFloat = cVector2f((float)mvEngineViewportPos.x, (float)mvEngineViewportPos.y);
+		cVector2f vSizeFloat = cVector2f((float)mvEngineViewportSize.x, (float)mvEngineViewportSize.y);
+		mvUVStart = (vPosFloat + cVector2f(0, vSizeFloat.y)) / vFBSizeFloat;
+		if(mvUVStart.y >= 1.0f) mvUVStart.y -= 1.0f;
+		mvUVSize = vSizeFloat / vFBSizeFloat;
+		mvUVEnd = mvUVStart + mvUVSize;
+	}
+
 	mbViewportNeedsUpdate = true;
 }
 

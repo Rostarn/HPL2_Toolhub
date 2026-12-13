@@ -25,6 +25,7 @@
 //---------------------------------------------------------------------
 
 class cEditorEditModeSelect;
+class cEntitySelectorHighlighter;
 
 //---------------------------------------------------------------------
 
@@ -37,11 +38,24 @@ public:
 	void Create();
 
 protected:
+	void OnUpdate(float afTimeStep);
+	void PopulateSubMeshList();
+
 	bool Button_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Button_OnPressed);
 
+	bool SubMesh_OnPick(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SubMesh_OnPick);
+
 	cWidgetButton* mpBCreateBody;
 	cWidgetButton* mpBDetachFromBody;
+
+	cWidgetGroup* mpGCenterSubMesh;
+	cWidgetComboBox* mpCBSubMeshes;
+	cWidgetButton* mpBCenterSubMesh;
+	cWidgetButton* mpBPickSubMesh;
+	cEntitySelectorHighlighter* mpSubMeshHighlighter;
+	tIntVec mvSubMeshIDs;
 };
 
 //---------------------------------------------------------------------

@@ -261,6 +261,7 @@ public:
 	void SaveMaterial(const tWString& asFilename);
 
 	void SetPreviewUpdated() { mbPreviewNeedsUpdate = true; }
+	cWorld* GetMatWorld() { return mpMatWorld; }
 
 protected:
 	void CreateMaterial(const tString& asMat="");
@@ -278,11 +279,13 @@ protected:
 	void UpdateUVAnimInputs();
 
 	void SetWindowCaption(const tWString& asCaption);
+	void UpdateStandAloneLayout();
 
 
 	void OnInit();
 	void OnInitLayout();
 	void PostInitLayout();
+	void OnChangeSize();
 
 	void OnSetActive(bool abX);
 
@@ -320,6 +323,13 @@ protected:
 	cWidgetMenuItem* mpMenuSave;
 	cWidgetMenuItem* mpMenuSaveAs;
 	cWidgetMenuItem* mpMenuExit;
+	cWidgetMainMenu* mpStandAloneMenu;
+	cWidgetFrame* mpContentScrollFrame;
+	cWidgetGroup* mpGPreview;
+	cWidgetGroup* mpGGeneral;
+	cWidgetGroup* mpGUVAnims;
+	cWidgetGroup* mpGTextureUnits;
+	cWidgetGroup* mpGMaterialVars;
 
 	// General settings
     cEditorInputEnum* mpInpMatType;

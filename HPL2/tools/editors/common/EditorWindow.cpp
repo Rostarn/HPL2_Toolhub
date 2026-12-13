@@ -49,6 +49,7 @@ iEditorWindow::iEditorWindow(iEditorBase* apEditor, const tString& asName)
 
 	mbEnabled = true;
 	mbVisible = true;
+	mbAllowBGScroll = false;
 
 	mpEditor = apEditor;
 	msName = asName;
@@ -161,10 +162,11 @@ void iEditorWindow::Init()
 
 void iEditorWindow::InitLayout()
 {
-	mpBGFrame = mpSet->CreateWidgetFrame(mvPos, mvSize);
+	bool bModernScroll = (mbAllowBGScroll && mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	mpBGFrame = mpSet->CreateWidgetFrame(mvPos, mvSize, false, NULL, false, bModernScroll);
 	mpBGFrame->SetText(cString::To16Char(msName));
 	mpBGFrame->SetDrawBackground(true);
-	mpBGFrame->SetBackGroundColor(cColor(0.82f, 0.81f, 0.79f,1));
+	mpBGFrame->SetBackGroundColor(mpSet->GetSkin()->IsModernDarkTheme() ? cColor(0.118f, 0.129f, 0.157f, 1.0f) : cColor(0.82f, 0.81f, 0.79f,1));
 
 	OnInitLayout();
 }
@@ -299,7 +301,7 @@ iEditModeWindow::iEditModeWindow(iEditorEditMode* apEditMode) : iEditorWindow(ap
 																				apEditMode->GetName() + " Edit Mode Window")
 {
 	mpEditMode = apEditMode;
-
+	mbAllowBGScroll = true;
 }
 
 
@@ -409,7 +411,7 @@ void iEditModeObjectCreatorWindow::AddRotateControls()
 {
 	mpGRotate = mpSet->CreateWidgetDummy(0, mpBGFrame); 
 	mpInpRandRotate = CreateInputBool(0, _W("Rand. rotate"), "", mpGRotate);
-	cVector3f vPos = mpInpRandRotate->GetSize().y+5;
+	cVector3f vPos = cVector3f(0, mpInpRandRotate->GetSize().y+5, 0);
 	mpInpMinRotate = CreateInputVec3(vPos, _W("Min rotate"), "", mpGRotate, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 15);
 	vPos.y+=mpInpMinRotate->GetSize().y+5;
 	mpInpMaxRotate = CreateInputVec3(vPos, _W("Max rotate"), "", mpGRotate, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 15);
@@ -420,8 +422,13 @@ void iEditModeObjectCreatorWindow::AddRotateControls()
 
 	if(mvShortcuts.empty())
 	{
+		mpGRotate->AddCallback(eGuiMessage_TextBoxValueDown, this, kGuiCallback(Rotate90CCW_OnShortcut));
+		mpGRotate->AddCallback(eGuiMessage_TextBoxValueUp, this, kGuiCallback(Rotate90CW_OnShortcut));
+
 		mvShortcuts.push_back(mpSet->AddGlobalShortcut(0, eKey_Q, mpInpMinRotate->GetInputWidget(1), eGuiMessage_TextBoxValueDown));
 		mvShortcuts.push_back(mpSet->AddGlobalShortcut(0, eKey_W, mpInpMinRotate->GetInputWidget(1), eGuiMessage_TextBoxValueUp));
+		mvShortcuts.push_back(mpSet->AddGlobalShortcut(eKeyModifier_Shift, eKey_Q, mpGRotate, eGuiMessage_TextBoxValueDown));
+		mvShortcuts.push_back(mpSet->AddGlobalShortcut(eKeyModifier_Shift, eKey_W, mpGRotate, eGuiMessage_TextBoxValueUp));
 	}
 }
 
@@ -429,7 +436,7 @@ void iEditModeObjectCreatorWindow::AddScaleControls()
 {
 	mpGScale = mpSet->CreateWidgetDummy(0, mpBGFrame); 
 	mpInpRandScale = CreateInputBool(0, _W("Rand. scale"), "", mpGScale);
-	cVector3f vPos = mpInpRandScale->GetSize().y+5;
+	cVector3f vPos = cVector3f(0, mpInpRandScale->GetSize().y+5, 0);
 	mpInpMinScale = CreateInputVec3(vPos, _W("Min scale"), "", mpGScale, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.25f);
 	vPos.y+=mpInpMinScale->GetSize().y+5;
 	mpInpMaxScale = CreateInputVec3(vPos, _W("Max scale"), "", mpGScale, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.25f);
@@ -463,6 +470,33 @@ bool iEditModeObjectCreatorWindow::SurfaceButton_OnPressed(iWidget* apWidget, co
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(iEditModeObjectCreatorWindow, SurfaceButton_OnPressed);
+
+void iEditModeObjectCreatorWindow::ApplyQuickYawDelta(float afDeltaDeg)
+{
+	if(mpInpMinRotate == NULL)
+		return;
+	if(mpSet && mpSet->GetFocusedWidget() && mpSet->GetFocusedWidget()->GetType() == eWidgetType_TextBox)
+		return;
+
+	cVector3f vRot = mpInpMinRotate->GetValue();
+	vRot.y = fmodf(vRot.y + afDeltaDeg, 360.0f);
+	if(vRot.y < 0.0f) vRot.y += 360.0f;
+	mpInpMinRotate->SetValue(vRot, true, true);
+}
+
+bool iEditModeObjectCreatorWindow::Rotate90CCW_OnShortcut(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	ApplyQuickYawDelta(-90.0f);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(iEditModeObjectCreatorWindow, Rotate90CCW_OnShortcut);
+
+bool iEditModeObjectCreatorWindow::Rotate90CW_OnShortcut(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	ApplyQuickYawDelta(90.0f);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(iEditModeObjectCreatorWindow, Rotate90CW_OnShortcut);
 
 
 bool iEditModeObjectCreatorWindow::WindowSpecificInputCallback(iEditorInput* apInput)
@@ -517,6 +551,7 @@ iEditorWindowPopUp::iEditorWindowPopUp(iEditorBase* apEditor,
 	mbGetEditorAttention = abGetEditorAttention;
 	mbGetGuiAttention = abGetGuiAttention;
 	mbDestroyOnDisable = abDestroyOnDisable;
+	mpPrevAttention = NULL;
 }
 
 //--------------------------------------------------------
@@ -539,7 +574,11 @@ void iEditorWindowPopUp::OnSetActive(bool abX)
 
 	if(abX)
 	{
-		cVector3f vPos = cVector3f(mpSet->GetVirtualSize() - mvSize)*0.5f;
+		cVector2f vVirt = mpSet->GetVirtualSize();
+		float fMinY = mpEditor ? (mpEditor->GetTopOffset() + 4.0f) : 4.0f;
+		cVector3f vPos = cVector3f(vVirt - mvSize) * 0.5f;
+		if(vPos.x < 4.0f) vPos.x = 4.0f;
+		if(vPos.y < fMinY) vPos.y = fMinY;
 		SetPosition(vPos);
 		mpWindow->SetPosition(0);
 

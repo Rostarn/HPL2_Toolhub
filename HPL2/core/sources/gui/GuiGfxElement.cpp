@@ -166,10 +166,11 @@ namespace hpl {
 
 		//////////////////////////////////////
 		//Update image animations
-		if(mvAnimations.empty() || mbAnimationPaused) return;
-        if(mlCurrentAnimation >= (int)mvAnimations.size()) return;
+		if(mvAnimations.empty() || mbAnimationPaused || mvImageBufferVec.empty()) return;
+		if(mlCurrentAnimation < 0 || mlCurrentAnimation >= (int)mvAnimations.size()) return;
 
 		cGuiGfxAnimation* pAnim = mvAnimations[mlCurrentAnimation];
+		if(pAnim == NULL || pAnim->mfFrameLength <= 0.0f) return;
 
 		int lFrame = 0;
 		//////////////////////////////////
@@ -231,7 +232,7 @@ namespace hpl {
 
 		//////////////////////////////////
 		// Set new image
-		if(lFrame != mlActiveImage)
+		if(lFrame >= 0 && lFrame < (int)mvImageBufferVec.size() && lFrame != mlActiveImage)
 		{
 			mlActiveImage = lFrame;
 			SetImage(mvImageBufferVec[mlActiveImage],0);
@@ -253,6 +254,8 @@ namespace hpl {
 
 	void cGuiGfxElement::AddTexture(iTexture* apTexture, const cVector2f& avStartUV, const cVector2f& avEndUV)
 	{
+		if(apTexture == NULL || mlTextureNum < 0 || mlTextureNum >= kMaxGuiTextures)
+			return;
 		mvTextures[mlTextureNum] = apTexture;
 
 		if(mlTextureNum==0)
@@ -337,12 +340,14 @@ namespace hpl {
 		mfCurrentFrame =0;
 		mbForwardAnim = true;
 		mlActiveImage =0;
-		SetImage(mvImageBufferVec[mlActiveImage],0);
+		if(mvImageBufferVec.empty()==false)
+			SetImage(mvImageBufferVec[mlActiveImage],0);
 	}
 
 	void cGuiGfxElement::SetAnimationTime(float afTime)
 	{
-        if(mlCurrentAnimation>=0)
+		if(mlCurrentAnimation >= 0 && mlCurrentAnimation < (int)mvAnimations.size() &&
+			mvAnimations[mlCurrentAnimation] != NULL && mvAnimations[mlCurrentAnimation]->mfFrameLength > 0.0f)
 			mfCurrentFrame = afTime / mvAnimations[mlCurrentAnimation]->mfFrameLength;
 		else
 			mfCurrentFrame = afTime;
@@ -376,10 +381,12 @@ namespace hpl {
 			for(int i=0; i<4; ++i) mvVtx[i].tex = vImageVtx[i].tex;
 			if(mbFlipUvYAxis)
 			{
+				float fOldY0 = mvVtx[0].tex.y;
+				float fOldY1 = mvVtx[1].tex.y;
 				mvVtx[0].tex.y = mvVtx[2].tex.y;
 				mvVtx[1].tex.y = mvVtx[3].tex.y;
-				mvVtx[2].tex.y = mvVtx[0].tex.y;
-				mvVtx[3].tex.y = mvVtx[1].tex.y;
+				mvVtx[2].tex.y = fOldY0;
+				mvVtx[3].tex.y = fOldY1;
 			}
 		}
 		////////////////////////////////////

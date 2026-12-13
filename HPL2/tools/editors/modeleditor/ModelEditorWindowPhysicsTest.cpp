@@ -446,52 +446,47 @@ void cModelEditorWindowPhysicsTest::OnInitLayout()
 	mpBGFrame->SetClipActive(false);
 	mpBGFrame->SetDrawFrame(true);
 
-	float fUpperBorder = 5;
-	cVector3f vPos = cVector3f(10,fUpperBorder,0.1f);
+	float fUpperBorder = 6;
+	cVector3f vPos = cVector3f(10, fUpperBorder, 0.1f);
 
-	mpInpShowDebug = CreateInputBool(vPos, _W("Show Physics Debug info"), "", mpBGFrame);
-	vPos.y += mpInpShowDebug->GetSize().y + 3;
-	mpInpShowSkeleton = CreateInputBool(vPos, _W("Show Skeleton"), "", mpBGFrame);
+	mpInpShowDebug = CreateInputBool(vPos, _W("Physics Debug"), "", mpBGFrame);
+	vPos.y += mpInpShowDebug->GetSize().y + 8;
+	mpInpShowSkeleton = CreateInputBool(vPos, _W("Skeleton"), "", mpBGFrame);
 
-	vPos.y = fUpperBorder;
-	vPos.x += cMath::Max(mpInpShowDebug->GetSize().x, mpInpShowSkeleton->GetSize().x) + 10;
+	vPos.y = fUpperBorder - 1;
+	vPos.x = 132;
 
-	mpInpAnimations = CreateInputEnum(vPos-cVector3f(0,2,0),_W("Animation"),"", tWStringList(), mpBGFrame);
+	mpInpAnimations = CreateInputEnum(vPos, _W("Anim"), "", tWStringList(), mpBGFrame, 110);
 	mpInpAnimations->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
 	mpInpAnimations->UpdateLayout();
 	mpInpAnimations->AddValue(_W("None"));
 
-	vPos = mpInpAnimations->GetPosition() + cVector3f(mpInpAnimations->GetSize().x + 20,0,0);
-	mpInpMainLight = CreateInputBool(vPos, _W("Main Light"), "", mpBGFrame);
-	vPos.y += mpInpMainLight->GetSize().y + 3;
-	mpInpBackLight = CreateInputBool(vPos, _W("Back Light"), "", mpBGFrame);
+	mpInpMainLight = CreateInputBool(cVector3f(132, 32, 0.1f), _W("Main Light"), "", mpBGFrame);
+	mpInpBackLight = CreateInputBool(cVector3f(226, 32, 0.1f), _W("Back Light"), "", mpBGFrame);
 
 	mpInpMainLight->SetValue(true, false);
 	mpInpBackLight->SetValue(true, false);
 
-	vPos.y = fUpperBorder;
-	vPos.x = mpInpMainLight->GetPosition().x + mpInpMainLight->GetSize().x + 20;
+	mpInpBuoyancyActive = CreateInputBool(cVector3f(318, fUpperBorder, 0.1f), _W("Buoyancy"), "", mpBGFrame);
 
-	mpInpBuoyancyActive = CreateInputBool(vPos, _W("Buoyancy"), "", mpBGFrame);
-
-	vPos.x += mpInpBuoyancyActive->GetSize().x+10;
-
-	mpInpBuoyancyDensity = CreateInputNumber(vPos, _W("B.Density"), "", mpBGFrame,50,1);
+	vPos = cVector3f(414, fUpperBorder - 1, 0.1f);
+	mpInpBuoyancyDensity = CreateInputNumber(vPos, _W("Density"), "", mpBGFrame, 50, 1);
 	mpInpBuoyancyDensity->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
-	mpInpBuoyancyDensity->SetTabWidth(55);
+	mpInpBuoyancyDensity->SetTabWidth(54);
 	mpInpBuoyancyDensity->UpdateLayout();
-	mpInpBuoyancySurfaceHeight = CreateInputNumber(vPos + cVector3f(0, mpInpBuoyancyDensity->GetSize().y+5,0), _W("S.Height"), "", mpBGFrame,50,0.1f);
+	mpInpBuoyancySurfaceHeight = CreateInputNumber(vPos + cVector3f(0, mpInpBuoyancyDensity->GetSize().y + 5, 0), _W("Height"), "", mpBGFrame, 50, 0.1f);
 	mpInpBuoyancySurfaceHeight->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
-	mpInpBuoyancySurfaceHeight->SetTabWidth(55);
+	mpInpBuoyancySurfaceHeight->SetTabWidth(54);
 	mpInpBuoyancySurfaceHeight->UpdateLayout();
 
-	vPos.x = mpInpBuoyancyDensity->GetPosition().x + cMath::Max(mpInpBuoyancyDensity->GetSize().x, mpInpBuoyancySurfaceHeight->GetSize().x) + 10;
-
-	mpInpBuoyancyAngularViscosity = CreateInputNumber(vPos, _W("B.A.viscosity"), "", mpBGFrame,50,0.1f);
+	vPos = cVector3f(528, fUpperBorder - 1, 0.1f);
+	mpInpBuoyancyAngularViscosity = CreateInputNumber(vPos, _W("Ang.Visc"), "", mpBGFrame, 50, 0.1f);
 	mpInpBuoyancyAngularViscosity->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
+	mpInpBuoyancyAngularViscosity->SetTabWidth(60);
 	mpInpBuoyancyAngularViscosity->UpdateLayout();
-	mpInpBuoyancyLinearViscosity = CreateInputNumber(vPos + cVector3f(0, mpInpBuoyancyAngularViscosity->GetSize().y+5,0), _W("B.L.viscosity"), "", mpBGFrame,50,0.1f);
+	mpInpBuoyancyLinearViscosity = CreateInputNumber(vPos + cVector3f(0, mpInpBuoyancyAngularViscosity->GetSize().y + 5, 0), _W("Lin.Visc"), "", mpBGFrame, 50, 0.1f);
 	mpInpBuoyancyLinearViscosity->SetLayoutStyle(eEditorInputLayoutStyle_RowLabelOnLeft);
+	mpInpBuoyancyLinearViscosity->SetTabWidth(60);
 	mpInpBuoyancyLinearViscosity->UpdateLayout();
 
 	mpInpBuoyancyActive->SetValue(mbBuoyancyActive, false);
@@ -500,14 +495,29 @@ void cModelEditorWindowPhysicsTest::OnInitLayout()
 	mpInpBuoyancyAngularViscosity->SetValue(mfBuoyancyAngularViscosity, false);
 	mpInpBuoyancyLinearViscosity->SetValue(mfBuoyancyLinearViscosity, false);
 
-	SetEngineViewportPositionAndSize(0,mpFB->GetSize());
+	SetEngineViewportPositionAndSize(0, mpFB->GetSize());
 	CreateGuiViewport(mpBGFrame);
-	SetGuiViewportPos(cVector3f(2,55,0.1f));
-	SetGuiViewportSize(cVector2f(mpBGFrame->GetSize() - cVector2f(4,58)));
+	SetGuiViewportPos(cVector3f(2, 62, 0.1f));
+	SetGuiViewportSize(cVector2f(mpBGFrame->GetSize() - cVector2f(4, 64)));
 	UpdateViewport();
 	SetViewportActive(true);
 	mCamera.LockToGrid(false);
 
+}
+
+//------------------------------------------------------------------------------------
+
+void cModelEditorWindowPhysicsTest::OnChangeSize()
+{
+	if(mpBGFrame == NULL)
+		return;
+
+	if(mpFB)
+		SetEngineViewportPositionAndSize(0, mpFB->GetSize());
+	SetGuiViewportPos(cVector3f(2, 62, 0.1f));
+	SetGuiViewportSize(cVector2f(cMath::Max(64.0f, mpBGFrame->GetSize().x - 4.0f),
+								 cMath::Max(64.0f, mpBGFrame->GetSize().y - 64.0f)));
+	UpdateViewport();
 }
 
 //------------------------------------------------------------------------------------

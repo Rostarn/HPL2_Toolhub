@@ -37,6 +37,12 @@ public:
 
 	bool IsActive();
 
+	void OnEditorUpdate();
+	bool CanStartWithModifiers();
+	bool OnViewportMouseDown(int alButtons);
+	bool OnViewportMouseUp(int alButtons);
+	void Reset();
+
 	bool CheckRayIntersectsAxis(eSelectToolAxis aeAxis, const cVector3f& avRayStart, const cVector3f& avRayEnd);
 
 	void CheckMouseOverAxis();
@@ -54,6 +60,11 @@ public:
 
 	void UpdateToolBoundingVolume();
 
+protected:
+	void CollectDragStartSnapPoints();
+	cVector3f FindClosestDragStartSnapPoint(const cVector3f& avTargetWorldPos);
+
+public:
 	cVector3f mvAxisMin[3];
 	cVector3f mvAxisMax[3];
 	cVector3f mvHeadMin[3];
@@ -66,5 +77,14 @@ public:
 
 	cPlanef mTranslationPlane;
 
+	// Shift vertex snapping state
+	cVector3f mvDragStartCenter;
+	tVector3fVec mvDragStartSnapPoints;
+	bool mbDragShift;
+	bool mbSnapVertexFound;
+	bool mbUsedVertexSnap;
+	bool mbPendingVertexSnapAction;
+	cVector3f mvSnapVertexPos;
+	cVector3f mvSnapSourcePos;
 };
 #endif // HPLEDITOR_EDITOR_EDIT_MODE_SELECT_TOOL_TRANSLATE_H

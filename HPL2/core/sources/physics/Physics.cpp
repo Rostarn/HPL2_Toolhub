@@ -126,6 +126,12 @@ namespace hpl {
 
 	cSurfaceData *cPhysics::CreateSurfaceData(const tString& asName)
 	{
+		tSurfaceDataMapIt it = m_mapSurfaceData.find(asName);
+		if(it != m_mapSurfaceData.end())
+		{
+			return it->second;
+		}
+
 		cSurfaceData *pData = hplNew( cSurfaceData, (asName, this,mpResources) );
 
 		m_mapSurfaceData.insert(tSurfaceDataMap::value_type(asName, pData));

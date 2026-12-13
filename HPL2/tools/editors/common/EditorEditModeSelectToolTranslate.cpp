@@ -28,6 +28,12 @@
 #include "EditorActionSelection.h"
 #include "EditorSelection.h"
 
+#include "EntityWrapper.h"
+#include "EntityWrapperBodyShape.h"
+#include "EntityWrapperArea.h"
+#include "EntityWrapperLight.h"
+#include "EngineEntity.h"
+
 //----------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////
@@ -40,6 +46,11 @@ cEditorEditModeSelectToolTranslate::cEditorEditModeSelectToolTranslate(cEditorEd
 {
 	for(int i=0;i<4;++i)
 		mvArrowQuads[i].resize(4);
+
+	mbDragShift = false;
+	mbSnapVertexFound = false;
+	mbUsedVertexSnap = false;
+	mbPendingVertexSnapAction = false;
 }
 
 //----------------------------------------------------------------
@@ -47,6 +58,275 @@ cEditorEditModeSelectToolTranslate::cEditorEditModeSelectToolTranslate(cEditorEd
 bool cEditorEditModeSelectToolTranslate::IsActive()
 {
 	return mpSelection->CanTranslate();
+}
+
+//----------------------------------------------------------------
+
+void cEditorEditModeSelectToolTranslate::Reset()
+{
+	cEditorEditModeSelectTool::Reset();
+
+	mvDragStartSnapPoints.clear();
+	mbDragShift = false;
+	mbSnapVertexFound = false;
+	mbUsedVertexSnap = false;
+	mbPendingVertexSnapAction = false;
+}
+
+//----------------------------------------------------------------
+
+void cEditorEditModeSelectToolTranslate::CollectDragStartSnapPoints()
+{
+	mvDragStartSnapPoints.clear();
+	if(mpSelection==NULL)
+		return;
+
+	tEntityWrapperList& lstEnts = mpSelection->GetEntities();
+	for(tEntityWrapperListIt it = lstEnts.begin(); it != lstEnts.end(); ++it)
+	{
+		iEntityWrapper* pEnt = *it;
+		if(pEnt==NULL)
+			continue;
+
+		int lTypeID = pEnt->GetTypeID();
+
+		// 1. Shapes, Areas, FogAreas, and BoxLights: exact rotated corners (+ poles for round shapes)
+		if(lTypeID == eEditorEntityType_BodyShape ||
+		   lTypeID == eEditorEntityType_Area ||
+		   lTypeID == eEditorEntityType_FogArea ||
+		   (lTypeID == eEditorEntityType_Light && ((iEntityWrapperLight*)pEnt)->GetLightType() == eEditorEntityLightType_Box))
+		{
+			cVector3f vScale = pEnt->GetScale();
+			cVector3f vHalf = vScale * 0.5f;
+			bool bRoundShape = false;
+
+			if(lTypeID == eEditorEntityType_BodyShape)
+			{
+				cEntityWrapperBodyShape* pShape = (cEntityWrapperBodyShape*)pEnt;
+				switch(pShape->GetShapeType())
+				{
+				case eEditorBodyShape_Box:
+					vHalf = vScale * 0.5f;
+					break;
+				case eEditorBodyShape_Cylinder:
+					vHalf = cVector3f(vScale.x, vScale.y * 0.5f, vScale.z);
+					bRoundShape = true;
+					break;
+				case eEditorBodyShape_Capsule:
+					vHalf = cVector3f(vScale.x, cMath::Max(vScale.y * 0.5f, vScale.x), vScale.z);
+					bRoundShape = true;
+					break;
+				case eEditorBodyShape_Sphere:
+					vHalf = cVector3f(vScale.x, vScale.x, vScale.x);
+					bRoundShape = true;
+					break;
+				default:
+					break;
+				}
+			}
+			else if(lTypeID == eEditorEntityType_Area)
+			{
+				cEntityWrapperTypeArea* pAreaType = (cEntityWrapperTypeArea*)pEnt->GetType();
+				if(pAreaType && pAreaType->GetDrawAsSphere())
+				{
+					vHalf = cVector3f(vScale.x * 0.25f);
+					bRoundShape = true;
+				}
+			}
+
+			cMatrixf mtxRot = (lTypeID == eEditorEntityType_Light)
+								? cMatrixf::Identity
+								: cMath::MatrixRotate(pEnt->GetRotation(), eEulerRotationOrder_XYZ);
+			cMatrixf mtxRT = cMath::MatrixMul(cMath::MatrixTranslate(pEnt->GetPosition()), mtxRot);
+
+			for(int cx = -1; cx <= 1; cx += 2)
+			for(int cy = -1; cy <= 1; cy += 2)
+			for(int cz = -1; cz <= 1; cz += 2)
+			{
+				mvDragStartSnapPoints.push_back(cMath::MatrixMul(mtxRT, cVector3f(cx * vHalf.x, cy * vHalf.y, cz * vHalf.z)));
+			}
+
+			if(bRoundShape)
+			{
+				mvDragStartSnapPoints.push_back(cMath::MatrixMul(mtxRT, cVector3f( vHalf.x, 0, 0)));
+				mvDragStartSnapPoints.push_back(cMath::MatrixMul(mtxRT, cVector3f(-vHalf.x, 0, 0)));
+				mvDragStartSnapPoints.push_back(cMath::MatrixMul(mtxRT, cVector3f(0,  vHalf.y, 0)));
+				mvDragStartSnapPoints.push_back(cMath::MatrixMul(mtxRT, cVector3f(0, -vHalf.y, 0)));
+				mvDragStartSnapPoints.push_back(cMath::MatrixMul(mtxRT, cVector3f(0, 0,  vHalf.z)));
+				mvDragStartSnapPoints.push_back(cMath::MatrixMul(mtxRT, cVector3f(0, 0, -vHalf.z)));
+			}
+			continue;
+		}
+
+		// 2. Mesh entities (StaticObjects, Entities, Primitives, SubMeshes): actual vertices (or BV corners if very high-poly)
+		iEngineEntity* pEngEnt = pEnt->GetEngineEntity();
+		bool bAddedMeshVerts = false;
+		if(pEngEnt)
+		{
+			if(lTypeID == eEditorEntityType_SubMesh && pEngEnt->GetEntity())
+			{
+				cSubMeshEntity* pSub = (cSubMeshEntity*)pEngEnt->GetEntity();
+				iVertexBuffer* pVB = pSub->GetVertexBuffer();
+				if(pVB && pVB->GetVertexNum() > 0 && pVB->GetVertexNum() <= 4096)
+				{
+					float* pPos = pVB->GetFloatArray(eVertexBufferElement_Position);
+					int lStride = pVB->GetElementNum(eVertexBufferElement_Position);
+					const cMatrixf& mtxWorld = pSub->GetWorldMatrix();
+					if(pPos && lStride >= 3)
+					{
+						for(int v = 0; v < pVB->GetVertexNum(); ++v)
+						{
+							mvDragStartSnapPoints.push_back(cMath::MatrixMul(mtxWorld, cVector3f(pPos[0], pPos[1], pPos[2])));
+							pPos += lStride;
+						}
+						bAddedMeshVerts = true;
+					}
+				}
+			}
+			else if(pEngEnt->GetMeshEntity())
+			{
+				cMeshEntity* pMesh = pEngEnt->GetMeshEntity();
+				int lTotalVerts = 0;
+				for(int i = 0; i < pMesh->GetSubMeshEntityNum(); ++i)
+				{
+					iVertexBuffer* pVB = pMesh->GetSubMeshEntity(i)->GetVertexBuffer();
+					if(pVB) lTotalVerts += pVB->GetVertexNum();
+				}
+
+				if(lTotalVerts > 0 && lTotalVerts <= 4096)
+				{
+					for(int i = 0; i < pMesh->GetSubMeshEntityNum(); ++i)
+					{
+						cSubMeshEntity* pSub = pMesh->GetSubMeshEntity(i);
+						iVertexBuffer* pVB = pSub->GetVertexBuffer();
+						if(pVB==NULL) continue;
+						float* pPos = pVB->GetFloatArray(eVertexBufferElement_Position);
+						int lStride = pVB->GetElementNum(eVertexBufferElement_Position);
+						const cMatrixf& mtxWorld = pSub->GetWorldMatrix();
+						if(pPos && lStride >= 3)
+						{
+							for(int v = 0; v < pVB->GetVertexNum(); ++v)
+							{
+								mvDragStartSnapPoints.push_back(cMath::MatrixMul(mtxWorld, cVector3f(pPos[0], pPos[1], pPos[2])));
+								pPos += lStride;
+							}
+							bAddedMeshVerts = true;
+						}
+					}
+				}
+			}
+
+			// High-poly mesh fallback: 8 bounding-volume corners
+			if(bAddedMeshVerts==false && pEngEnt->GetRenderBV())
+			{
+				cBoundingVolume* pBV = pEngEnt->GetRenderBV();
+				const cVector3f& vMin = pBV->GetMin();
+				const cVector3f& vMax = pBV->GetMax();
+				for(int cx = 0; cx < 2; ++cx)
+				for(int cy = 0; cy < 2; ++cy)
+				for(int cz = 0; cz < 2; ++cz)
+				{
+					mvDragStartSnapPoints.push_back(cVector3f(cx ? vMax.x : vMin.x,
+															  cy ? vMax.y : vMin.y,
+															  cz ? vMax.z : vMin.z));
+				}
+				bAddedMeshVerts = true;
+			}
+		}
+
+		// 3. Fallback for point entities (Lights, Sounds, Billboards, etc.)
+		if(bAddedMeshVerts==false)
+			mvDragStartSnapPoints.push_back(pEnt->GetPosition());
+	}
+}
+
+//----------------------------------------------------------------
+
+cVector3f cEditorEditModeSelectToolTranslate::FindClosestDragStartSnapPoint(const cVector3f& avTargetWorldPos)
+{
+	if(mvDragStartSnapPoints.empty())
+		return mvDragStartCenter;
+
+	float fBestDistSq = 1e30f;
+	cVector3f vBest = mvDragStartSnapPoints[0];
+
+	for(size_t i = 0; i < mvDragStartSnapPoints.size(); ++i)
+	{
+		float fDistSq = cMath::Vector3DistSqr(mvDragStartSnapPoints[i], avTargetWorldPos);
+		if(fDistSq < fBestDistSq)
+		{
+			fBestDistSq = fDistSq;
+			vBest = mvDragStartSnapPoints[i];
+		}
+	}
+
+	return vBest;
+}
+
+//----------------------------------------------------------------
+
+bool cEditorEditModeSelectToolTranslate::CanStartWithModifiers()
+{
+	cInput* pInput = mpEditMode->GetEditor()->GetEngine()->GetInput();
+	int lMods = pInput->GetKeyboard()->GetModifier();
+	bool bShiftOnly = ((lMods & eKeyModifier_Shift) != 0) && ((lMods & eKeyModifier_Ctrl) == 0);
+	return bShiftOnly && (mvAxisMouseOver[eSelectToolAxis_X] || mvAxisMouseOver[eSelectToolAxis_Y] || mvAxisMouseOver[eSelectToolAxis_Z]);
+}
+
+//----------------------------------------------------------------
+
+void cEditorEditModeSelectToolTranslate::OnEditorUpdate()
+{
+	iEditorBase* pEditor = mpEditMode->GetEditor();
+
+	// Live-update when pressing/releasing Shift while dragging, even if the mouse is still
+	if(pEditor->GetFlags(eEditorFlag_Editing))
+	{
+		cInput* pInput = pEditor->GetEngine()->GetInput();
+		bool bShift = (pInput->GetKeyboard()->GetModifier() & eKeyModifier_Shift) != 0;
+		if(pEditor->GetFlags(eEditorFlag_MouseMoved) || bShift != mbDragShift)
+		{
+			cEditorWindowViewport* pViewport = pEditor->GetFocusedViewport();
+			if(pViewport)
+			{
+				mvRayStart = pViewport->GetUnprojectedStart();
+				mvRayEnd = mvRayStart + pViewport->GetUnprojectedDir() * pViewport->GetRayEndDistance();
+			}
+			UpdateTransformation();
+		}
+		return;
+	}
+
+	cEditorEditModeSelectTool::OnEditorUpdate();
+}
+
+//----------------------------------------------------------------
+
+bool cEditorEditModeSelectToolTranslate::OnViewportMouseDown(int alButtons)
+{
+	if(cEditorEditModeSelectTool::OnViewportMouseDown(alButtons)==false)
+		return false;
+
+	mvDragStartCenter = mpSelection->GetCenterTranslation();
+	CollectDragStartSnapPoints();
+	mbDragShift = (mpEditMode->GetEditor()->GetEngine()->GetInput()->GetKeyboard()->GetModifier() & eKeyModifier_Shift) != 0;
+	mbSnapVertexFound = false;
+	mbUsedVertexSnap = false;
+	mbPendingVertexSnapAction = false;
+
+	return true;
+}
+
+//----------------------------------------------------------------
+
+bool cEditorEditModeSelectToolTranslate::OnViewportMouseUp(int alButtons)
+{
+	bool bWasVertexSnapped = mbUsedVertexSnap;
+	bool bRet = cEditorEditModeSelectTool::OnViewportMouseUp(alButtons);
+	if(bRet && bWasVertexSnapped)
+		mbPendingVertexSnapAction = true;
+
+	return bRet;
 }
 
 //----------------------------------------------------------------
@@ -152,11 +432,41 @@ cMatrixf& cEditorEditModeSelectToolTranslate::GetTransformMatrix()
 void cEditorEditModeSelectToolTranslate::UpdateTransformation()
 {
 	iEditorBase* pEditor = mpEditMode->GetEditor();
-
-	if(pEditor->GetFlags(eEditorFlag_MouseMoved)==false)
+	cEditorWindowViewport* pViewport = pEditor->GetFocusedViewport();
+	if(pViewport==NULL)
 		return;
 
-	cEditorWindowViewport* pViewport = pEditor->GetFocusedViewport();
+	cInput* pInput = pEditor->GetEngine()->GetInput();
+	mbDragShift = (pInput->GetKeyboard()->GetModifier() & eKeyModifier_Shift) != 0;
+	mbSnapVertexFound = false;
+
+	if(mbDragShift)
+	{
+		cVector3f vSnapVert;
+		if(FindNearestMeshVertex(pViewport, &mpSelection->GetEntities(), vSnapVert))
+		{
+			mbSnapVertexFound = true;
+			mvSnapVertexPos = vSnapVert;
+
+			// Snap the moving shape/selection's closest corner vertex (not its center!) to the target vertex
+			cVector3f vSourceCorner = FindClosestDragStartSnapPoint(vSnapVert);
+			cVector3f vDisplacement = vSnapVert - vSourceCorner;
+			for(int i=eSelectToolAxis_X; i<eSelectToolAxis_LastEnum; ++i)
+			{
+				if(mvAxisSelected[i]==false)
+					vDisplacement.v[i] = 0;
+			}
+
+			mvSnapSourcePos = vSourceCorner + vDisplacement;
+			mvEditVectorEnd = mvEditVectorStart + vDisplacement;
+			mpSelection->SetRelativeTranslation(vDisplacement, false);
+			mbUsedVertexSnap = true;
+			pEditor->SetLayoutNeedsUpdate(true);
+			return;
+		}
+	}
+
+	mbUsedVertexSnap = false;
 
 	bool bIntersect = cMath::CheckPlaneLineIntersection(mEditingPlane, mvRayStart, mvRayEnd, &mvEditVectorEnd,NULL);
 
@@ -297,13 +607,20 @@ void cEditorEditModeSelectToolTranslate::DrawAxes(cEditorWindowViewport* apViewp
 	for(int i=0; i<4;++i)
 		apFunctions->GetLowLevelGfx()->DrawQuad(mvArrowQuads[i],col[2]);
 
+	// Shift Vertex Snap guide line + source corner highlight + 3D target crosshair marker
+	if(mpEditMode->GetEditor()->GetFlags(eEditorFlag_Editing) && mbSnapVertexFound)
+	{
+		DrawVertexSnapMarker(apViewport, apFunctions, mvSnapSourcePos, mvSnapVertexPos);
+	}
 }
 
 //-----------------------------------------------------------------------------------
 
 iEditorAction* cEditorEditModeSelectToolTranslate::CreateAction()
 {
-	bool bUseSnap = mpEditMode->GetEditor()->GetGrid()->GetSnapToGrid();
+	bool bUseSnap = mbPendingVertexSnapAction ? false : mpEditMode->GetEditor()->GetGrid()->GetSnapToGrid();
+	mbPendingVertexSnapAction = false;
+
 	cVector3f vDisplacement = mvEditVectorEnd - mvEditVectorStart;
 
 	mvEditVectorStart = 0;

@@ -43,12 +43,19 @@ protected:
 	void OnInitLayout();
 
 	void OnLoadLevel(){}
-	void OnUpdate(float afTimeStep){}
+	void OnUpdate(float afTimeStep);
 
 	void OnSetActive(bool abX);
 
  	void ResetInputs();
+	void PopulateSubMeshList();
+	void UpdateAxisEnabled();
 
+	bool ShapeType_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ShapeType_OnChange);
+
+	bool Button_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Button_OnPressed);
 
 	////////////////////////////////////////////////////
 	// Data
@@ -56,6 +63,16 @@ protected:
 	
 	// Layout stuff
 	cWidgetComboBox *mpShapeSelection;
+
+	// Auto-fit to submesh controls
+	cWidgetGroup* mpGFitToMesh;
+	cWidgetLabel* mpLSubMesh;
+	cWidgetComboBox* mpCBSubMeshes;
+	cWidgetLabel* mpLAxis;
+	cWidgetComboBox* mpCBAxis;
+	cWidgetButton* mpBFitShape;
+	cWidgetButton* mpBCreateBody;
+	tIntVec mvSubMeshIDs;
 };
 
 //----------------------------------------------------------

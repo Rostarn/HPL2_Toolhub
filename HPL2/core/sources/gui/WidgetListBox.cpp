@@ -78,7 +78,9 @@ namespace hpl {
 
 			if(pItem->IsSelectable()==false)
 			{
-				mpSet->DrawGfx( mpGfxBackground, vPosition - cVector3f(3,0,0.01f), cVector2f(mvSize.x, mvDefaultFontSize.y), cColor(0.82f,0.81f,0.79f,1));
+				bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+				cColor nonSelCol = bModern ? cColor(0.145f,0.165f,0.212f,1.0f) : cColor(0.82f,0.81f,0.79f,1);
+				mpSet->DrawGfx( bModern ? cGui::mpGfxRect : mpGfxBackground, vPosition - cVector3f(3,0,0.01f), cVector2f(mvSize.x, mvDefaultFontSize.y), nonSelCol);
 			}
 
 			if(pItem->IsSelected())
