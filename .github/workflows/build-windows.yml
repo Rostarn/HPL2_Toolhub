@@ -26,7 +26,7 @@ jobs:
       - name: Configure CMake (MSVC Win32)
         shell: pwsh
         run: |
-          cmake -S . -B build -A Win32 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake -S . -B build -A Win32
 
       - name: Build HPL2_Toolhub (Release)
         shell: pwsh
