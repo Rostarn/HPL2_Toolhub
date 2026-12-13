@@ -12,6 +12,7 @@ if(MSVC)
         -D_WINDOWS
         -D_CRT_SECURE_NO_WARNINGS
         -D_WINSOCK_DEPRECATED_NO_WARNINGS
+        -DWINDOWS_IGNORE_PACKING_MISMATCH
     )
     add_compile_options(/MP /wd4996 /wd4244 /wd4305 /wd4018 /wd4267 /wd4005 /wd4800)
 else()
