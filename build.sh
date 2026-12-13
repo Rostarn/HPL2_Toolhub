@@ -16,7 +16,8 @@ if [ ! -d "$DEPS_DIR" ]; then
         exit 1
     fi
     echo "==> Extracting HPL2/dependencies.zip..."
-    unzip -q "$DEPS_ZIP" -d "$SCRIPT_DIR/HPL2"
+    mkdir -p "$DEPS_DIR"
+    unzip -q "$DEPS_ZIP" -d "$DEPS_DIR"
 fi
 
 # 2. Ensure Linux .so symlinks exist inside lib64 (zip archives don't preserve symlinks)
