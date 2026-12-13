@@ -166,7 +166,7 @@ void iEditorWindow::InitLayout()
 	mpBGFrame = mpSet->CreateWidgetFrame(mvPos, mvSize, false, NULL, false, bModernScroll);
 	mpBGFrame->SetText(cString::To16Char(msName));
 	mpBGFrame->SetDrawBackground(true);
-	mpBGFrame->SetBackGroundColor(mpSet->GetSkin()->IsModernDarkTheme() ? cColor(0.118f, 0.129f, 0.157f, 1.0f) : cColor(0.82f, 0.81f, 0.79f,1));
+	mpBGFrame->SetBackGroundColor(mpSet->GetSkin()->IsModernDarkTheme() ? mpSet->GetSkin()->GetThemeColors().mPanelSurface : cColor(0.82f, 0.81f, 0.79f,1));
 
 	OnInitLayout();
 }

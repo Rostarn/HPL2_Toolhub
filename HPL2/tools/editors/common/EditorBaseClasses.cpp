@@ -456,6 +456,9 @@ void iEditorBase::Load()
 
 	OnPostWorldLoad();
 
+	if(mpToolhubHost)
+		mpToolhubHost->OnEditorFileChanged(this, msSaveFilename);
+
 	GetEngine()->GetResources()->DestroyXmlDocument(pDoc);
 	Log("\n/////////////////////////////////////////////////////////////////\n");
 	Log("// Loaded successfully\n");
@@ -486,6 +489,9 @@ void iEditorBase::Save()
 	mpEditorWorld->UpdateSavedModifications();
 
 	pDoc->SaveToFile(msSaveFilename);
+
+	if(mpToolhubHost)
+		mpToolhubHost->OnEditorFileChanged(this, msSaveFilename);
 
 	GetEngine()->GetResources()->DestroyXmlDocument(pDoc);
 }
@@ -1801,7 +1807,7 @@ void iEditorBase::InitLayout()
 	/////////////////////////////////
 	// Setup background
 	mpBGFrame = mpSet->CreateWidgetFrame(cVector3f(0, mfTopOffset, -1), cVector2f(mvScreenSize.x, mvScreenSize.y - mfTopOffset), false);
-	mpBGFrame->SetBackGroundColor(mpSkin->IsModernDarkTheme() ? cColor(0.071f, 0.078f, 0.094f, 1.0f) : cColor(0.5f,0.5f,0.5f,1));
+	mpBGFrame->SetBackGroundColor(mpSkin->IsModernDarkTheme() ? mpSkin->GetThemeColors().mBackdrop : cColor(0.5f,0.5f,0.5f,1));
 	mpBGFrame->SetDrawBackground(true);
 	mpBGFrame->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(EscapeKeyHandlerCallback));
 

@@ -766,6 +766,11 @@ namespace hpl
 		// Tab scroll buttons gfx
 		mvGfxArrows[0] = mpSkin->GetGfx(eGuiSkinGfx_TabFrameArrowLeft);
 		mvGfxArrows[1] = mpSkin->GetGfx(eGuiSkinGfx_TabFrameArrowRight);
+		for(int i=0; i<2; ++i)
+		{
+			if(mvArrowButtons[i])
+				mvArrowButtons[i]->SetImage(mvGfxArrows[i], false);
+		}
 
 		//////////////////////////////////////////////
 		// Tab label gfx

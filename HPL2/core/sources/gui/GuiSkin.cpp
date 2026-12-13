@@ -312,7 +312,8 @@ namespace hpl {
 	{
 		if(aType >= eGuiSkinGfx_LastEnum) return;
 		if(mvGfxElements[aType] == apGfx) return;
-		if(mvGfxElements[aType]) mpGui->DestroyGfx(mvGfxElements[aType]);
+		// Keep previous element alive in cGui's owner list (freed on shutdown) so live theme
+		// switches never leave dangling pointers in popups or cached child button icons.
 		mvGfxElements[aType] = apGfx;
 	}
 

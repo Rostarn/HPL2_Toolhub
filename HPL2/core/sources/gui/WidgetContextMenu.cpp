@@ -217,11 +217,14 @@ namespace hpl {
 		// Background and borders
 		if(mpSkin && mpSkin->IsModernDarkTheme())
 		{
-			// Soft elevation shadow + flat dark elevated menu card
+			const cGuiSkinThemeColors& tc = mpSkin->GetThemeColors();
+			// Soft elevation shadow + flat elevated menu card
 			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(4, 5, -0.05f),
-							mvSize, cColor(0.0f, 0.0f, 0.0f, 0.45f));
+							mvSize, cColor(0.0f, 0.0f, 0.0f, tc.mbLightMode ? 0.18f : 0.45f));
+			cColor cardCol = tc.mCardSurface;
+			cardCol.a = 0.98f;
 			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition(),
-							mvSize, cColor(0.114f, 0.129f, 0.165f, 0.98f));
+							mvSize, cardCol);
 			DrawBordersAndCorners(	NULL, mvGfxBorders, mvGfxCorners,
 									GetGlobalPosition(), mvSize);
 		}

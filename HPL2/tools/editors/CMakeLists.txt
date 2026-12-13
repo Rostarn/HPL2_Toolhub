@@ -226,6 +226,7 @@ file(GLOB_RECURSE modeleditor_sources
     ModelEditorLowerToolbar.cpp
     ModelEditorMain.cpp
     ModelEditorWindowAnimations.cpp
+    ModelEditorWindowMultiJoint.cpp
     ModelEditorWindowOutline.cpp
     ModelEditorWindowPhysicsTest.cpp
     ModelEditorWindowUserSettings.cpp
@@ -382,7 +383,7 @@ AddToolTarget(MaterialEditor
     ${MATERIALEDITOR_BUILDID}
 )
 
-### HPL2_Toolhub (Unified 4-Editor Suite)
+### HPL2_Toolhub (Unified 5-Editor Suite)
 
 set(toolhub_sources
     ${leveleditor_sources}
@@ -390,6 +391,9 @@ set(toolhub_sources
     ${particleeditor_sources}
     ${materialeditor_sources}
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubTheme.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubSettingsWindow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditorWindow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubApp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubMain.cpp
 )

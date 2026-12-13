@@ -37,7 +37,12 @@ jobs:
         shell: pwsh
         run: |
           $ver = "${{ github.event.inputs.version }}"
-          if ([string]::IsNullOrWhiteSpace($ver)) { $ver = "V1" }
+          if ([string]::IsNullOrWhiteSpace($ver)) {
+            $ref = "${{ github.ref_name }}"
+            if ($ref -match '^v(\d+\.\d+)\.0$') { $ver = "V$($Matches[1])" }
+            elseif ($ref -match '^v(.+)$') { $ver = "V$($Matches[1])" }
+            else { $ver = "V1.1" }
+          }
           $pkgName = "HPL2_Toolhub_${ver}-windows-x86"
           $distDir = Join-Path (Get-Location) "dist"
           $stageDir = Join-Path $distDir $pkgName

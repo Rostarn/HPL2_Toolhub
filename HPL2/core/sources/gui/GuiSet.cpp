@@ -2475,7 +2475,7 @@ namespace hpl {
 				cVector3f vPos = mpFocusedWidget->GetGlobalPosition();
 				vPos.z = mfMouseZ-1.0f;
 				cColor focusCol = (mpSkin && mpSkin->IsModernDarkTheme())
-					? cColor(0.231f, 0.510f, 0.965f, 0.22f)
+					? cColor(mpSkin->GetThemeColors().mAccent.r, mpSkin->GetThemeColors().mAccent.g, mpSkin->GetThemeColors().mAccent.b, 0.22f)
 					: cColor(0.8f, 0.2f);
 				DrawGfx(cGui::mpGfxRect, vPos, mpFocusedWidget->GetSize(), focusCol);
 			}
@@ -2583,20 +2583,69 @@ namespace hpl {
 	{
 		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 		mpFrameToolTip = CreateWidgetFrame(0,0,false);
-		mpFrameToolTip->SetBackGroundColor(bModern ? cColor(0.255f, 0.294f, 0.376f, 1.0f) : cColor(0,1));
+		mpFrameToolTip->SetBackGroundColor(bModern ? mpSkin->GetThemeColors().mBorderStrong : cColor(0,1));
 		mpFrameToolTip->SetDrawBackground(true);
 		mpFrameToolTip->SetEnabled(false);
 		mpFrameToolTip->SetVisible(false);
 
 		mpFrameBGToolTip = CreateWidgetFrame(cVector3f(1,1,0.1f),0,false,mpFrameToolTip);
-		mpFrameBGToolTip->SetBackGroundColor(bModern ? cColor(0.094f, 0.106f, 0.137f, 0.98f) : cColor(1,1,0.882f,1));
+		mpFrameBGToolTip->SetBackGroundColor(bModern ? mpSkin->GetThemeColors().mCardSurface : cColor(1,1,0.882f,1));
 		mpFrameBGToolTip->SetDrawBackground(true);
 
 		mpLabelToolTip = CreateWidgetLabel(bModern ? cVector3f(8,4,0.2f) : cVector3f(3,2,0.1f), 0, _W(""), mpFrameToolTip);
 		mpLabelToolTip->SetDefaultFontSize(bModern ? 12.5f : 12.0f);
 		if(bModern)
-			mpLabelToolTip->SetDefaultFontColor(cColor(0.92f, 0.94f, 0.97f, 1.0f));
+			mpLabelToolTip->SetDefaultFontColor(mpSkin->GetThemeColors().mTextPrimary);
 		mpLabelToolTip->SetWordWrap(true);
+	}
+
+	//-----------------------------------------------------------------------
+
+	static bool GuiSetColorNear(const cColor& a, const cColor& b)
+	{
+		return fabs(a.r - b.r) < 0.035f && fabs(a.g - b.g) < 0.035f && fabs(a.b - b.b) < 0.035f;
+	}
+
+	void cGuiSet::ReloadThemeGraphics(const cGuiSkinThemeColors& aOldColors)
+	{
+		if(mpSkin == NULL) return;
+		const cGuiSkinThemeColors& newC = mpSkin->GetThemeColors();
+
+		for(tWidgetListIt it = mlstWidgets.begin(); it != mlstWidgets.end(); ++it)
+		{
+			iWidget* pW = *it;
+			if(pW == NULL) continue;
+
+			pW->ReloadSkinGraphics(aOldColors, newC);
+
+			if(pW->GetType() == eWidgetType_Frame)
+			{
+				cWidgetFrame* pFrame = static_cast<cWidgetFrame*>(pW);
+				cColor bg = pFrame->GetBackGroundColor();
+				if(GuiSetColorNear(bg, aOldColors.mPanelSurface))      pFrame->SetBackGroundColor(newC.mPanelSurface);
+				else if(GuiSetColorNear(bg, aOldColors.mBackdrop))     pFrame->SetBackGroundColor(newC.mBackdrop);
+				else if(GuiSetColorNear(bg, aOldColors.mHeaderBar))    pFrame->SetBackGroundColor(newC.mHeaderBar);
+				else if(GuiSetColorNear(bg, aOldColors.mCardSurface))  pFrame->SetBackGroundColor(newC.mCardSurface);
+				else if(GuiSetColorNear(bg, aOldColors.mInputWell))    pFrame->SetBackGroundColor(newC.mInputWell);
+				else if(GuiSetColorNear(bg, aOldColors.mBorderSubtle)) pFrame->SetBackGroundColor(newC.mBorderSubtle);
+				else if(GuiSetColorNear(bg, aOldColors.mBorderStrong)) pFrame->SetBackGroundColor(newC.mBorderStrong);
+				else if(GuiSetColorNear(bg, aOldColors.mAccent))       pFrame->SetBackGroundColor(newC.mAccent);
+				else if(GuiSetColorNear(bg, aOldColors.mAccentBright)) pFrame->SetBackGroundColor(newC.mAccentBright);
+			}
+			else if(pW->GetType() == eWidgetType_Label)
+			{
+				cWidgetLabel* pLbl = static_cast<cWidgetLabel*>(pW);
+				cColor bg = pLbl->GetBackGroundColor();
+				if(GuiSetColorNear(bg, aOldColors.mCardSurface) || GuiSetColorNear(bg, aOldColors.mPanelSurface))
+					pLbl->SetBackGroundColor(newC.mCardSurface);
+			}
+		}
+
+		if(mpFrameToolTip)   mpFrameToolTip->SetBackGroundColor(newC.mBorderStrong);
+		if(mpFrameBGToolTip) mpFrameBGToolTip->SetBackGroundColor(newC.mCardSurface);
+		if(mpLabelToolTip)   mpLabelToolTip->SetDefaultFontColor(newC.mTextPrimary);
+
+		mpGfxCurrentPointer = mpSkin->GetGfx(eGuiSkinGfx_PointerNormal);
 	}
 
 	//-----------------------------------------------------------------------

@@ -125,7 +125,7 @@ namespace hpl {
 		if(mpSkin->IsModernDarkTheme())
 		{
 			mpSet->DrawGfx( cGui::mpGfxRect, GetGlobalPosition()+cVector3f(0,mvSize.y-1,0.05f),
-							cVector2f(mvSize.x,1), cColor(0.18f,0.21f,0.27f,1.0f));
+							cVector2f(mvSize.x,1), mpSkin->GetThemeColors().mBorderSubtle);
 		}
 
 	}

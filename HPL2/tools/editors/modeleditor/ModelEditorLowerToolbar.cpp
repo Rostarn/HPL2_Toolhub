@@ -42,6 +42,7 @@
 cModelEditorLowerToolbar::cModelEditorLowerToolbar(iEditorBase* apEditor) : iEditorWindowLowerToolbar(apEditor)
 {
 	mpTestWindow = NULL;
+	mpButtonMultiJoint = NULL;
 }
 
 //---------------------------------------------------------------
@@ -83,6 +84,13 @@ void cModelEditorLowerToolbar::OnInitLayout()
 
 	pHandle = mpButtonTest;
 	vPos.x += pHandle->GetSize().x + fGap;
+
+	mpButtonMultiJoint = mpSet->CreateWidgetButton(vPos + cVector3f(0, bModern ? 8.0f : 6.0f, 0), cVector2f(84, 30), _W("Multi-Joint"), mpBGFrame);
+	mpButtonMultiJoint->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
+	mpButtonMultiJoint->SetToolTip(_W("Auto-split mixed joint types into vanilla Amnesia entities + Level Editor Compound"));
+	mpButtonMultiJoint->SetToolTipEnabled(true);
+	vPos.x += mpButtonMultiJoint->GetSize().x + fGap;
+
 	pHandle = AddLightingControls();
 	pHandle->SetPosition(vPos);
 	vPos.x += pHandle->GetSize().x + fGap;
@@ -105,6 +113,10 @@ bool cModelEditorLowerToolbar::ButtonPressed(iWidget* apWidget, const cGuiMessag
 	{
 		bool bTestActive = mpEditor->GetFlags(eModelEditorFlag_TestWindowActive);
 		mpEditor->SetFlags(eModelEditorFlag_TestWindowActive, !bTestActive);
+	}
+	else if(apWidget==mpButtonMultiJoint)
+	{
+		((cModelEditor*)mpEditor)->OpenMultiJointWindow();
 	}
 
 	return true;

@@ -26,6 +26,9 @@
 #include "EditorWindowViewport.h"
 #include "EditorHelper.h"
 
+#include <map>
+#include <set>
+
 //-----------------------------------------------------------------------
 
 void iEngineEntity::SetMatrix(const cMatrixf& amtxX)
@@ -339,6 +342,9 @@ cEngineEntityLoadedMeshAggregate::cEngineEntityLoadedMeshAggregate(iEntityWrappe
 	msFilename = asFilename;
 	mbLightsActive = true;
 	mbParticleSystemsActive = true;
+	mbBillboardsActive = true;
+	mbSwingDoorDataLoaded = false;
+	mfSwingDoorOpenAmount = 0.0f;
 }
 
 cEngineEntityLoadedMeshAggregate::~cEngineEntityLoadedMeshAggregate()
@@ -384,7 +390,240 @@ bool cEngineEntityLoadedMeshAggregate::Create(const tString& asName)
 
 	SetUpMesh();
 
+	// Capture closed-state base local matrices of every submesh for live SwingDoor OpenAmount preview
+	mvBaseSubMeshMatrices.clear();
+	mvSwingDoorHinges.clear();
+	mbSwingDoorDataLoaded = false;
+	cMeshEntity* pMeshEnt = GetMeshEntity();
+	if(pMeshEnt)
+	{
+		int lSubNum = pMeshEnt->GetSubMeshEntityNum();
+		mvBaseSubMeshMatrices.reserve(lSubNum);
+		for(int i = 0; i < lSubNum; ++i)
+			mvBaseSubMeshMatrices.push_back(pMeshEnt->GetSubMeshEntity(i)->GetLocalMatrix());
+	}
+
+	if(mfSwingDoorOpenAmount > 0.0f)
+		ApplySwingDoorOpenAmount();
+
 	return IsCreated();
+}
+
+//-----------------------------------------------------------------------
+
+static void CollectEntChildSubMeshIDsRec(int alID,
+										 const std::map<int, std::vector<int> >& amapChildren,
+										 const std::map<int, tString>& amapSubMeshNames,
+										 std::set<int>& asetVisited,
+										 std::vector<tString>& avOutNames)
+{
+	if(asetVisited.count(alID))
+		return;
+	asetVisited.insert(alID);
+
+	std::map<int, tString>::const_iterator itSub = amapSubMeshNames.find(alID);
+	if(itSub != amapSubMeshNames.end())
+		avOutNames.push_back(itSub->second);
+
+	std::map<int, std::vector<int> >::const_iterator itCh = amapChildren.find(alID);
+	if(itCh == amapChildren.end())
+		return;
+
+	for(size_t i = 0; i < itCh->second.size(); ++i)
+		CollectEntChildSubMeshIDsRec(itCh->second[i], amapChildren, amapSubMeshNames, asetVisited, avOutNames);
+}
+
+void cEngineEntityLoadedMeshAggregate::LoadSwingDoorHingePreviewData()
+{
+	if(mbSwingDoorDataLoaded)
+		return;
+	mbSwingDoorDataLoaded = true;
+	mvSwingDoorHinges.clear();
+
+	cMeshEntity* pMeshEnt = GetMeshEntity();
+	if(pMeshEnt == NULL || msFilename.empty() || mpParent == NULL)
+		return;
+
+	cResources* pRes = mpParent->GetEditorWorld()->GetEditor()->GetEngine()->GetResources();
+	if(pRes == NULL)
+		return;
+
+	iXmlDocument* pDoc = pRes->LoadXmlDocument(msFilename);
+	if(pDoc == NULL)
+		return;
+
+	cXmlElement* pModelData = pDoc->GetFirstElement("ModelData");
+	if(pModelData)
+	{
+		// Map SubMesh unique ID -> SubMesh Name, and Body/SubMesh ID -> Child IDs
+		std::map<int, tString> mapSubMeshIdToName;
+		std::map<int, std::vector<int> > mapChildren;
+
+		cXmlElement* pMeshElem = pModelData->GetFirstElement("Mesh");
+		if(pMeshElem)
+		{
+			cXmlNodeListIterator itSub = pMeshElem->GetChildIterator();
+			while(itSub.HasNext())
+			{
+				cXmlElement* pSubEl = itSub.Next()->ToElement();
+				if(pSubEl == NULL) continue;
+				int lID = pSubEl->GetAttributeInt("ID", -1);
+				if(lID < 0) lID = pSubEl->GetAttributeInt("SubMeshID", -1);
+				tString sName = pSubEl->GetAttributeString("Name", "");
+				if(lID >= 0 && sName.empty() == false)
+					mapSubMeshIdToName[lID] = sName;
+
+				cXmlElement* pChEl = pSubEl->GetFirstElement("Children");
+				if(pChEl && lID >= 0)
+				{
+					cXmlNodeListIterator itC = pChEl->GetChildIterator();
+					while(itC.HasNext())
+					{
+						cXmlElement* pChild = itC.Next()->ToElement();
+						if(pChild && pChild->GetValue() == "Child")
+							mapChildren[lID].push_back(pChild->GetAttributeInt("ID", -1));
+					}
+				}
+			}
+		}
+
+		cXmlElement* pBodiesElem = pModelData->GetFirstElement("Bodies");
+		if(pBodiesElem)
+		{
+			cXmlNodeListIterator itBody = pBodiesElem->GetChildIterator();
+			while(itBody.HasNext())
+			{
+				cXmlElement* pBodyEl = itBody.Next()->ToElement();
+				if(pBodyEl == NULL) continue;
+				int lBodyID = pBodyEl->GetAttributeInt("ID", -1);
+				cXmlElement* pChEl = pBodyEl->GetFirstElement("Children");
+				if(pChEl && lBodyID >= 0)
+				{
+					cXmlNodeListIterator itC = pChEl->GetChildIterator();
+					while(itC.HasNext())
+					{
+						cXmlElement* pChild = itC.Next()->ToElement();
+						if(pChild && pChild->GetValue() == "Child")
+							mapChildren[lBodyID].push_back(pChild->GetAttributeInt("ID", -1));
+					}
+				}
+			}
+		}
+
+		// Parse all JointHinge elements (matches LuxProp_SwingDoor::OnSetupAfterLoad + SetupDoorPhysics)
+		cXmlElement* pJointsElem = pModelData->GetFirstElement("Joints");
+		if(pJointsElem)
+		{
+			cXmlNodeListIterator itJoint = pJointsElem->GetChildIterator();
+			while(itJoint.HasNext())
+			{
+				cXmlElement* pJEl = itJoint.Next()->ToElement();
+				if(pJEl == NULL || pJEl->GetValue() != "JointHinge")
+					continue;
+
+				int lChildBodyID = pJEl->GetAttributeInt("ConnectedChildBodyID", -1);
+				float fMaxAngleDeg = pJEl->GetAttributeFloat("MaxAngle", 0.0f);
+				cVector3f vPivot = pJEl->GetAttributeVector3f("WorldPos", cVector3f(0.0f));
+				cVector3f vPinDir = pJEl->GetAttributeVector3f("PinDir", cVector3f(0.0f));
+				if(vPinDir.SqrLength() < 0.0001f)
+				{
+					cVector3f vRot = pJEl->GetAttributeVector3f("Rotation", cVector3f(0.0f));
+					cMatrixf mtxOrient = cMath::MatrixRotate(vRot, eEulerRotationOrder_XYZ).GetTranspose();
+					vPinDir = mtxOrient.GetUp();
+				}
+				if(vPinDir.SqrLength() < 0.0001f)
+					vPinDir = cVector3f(0.0f, 1.0f, 0.0f);
+				else
+					vPinDir.Normalize();
+
+				std::set<int> setVisited;
+				std::vector<tString> vSubNames;
+				if(lChildBodyID >= 0)
+					CollectEntChildSubMeshIDsRec(lChildBodyID, mapChildren, mapSubMeshIdToName, setVisited, vSubNames);
+
+				sSwingDoorHingePreview hinge;
+				hinge.mvPivot = vPivot;
+				hinge.mvPinDir = vPinDir;
+				hinge.mfMaxAngleRad = cMath::ToRad(fMaxAngleDeg);
+
+				for(size_t s = 0; s < vSubNames.size(); ++s)
+				{
+					for(int idx = 0; idx < pMeshEnt->GetSubMeshEntityNum(); ++idx)
+					{
+						if(pMeshEnt->GetSubMeshEntity(idx)->GetSubMesh()->GetName() == vSubNames[s])
+						{
+							hinge.mvSubMeshIndices.push_back(idx);
+							break;
+						}
+					}
+				}
+
+				if(hinge.mvSubMeshIndices.empty() == false)
+					mvSwingDoorHinges.push_back(hinge);
+			}
+		}
+	}
+
+	pRes->DestroyXmlDocument(pDoc);
+}
+
+//-----------------------------------------------------------------------
+
+void cEngineEntityLoadedMeshAggregate::SetSwingDoorOpenAmount(float afOpenAmount)
+{
+	mfSwingDoorOpenAmount = afOpenAmount;
+	ApplySwingDoorOpenAmount();
+}
+
+//-----------------------------------------------------------------------
+
+void cEngineEntityLoadedMeshAggregate::ApplySwingDoorOpenAmount()
+{
+	cMeshEntity* pMeshEnt = GetMeshEntity();
+	if(pMeshEnt == NULL || mvBaseSubMeshMatrices.empty())
+		return;
+
+	int lSubNum = pMeshEnt->GetSubMeshEntityNum();
+	if(lSubNum != (int)mvBaseSubMeshMatrices.size())
+		return;
+
+	// Restore closed-state local transforms first
+	for(int i = 0; i < lSubNum; ++i)
+		pMeshEnt->GetSubMeshEntity(i)->SetMatrix(mvBaseSubMeshMatrices[i]);
+
+	float fOpen = cMath::Clamp(mfSwingDoorOpenAmount, 0.0f, 1.0f);
+	if(fOpen > 0.0001f)
+	{
+		LoadSwingDoorHingePreviewData();
+
+		for(size_t h = 0; h < mvSwingDoorHinges.size(); ++h)
+		{
+			const sSwingDoorHingePreview& hinge = mvSwingDoorHinges[h];
+			float fWantedAngle = hinge.mfMaxAngleRad * fOpen;
+			if(cMath::Abs(fWantedAngle) < 0.00001f)
+				continue;
+
+			// Exact same rotation formula as Amnesia's cLuxProp_SwingDoor::SetupDoorPhysics
+			cQuaternion qRotation;
+			qRotation.FromAngleAxis(-fWantedAngle, hinge.mvPinDir);
+			cMatrixf mtxRotation = cMath::MatrixQuaternion(qRotation);
+
+			for(size_t k = 0; k < hinge.mvSubMeshIndices.size(); ++k)
+			{
+				int idx = hinge.mvSubMeshIndices[k];
+				if(idx < 0 || idx >= lSubNum) continue;
+
+				const cMatrixf& mtxBase = mvBaseSubMeshMatrices[idx];
+				cMatrixf mtxLocal = mtxBase;
+				mtxLocal.SetTranslation(mtxBase.GetTranslation() - hinge.mvPivot);
+				mtxLocal = cMath::MatrixMul(mtxRotation, mtxLocal);
+				mtxLocal.SetTranslation(mtxLocal.GetTranslation() + hinge.mvPivot);
+				pMeshEnt->GetSubMeshEntity(idx)->SetMatrix(mtxLocal);
+			}
+		}
+	}
+
+	pMeshEnt->SetTransformUpdated(true);
 }
 
 //-----------------------------------------------------------------------

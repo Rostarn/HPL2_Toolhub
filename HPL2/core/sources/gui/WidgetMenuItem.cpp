@@ -255,7 +255,7 @@ namespace hpl {
 			else
 			{
 				cColor shortcutCol = (bModern && bEnabled && !bHighlight)
-					? cColor(0.50f, 0.55f, 0.65f, 1.0f)
+					? mpSkin->GetThemeColors().mTextMuted
 					: col;
 				DrawDefaultText(msShortcutText, GetGlobalPosition()+cVector3f(vArrowOffset.x,vTextOffset.y,vTextOffset.z), eFontAlign_Right, shortcutCol);
 			}

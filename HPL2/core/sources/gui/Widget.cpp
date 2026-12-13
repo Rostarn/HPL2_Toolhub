@@ -874,6 +874,55 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	static bool ColorNearlyEqual(const cColor& a, const cColor& b)
+	{
+		return fabs(a.r - b.r) < 0.03f && fabs(a.g - b.g) < 0.03f && fabs(a.b - b.b) < 0.03f;
+	}
+
+	void iWidget::ReloadSkinGraphics(const cGuiSkinThemeColors& aOldColors, const cGuiSkinThemeColors& aNewColors)
+	{
+		if(mpSkin)
+		{
+			mpDefaultFont = mpSkin->GetFont(eGuiSkinFont_Default);
+			mpDefaultFontType = mpDefaultFont->mpFont;
+
+			if(mType == eWidgetType_Label)
+			{
+				// Preserve explicit semantic/accent colors on labels while remapping theme text colors
+				float fLum = mDefaultFontColor.r * 0.299f + mDefaultFontColor.g * 0.587f + mDefaultFontColor.b * 0.114f;
+				float fSat = cMath::Max(mDefaultFontColor.r, cMath::Max(mDefaultFontColor.g, mDefaultFontColor.b)) -
+							 cMath::Min(mDefaultFontColor.r, cMath::Min(mDefaultFontColor.g, mDefaultFontColor.b));
+
+				if(ColorNearlyEqual(mDefaultFontColor, aOldColors.mTextPrimary))
+					mDefaultFontColor = aNewColors.mTextPrimary;
+				else if(ColorNearlyEqual(mDefaultFontColor, aOldColors.mTextTitle))
+					mDefaultFontColor = aNewColors.mTextTitle;
+				else if(ColorNearlyEqual(mDefaultFontColor, aOldColors.mTextMuted))
+					mDefaultFontColor = aNewColors.mTextMuted;
+				else if(ColorNearlyEqual(mDefaultFontColor, aOldColors.mAccent))
+					mDefaultFontColor = aNewColors.mAccent;
+				else if(fSat < 0.15f && ((aNewColors.mbLightMode && fLum > 0.65f) || (!aNewColors.mbLightMode && fLum < 0.35f)))
+					mDefaultFontColor = aNewColors.mTextPrimary;
+			}
+			else
+			{
+				// All standard controls (buttons, checkboxes, textboxes, combos, listboxes, menus, tabs)
+				// always follow the active skin's default text color.
+				mDefaultFontColor = aNewColors.mTextPrimary;
+			}
+
+			cVector3f vHighlightCol = mpSkin->GetAttribute(eGuiSkinAttribute_DefaultFontHighlightColor);
+			mDefaultFontHighlightColor = cColor(vHighlightCol.x, vHighlightCol.y, vHighlightCol.z, 1);
+
+			if(mpPointerGfx)
+				mpPointerGfx = mpSkin->GetGfx(eGuiSkinGfx_PointerNormal);
+		}
+
+		OnLoadGraphics();
+	}
+
+	//-----------------------------------------------------------------------
+
 	void iWidget::SetPositionUpdated()
 	{
         mbPositionIsUpdated = true;

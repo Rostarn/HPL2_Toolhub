@@ -176,8 +176,12 @@ namespace hpl {
 			cColor textCol = IsEnabled()
 				? mDefaultFontColor
 				: (bModern ? mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor : cColor(0.5f,1));
-			if(bModern && IsEnabled() && mbPressed && mbToggleable)
-				textCol = cColor(0.98f, 0.99f, 1.0f, 1.0f);
+			if(bModern && IsEnabled() && mbPressed)
+			{
+				const cColor& acc = mpSkin->GetThemeColors().mAccent;
+				float fAccLum = acc.r * 0.299f + acc.g * 0.587f + acc.b * 0.114f;
+				textCol = (fAccLum > 0.62f) ? cColor(0.08f, 0.09f, 0.12f, 1.0f) : cColor(0.98f, 0.99f, 1.0f, 1.0f);
+			}
 
 			if(bIconAndText)
 			{
@@ -210,20 +214,21 @@ namespace hpl {
 									GetGlobalPosition(), mvSize);
 		}
 
-		// Sleek left cobalt accent bar on active labeled toggle buttons
+		// Sleek left accent bar on active labeled toggle buttons
 		if(bIconAndText && mbToggleable && mbPressed)
 		{
 			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(1, 4, 0.18f),
 							cVector2f(3, cMath::Max(4.0f, mvSize.y - 8.0f)),
-							cColor(0.55f, 0.78f, 1.0f, 1.0f));
+							mpSkin->GetThemeColors().mAccentBright);
 		}
 
 		// Modern subtle hover highlight
 		if(bModern && IsEnabled() && GetMouseIsOver())
 		{
+			bool bLight = mpSkin->GetThemeColors().mbLightMode;
+			cColor hovCol = (bLight && !mbPressed) ? cColor(0.0f, 0.0f, 0.0f, 0.06f) : cColor(1.0f, 1.0f, 1.0f, 0.08f);
 			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(1, 1, 0.12f),
-							mvSize - cVector2f(2, 2),
-							mbPressed ? cColor(1.0f, 1.0f, 1.0f, 0.08f) : cColor(1.0f, 1.0f, 1.0f, 0.07f));
+							mvSize - cVector2f(2, 2), hovCol);
 		}
 	}
 

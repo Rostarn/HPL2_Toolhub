@@ -168,6 +168,8 @@ namespace hpl {
 		mvLabelTextOffset = mpSkin->GetAttribute(eGuiSkinAttribute_WindowLabelTextOffset);
 
 		mpGfxButtonCross = mpSkin->GetGfx(eGuiSkinGfx_WindowButtonCross);
+		if(mvButtons[0])
+			mvButtons[0]->SetImage(mpGfxButtonCross, false);
 
 		mfButtonSize = mpSkin->GetAttribute(eGuiSkinAttribute_WindowButtonSize).x;
 

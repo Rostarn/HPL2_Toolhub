@@ -25,6 +25,9 @@
 using namespace hpl;
 
 #include "../common/EditorBaseClasses.h"
+#include "ToolhubTheme.h"
+
+class cToolhubSettingsWindow;
 
 //--------------------------------------------------------------------
 
@@ -34,6 +37,7 @@ enum eToolhubTab
 	eToolhubTab_Model,
 	eToolhubTab_Material,
 	eToolhubTab_Particle,
+	eToolhubTab_Script,
 
 	eToolhubTab_LastEnum
 };
@@ -52,6 +56,7 @@ struct cToolhubTabBarWidgets
 	cWidgetLabel* mpHintLabel;
 	cWidgetLabel* mpScaleLabel;
 	cWidgetComboBox* mpScaleCombo;
+	cWidgetButton* mpSettingsButton;
 	cWidgetButton* mpReloadButton;
 	cWidgetButton* mpQuitButton;
 
@@ -65,6 +70,7 @@ struct cToolhubTabBarWidgets
 		mpHintLabel = NULL;
 		mpScaleLabel = NULL;
 		mpScaleCombo = NULL;
+		mpSettingsButton = NULL;
 		mpReloadButton = NULL;
 		mpQuitButton = NULL;
 		for(int i=0; i<eToolhubTab_LastEnum; ++i)
@@ -89,6 +95,42 @@ public:
 	void RequestSwitchTab(eToolhubTab aTab);
 	void SwitchToTab(eToolhubTab aTab);
 
+	// Studio preferences & Settings dialog API
+	cEngine* GetEngine() const { return mpEngine; }
+	void OpenSettingsWindow();
+	void RequestCloseSettings();
+
+	int GetThemeIndex() const { return mlThemeIndex; }
+	void SetThemeIndex(int alIndex);
+	eToolhubTheme GetTheme() const { return (mlThemeIndex >= 0 && mlThemeIndex < eToolhubTheme_LastEnum) ? (eToolhubTheme)mlThemeIndex : eToolhubTheme_Custom; }
+	void SetTheme(eToolhubTheme aTheme) { SetThemeIndex((int)aTheme); }
+	void SetCustomThemeSlotColor(eToolhubCustomSlot aSlot, const cColor& aColor);
+
+	const tWString& GetThemesDir() const { return msThemesDir; }
+	bool SaveCurrentThemeAs(const tWString& asName);
+	bool ExportCurrentTheme(const tWString& asFilePath, const tWString& asName);
+	bool ImportThemeFile(const tWString& asFilePath, tWString* apOutName = NULL);
+
+	int GetCurrentUiScaleIndex() const { return GetUiScaleIndex(mfUiScale); }
+	void RequestUiScaleByIndex(int alIdx);
+
+	const tString& GetScriptFontFile() const { return msScriptFontFile; }
+	void SetScriptFontFile(const tString& asFontFile);
+
+	float GetScriptFontSize() const { return mfScriptFontSize; }
+	void SetScriptFontSize(float afSize);
+
+	int GetScriptTabSize() const { return mlScriptTabSize; }
+	void SetScriptTabSize(int alSpaces);
+
+	bool GetScriptShowLineNumbers() const { return mbScriptShowLineNumbers; }
+	void SetScriptShowLineNumbers(bool abShow);
+
+	bool GetScriptAutoSyncMap() const { return mbScriptAutoSyncMap; }
+	void SetScriptAutoSyncMap(bool abAutoSync);
+
+	void ResetPreferencesToDefaults();
+
 	// iUpdateable overrides
 	void Update(float afTimeStep);
 	void OnDraw(float afFrameTime) {}
@@ -104,6 +146,8 @@ public:
 	void OnEditorPostInitLayout(iEditorBase* apEditor);
 	void OnEditorResized(iEditorBase* apEditor);
 	void OnEditorRequestExit(iEditorBase* apEditor);
+	void OnEditorFileChanged(iEditorBase* apEditor, const tWString& asFilename);
+	iEditorBase* GetToolhubEditor(int alTabIdx);
 	cGuiGfxElement* LoadEditorIcon(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0);
 
 	static const float kfTabBarHeight;
@@ -117,6 +161,10 @@ protected:
 	iEditorBase* CreateAndInitEditor(eToolhubTab aTab);
 	int GetEditorTabIndex(iEditorBase* apEditor) const;
 	void LayoutTabBar(int alTabIdx);
+	void ApplyThemeToTabBar(int alTabIdx);
+	void ApplyThemeToAllEditors();
+	void ApplyScriptPreferencesToEditor();
+	void CloseSettingsWindowNow();
 	void UpdateTabBarState();
 	void ApplyScreenLayoutToAllEditors();
 	void ReloadSharedAssets();
@@ -127,6 +175,9 @@ protected:
 
 	bool ScaleCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ScaleCombo_Changed);
+
+	bool SettingsButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SettingsButton_Pressed);
 
 	bool ReloadButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ReloadButton_Pressed);
@@ -141,6 +192,7 @@ protected:
 	cConfigFile* mpConfig;
 
 	tWString msHomeDir;
+	tWString msThemesDir;
 	tWString msUserResourceDir;
 	tString msGameDir;
 	tString msInitialFile;
@@ -163,6 +215,20 @@ protected:
 	eToolhubTab mPendingTab;
 	iEditorBase* mpActiveEditor;
 	bool mbExitDialogOpen;
+	tWString msLastLevelMapPath;
+
+	// Persisted studio preferences
+	int mlThemeIndex;
+	int mlPendingThemeIndex;
+	bool mbForceReapplyTheme;
+	tString msScriptFontFile;
+	float mfScriptFontSize;
+	int mlScriptTabSize;
+	bool mbScriptShowLineNumbers;
+	bool mbScriptAutoSyncMap;
+
+	cToolhubSettingsWindow* mpSettingsWindow;
+	bool mbPendingCloseSettings;
 };
 
 #endif // HPL2_TOOLHUB_APP_H

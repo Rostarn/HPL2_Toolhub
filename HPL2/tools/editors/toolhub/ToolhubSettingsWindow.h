@@ -1,0 +1,149 @@
+/*
+ * Copyright © 2026 HPL2_Toolhub Contributors
+ *
+ * This file is part of HPL2_Toolhub (derived from Amnesia: The Dark Descent).
+ *
+ * HPL2_Toolhub is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * HPL2_Toolhub is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with HPL2_Toolhub.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#ifndef HPL2_TOOLHUB_SETTINGS_WINDOW_H
+#define HPL2_TOOLHUB_SETTINGS_WINDOW_H
+
+#include "../common/StdAfx.h"
+using namespace hpl;
+
+#include "ToolhubTheme.h"
+
+class cToolhubApp;
+
+//--------------------------------------------------------------------
+
+class cToolhubSettingsWindow
+{
+public:
+	cToolhubSettingsWindow(cToolhubApp* apApp, cGuiSet* apSet);
+	~cToolhubSettingsWindow();
+
+	bool IsOpen() const { return mpWindow != NULL; }
+	cGuiSet* GetSet() const { return mpSet; }
+
+	void Close();
+	void RefreshFromApp();
+	void CenterOnScreen();
+
+protected:
+	void BuildUI();
+	void RebuildThemeCombo();
+	void UpdateThemeVisuals();
+	void UpdateFontPreview();
+	void SetFooterStatus(const tWString& asMsg, bool abIsError = false);
+
+	bool Window_Close(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Window_Close);
+
+	bool ModeButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ModeButton_Pressed);
+
+	bool ThemeCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ThemeCombo_Changed);
+
+	bool ScaleCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ScaleCombo_Changed);
+
+	bool ScriptFontCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ScriptFontCombo_Changed);
+
+	bool ScriptFontSizeCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ScriptFontSizeCombo_Changed);
+
+	bool ScriptTabSizeCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ScriptTabSizeCombo_Changed);
+
+	bool LineNumbers_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(LineNumbers_Changed);
+
+	bool AutoSync_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutoSync_Changed);
+
+	bool Swatch_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Swatch_MouseDown);
+
+	bool SwatchPicker_Callback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SwatchPicker_Callback);
+
+	bool SaveThemeButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SaveThemeButton_Pressed);
+
+	bool ExportThemeButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ExportThemeButton_Pressed);
+
+	bool ImportThemeButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ImportThemeButton_Pressed);
+
+	bool ExportPicker_Callback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ExportPicker_Callback);
+
+	bool ImportPicker_Callback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ImportPicker_Callback);
+
+	bool ResetButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ResetButton_Pressed);
+
+	bool CloseButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(CloseButton_Pressed);
+
+	cToolhubApp* mpApp;
+	cGuiSet* mpSet;
+	bool mbSyncing;
+
+	cWidgetWindow* mpWindow;
+
+	cWidgetLabel* mpLblSecAppearance;
+	cWidgetFrame* mpDivAppearance;
+	cWidgetButton* mpBtnDarkMode;
+	cWidgetButton* mpBtnLightMode;
+	cWidgetComboBox* mpCmbTheme;
+	cWidgetFrame* mvSwatches[6];
+	cWidgetLabel* mvSwatchLabels[6];
+	cWidgetLabel* mpLblSwatchHint;
+	cWidgetTextBox* mpTxtThemeName;
+	cWidgetButton* mpBtnSaveTheme;
+	cWidgetButton* mpBtnExportTheme;
+	cWidgetButton* mpBtnImportTheme;
+	cWidgetComboBox* mpCmbScale;
+	int mlEditingSlot;
+	cColor mPickerColor;
+	tWString msPickerExportFile;
+	tWStringVec mvPickerImportFiles;
+
+	cWidgetLabel* mpLblSecScript;
+	cWidgetFrame* mpDivScript;
+	cWidgetComboBox* mpCmbScriptFont;
+	cWidgetFrame* mpPreviewFrame;
+	cWidgetLabel* mpLblPreview1;
+	cWidgetLabel* mpLblPreview2;
+	cWidgetComboBox* mpCmbFontSize;
+	cWidgetComboBox* mpCmbTabSize;
+	cWidgetCheckBox* mpChkLineNumbers;
+	cWidgetCheckBox* mpChkAutoSync;
+
+	cWidgetFrame* mpDivFooter;
+	cWidgetButton* mpBtnReset;
+	cWidgetLabel* mpLblFooterStatus;
+	cWidgetButton* mpBtnClose;
+};
+
+//--------------------------------------------------------------------
+
+#endif // HPL2_TOOLHUB_SETTINGS_WINDOW_H

@@ -442,6 +442,13 @@ void cEntityWrapperEntity::OnSetVar(const tWString& asName, const tWString& asVa
 		mbAffectedByDecal = bValue;
 	}
 
+	// Live preview for SwingDoor OpenAmount in Level Editor viewport
+	if(pEnt && asName == _W("OpenAmount") && pType->GetUserTypeName() == "SwingDoor")
+	{
+		float fOpenAmount = cString::ToFloat(cString::To8Char(asValue).c_str(), 0.0f);
+		pEnt->SetSwingDoorOpenAmount(fOpenAmount);
+	}
+
 	if(bUpdateEnt) pEnt->Update();
 }
 
@@ -474,7 +481,14 @@ void cEntityWrapperEntity::SetFilename(const tString& asX)
 
 	SetFileIndex(lFileIndex);
 
-    CreateEngineEntity();
+	CreateEngineEntity();
+
+	if(mpClass)
+	{
+		cEditorVarInstance* pOpenVar = GetVar(_W("OpenAmount"));
+		if(pOpenVar)
+			OnSetVar(_W("OpenAmount"), pOpenVar->GetValue());
+	}
 }
 
 //---------------------------------------------------------------------------

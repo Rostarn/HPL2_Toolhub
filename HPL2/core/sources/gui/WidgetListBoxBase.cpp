@@ -353,7 +353,8 @@ namespace hpl {
 				cVector2f vWidth = cVector2f(mvSize.x-mfSliderWidth,1);
 				cVector2f vHeight = cVector2f(1, mvDefaultFontSize.y);
 
-				cColor focusCol = mpSkin->IsModernDarkTheme() ? cColor(0.23f, 0.51f, 0.96f, 0.85f) : cColor(0.3f, 0.4);
+				const cColor& acc = mpSkin->GetThemeColors().mAccent;
+				cColor focusCol = mpSkin->IsModernDarkTheme() ? cColor(acc.r, acc.g, acc.b, 0.85f) : cColor(0.3f, 0.4);
 				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner, vWidth, focusCol);
 				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner+cVector3f(0,vHeight.y,0), vWidth, focusCol);
 				mpSet->DrawGfx(cGui::mpGfxRect, vUpperLeftCorner, vHeight, focusCol);

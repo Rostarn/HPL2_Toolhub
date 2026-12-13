@@ -20,6 +20,30 @@ FONT_CANDIDATES_SEMIBOLD = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
 
+FONT_CANDIDATES_MONO = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoMono-Regular.ttf",
+    "/usr/share/fonts/truetype/ubuntu/UbuntuSansMono[wght].ttf",
+]
+
+EXTRA_SCRIPT_FONTS = [
+    ("code_mono_bold", [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
+    ]),
+    ("code_ubuntu_mono", [
+        "/usr/share/fonts/truetype/ubuntu/UbuntuSansMono[wght].ttf",
+        "/usr/share/fonts/truetype/ubuntu/UbuntuMono[wght].ttf",
+    ]),
+    ("code_liberation_mono", [
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    ]),
+    ("code_noto_mono", [
+        "/usr/share/fonts/truetype/noto/NotoMono-Regular.ttf",
+    ]),
+]
+
 
 def pick_font(candidates):
     for p in candidates:
@@ -138,8 +162,17 @@ def main():
     out_dir = os.path.join(repo_root, "assets", "fonts")
     reg_ttf = pick_font(FONT_CANDIDATES_REGULAR)
     semi_ttf = pick_font(FONT_CANDIDATES_SEMIBOLD)
+    mono_ttf = pick_font(FONT_CANDIDATES_MONO)
     bake_bmfont(reg_ttf, out_dir, "inter_ui_regular", pixel_size=28, atlas_size=1024)
     bake_bmfont(semi_ttf, out_dir, "inter_ui_semibold", pixel_size=28, atlas_size=1024)
+    bake_bmfont(mono_ttf, out_dir, "code_mono", pixel_size=28, atlas_size=1024)
+
+    for font_name, candidates in EXTRA_SCRIPT_FONTS:
+        try:
+            ttf = pick_font(candidates)
+            bake_bmfont(ttf, out_dir, font_name, pixel_size=28, atlas_size=1024)
+        except FileNotFoundError:
+            print(f"Skipping optional font {font_name} (not installed)")
 
 
 if __name__ == "__main__":

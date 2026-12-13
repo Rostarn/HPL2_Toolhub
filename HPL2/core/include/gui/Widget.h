@@ -31,6 +31,7 @@ namespace hpl {
 	class cGuiSet;
 	class cGuiSkin;
 	class cGuiSkinFont;
+	struct cGuiSkinThemeColors;
 
 	class cGuiGfxElement;
 	class cGuiClipRegion;
@@ -78,6 +79,8 @@ namespace hpl {
 		eWidgetType GetType(){ return mType;}
 		
 		void Init();
+
+		void ReloadSkinGraphics(const cGuiSkinThemeColors& aOldColors, const cGuiSkinThemeColors& aNewColors);
 
 		virtual cGuiGlobalShortcut* AddShortcut(int alKeyModifiers, eKey aKey, eGuiMessage aMsg=eGuiMessage_ButtonPressed, bool abBypassVisibility=true, bool abBypassEnabled=true);
 

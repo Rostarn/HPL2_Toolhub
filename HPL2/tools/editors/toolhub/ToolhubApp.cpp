@@ -20,6 +20,11 @@
 
 #include "ToolhubApp.h"
 #include "ToolhubTheme.h"
+#include "ToolhubSettingsWindow.h"
+#include "ScriptEditor.h"
+#include "ScriptEditorWindow.h"
+
+#include <algorithm>
 
 #include "../leveleditor/LevelEditor.h"
 #include "../modeleditor/ModelEditor.h"
@@ -40,7 +45,7 @@
 #include <limits.h>
 #endif
 
-#define HPL2_TOOLHUB_VERSION "1.0"
+#define HPL2_TOOLHUB_VERSION "1.1"
 #define HPL2_TOOLHUB_BUILD_DATE __DATE__ " " __TIME__
 
 static const int glNumUiScales = 3;
@@ -53,14 +58,16 @@ static const tWString gsTabLabels[eToolhubTab_LastEnum] = {
 	_W("Level Editor"),
 	_W("Model Editor"),
 	_W("Material Editor"),
-	_W("Particle Editor")
+	_W("Particle Editor"),
+	_W("Script Editor")
 };
 
 static const char* gsTabNames[eToolhubTab_LastEnum] = {
 	"LevelEditor",
 	"ModelEditor",
 	"MaterialEditor",
-	"ParticleEditor"
+	"ParticleEditor",
+	"ScriptEditor"
 };
 
 //--------------------------------------------------------------------
@@ -86,6 +93,17 @@ cToolhubApp::cToolhubApp() : iUpdateable("HPL2_Toolhub")
 	mpActiveEditor = NULL;
 	mbExitDialogOpen = false;
 
+	mlThemeIndex = (int)eToolhubTheme_ObsidianDark;
+	mlPendingThemeIndex = -1;
+	mbForceReapplyTheme = false;
+	msScriptFontFile = "code_mono.fnt";
+	mfScriptFontSize = 14.0f;
+	mlScriptTabSize = 4;
+	mbScriptShowLineNumbers = true;
+	mbScriptAutoSyncMap = true;
+	mpSettingsWindow = NULL;
+	mbPendingCloseSettings = false;
+
 	for(int i=0; i<eToolhubTab_LastEnum; ++i)
 		mvEditors[i] = NULL;
 }
@@ -94,6 +112,7 @@ cToolhubApp::cToolhubApp() : iUpdateable("HPL2_Toolhub")
 
 cToolhubApp::~cToolhubApp()
 {
+	CloseSettingsWindowNow();
 	SaveConfig();
 
 	for(int i=0; i<eToolhubTab_LastEnum; ++i)
@@ -192,6 +211,10 @@ void cToolhubApp::ParseCommandLine(const tString& asCommandLine)
 		{
 			mInitialTab = eToolhubTab_Particle;
 		}
+		else if(sArg == "--tab=script" || sArg == "--script")
+		{
+			mInitialTab = eToolhubTab_Script;
+		}
 		else if(!sArg.empty() && sArg[0] != '-')
 		{
 			msInitialFile = sArg;
@@ -200,6 +223,7 @@ void cToolhubApp::ParseCommandLine(const tString& asCommandLine)
 			else if(sExt == "ent") mInitialTab = eToolhubTab_Model;
 			else if(sExt == "mat") mInitialTab = eToolhubTab_Material;
 			else if(sExt == "ps") mInitialTab = eToolhubTab_Particle;
+			else if(sExt == "hps") mInitialTab = eToolhubTab_Script;
 		}
 	}
 }
@@ -220,6 +244,8 @@ void cToolhubApp::LoadConfig()
 	CreateBaseDirs(vDirs, sPersonalDir);
 
 	msHomeDir = sPersonalDir + PERSONAL_RELATIVEROOT + _W("HPL2/");
+	msThemesDir = msHomeDir + _W("ToolhubThemes/");
+	cToolhubTheme::LoadUserThemesFromDir(msThemesDir);
 #ifdef USERDIR_RESOURCES
 	msUserResourceDir = sPersonalDir + PERSONAL_RELATIVEROOT + PERSONAL_RELATIVEGAME_PARENT + PERSONAL_RESOURCES;
 	msUserResourceDir = cString::AddSlashAtEndW(msUserResourceDir);
@@ -250,6 +276,21 @@ void cToolhubApp::LoadConfig()
 		mfUiScale = gfUiScales[GetUiScaleIndex(fSavedScale)];
 	}
 
+	mlThemeIndex = cToolhubTheme::FindThemeIndexById(mpConfig->GetString("UI", "Theme", "obsidian_dark"));
+	for(int i = 0; i < eToolhubCustomSlot_LastEnum; ++i)
+	{
+		eToolhubCustomSlot slot = (eToolhubCustomSlot)i;
+		cColor defCol = cToolhubTheme::GetCustomSlotColor(slot);
+		cVector3f vSaved = mpConfig->GetVector3f("CustomTheme", cToolhubTheme::GetCustomSlotConfigKey(slot),
+												 cVector3f(defCol.r, defCol.g, defCol.b));
+		cToolhubTheme::SetCustomSlotColor(slot, cColor(vSaved.x, vSaved.y, vSaved.z, 1.0f));
+	}
+	msScriptFontFile = mpConfig->GetString("ScriptEditor", "Font", "code_mono.fnt");
+	mfScriptFontSize = cMath::Clamp(mpConfig->GetFloat("ScriptEditor", "FontSize", 14.0f), 11.0f, 22.0f);
+	mlScriptTabSize = (mpConfig->GetInt("ScriptEditor", "TabSize", 4) == 2) ? 2 : 4;
+	mbScriptShowLineNumbers = mpConfig->GetBool("ScriptEditor", "ShowLineNumbers", true);
+	mbScriptAutoSyncMap = mpConfig->GetBool("ScriptEditor", "AutoSyncMap", true);
+
 	if(mlScreenWidth < 1024) mlScreenWidth = 1024;
 	if(mlScreenHeight < 768) mlScreenHeight = 768;
 
@@ -274,6 +315,18 @@ void cToolhubApp::SaveConfig()
 
 	mpConfig->SetInt("UI", "ThemeVersion", 2);
 	mpConfig->SetFloat("UI", "Scale", mfUiScale);
+	mpConfig->SetString("UI", "Theme", cToolhubTheme::GetThemePaletteByIndex(mlThemeIndex).msId);
+	for(int i = 0; i < eToolhubCustomSlot_LastEnum; ++i)
+	{
+		eToolhubCustomSlot slot = (eToolhubCustomSlot)i;
+		cColor c = cToolhubTheme::GetCustomSlotColor(slot);
+		mpConfig->SetVector3f("CustomTheme", cToolhubTheme::GetCustomSlotConfigKey(slot), cVector3f(c.r, c.g, c.b));
+	}
+	mpConfig->SetString("ScriptEditor", "Font", msScriptFontFile);
+	mpConfig->SetFloat("ScriptEditor", "FontSize", mfScriptFontSize);
+	mpConfig->SetInt("ScriptEditor", "TabSize", mlScriptTabSize);
+	mpConfig->SetBool("ScriptEditor", "ShowLineNumbers", mbScriptShowLineNumbers);
+	mpConfig->SetBool("ScriptEditor", "AutoSyncMap", mbScriptAutoSyncMap);
 	mpConfig->SetInt("Screen", "Width", mlScreenWidth);
 	mpConfig->SetInt("Screen", "Height", mlScreenHeight);
 	mpConfig->SetBool("Screen", "Fullscreen", mbFullscreen);
@@ -369,6 +422,7 @@ void cToolhubApp::InitEngine()
 	pInput->CreateAction("ToolhubTab2")->AddKey(eKey_2);
 	pInput->CreateAction("ToolhubTab3")->AddKey(eKey_3);
 	pInput->CreateAction("ToolhubTab4")->AddKey(eKey_4);
+	pInput->CreateAction("ToolhubTab5")->AddKey(eKey_5);
 }
 
 //--------------------------------------------------------------------
@@ -429,6 +483,9 @@ iEditorBase* cToolhubApp::CreateAndInitEditor(eToolhubTab aTab)
 	case eToolhubTab_Particle:
 		pEditor = hplNew(cParticleEditor, ());
 		break;
+	case eToolhubTab_Script:
+		pEditor = hplNew(cScriptEditor, (mInitialTab == eToolhubTab_Script ? msInitialFile : ""));
+		break;
 	default:
 		return NULL;
 	}
@@ -436,6 +493,15 @@ iEditorBase* cToolhubApp::CreateAndInitEditor(eToolhubTab aTab)
 	mvEditors[aTab] = pEditor;
 	pEditor->SetToolhubHost(this, kfTabBarHeight, mfUiScale);
 	pEditor->Init(mpEngine, gsTabNames[aTab], HPL2_TOOLHUB_BUILD_DATE, false);
+
+	if(aTab == eToolhubTab_Script)
+	{
+		ApplyScriptPreferencesToEditor();
+		if(mbScriptAutoSyncMap && !msLastLevelMapPath.empty())
+		{
+			((cScriptEditor*)pEditor)->SyncWithMapFile(msLastLevelMapPath);
+		}
+	}
 
 	return pEditor;
 }
@@ -458,7 +524,7 @@ void cToolhubApp::OnEditorSkinCreated(cGuiSkin* apSkin)
 {
 	if(apSkin && !apSkin->IsModernDarkTheme())
 	{
-		cToolhubTheme::ApplyDarkTheme(mpEngine, apSkin);
+		cToolhubTheme::ApplyThemeByIndex(mpEngine, apSkin, mlThemeIndex);
 	}
 }
 
@@ -553,6 +619,14 @@ void cToolhubApp::OnEditorPostInitLayout(iEditorBase* apEditor)
 		false);
 	bar.mpReloadButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ReloadButton_Pressed));
 
+	bar.mpSettingsButton = pSet->CreateWidgetButton(
+		cVector3f(0, 5.0f, 1.0f),
+		cVector2f(76.0f, fBtnH),
+		_W("Settings"),
+		bar.mpBarFrame,
+		false);
+	bar.mpSettingsButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SettingsButton_Pressed));
+
 	bar.mpScaleCombo = pSet->CreateWidgetComboBox(
 		cVector3f(0, 5.0f, 1.0f),
 		cVector2f(66.0f, fBtnH),
@@ -576,11 +650,12 @@ void cToolhubApp::OnEditorPostInitLayout(iEditorBase* apEditor)
 	bar.mpHintLabel = pSet->CreateWidgetLabel(
 		cVector3f(0, 10.0f, 1.0f),
 		cVector2f(66.0f, 16.0f),
-		_W("Ctrl+1-4"),
+		_W("Ctrl+1-5"),
 		bar.mpBarFrame);
 	bar.mpHintLabel->SetDefaultFontColor(cToolhubTheme::kTextMuted);
 	bar.mpHintLabel->SetTextAlign(eFontAlign_Right);
 
+	ApplyThemeToTabBar(lTabIdx);
 	LayoutTabBar(lTabIdx);
 }
 
@@ -590,7 +665,8 @@ void cToolhubApp::OnEditorResized(iEditorBase* apEditor)
 {
 	int lTabIdx = GetEditorTabIndex(apEditor);
 	if(lTabIdx >= 0)
-		LayoutTabBar(lTabIdx);
+		ApplyThemeToTabBar(lTabIdx);
+	LayoutTabBar(lTabIdx);
 }
 
 //--------------------------------------------------------------------
@@ -612,9 +688,10 @@ void cToolhubApp::LayoutTabBar(int alTabIdx)
 
 	// Responsive right-side utility layout
 	float fRightX = vScreenSize.x - 8.0f;
-	const float fQuitW = 60.0f;
-	const float fReloadW = (vScreenSize.x >= 940.0f) ? 106.0f : 72.0f;
-	const float fScaleW = 64.0f;
+	const float fQuitW = 54.0f;
+	const float fReloadW = (vScreenSize.x >= 1080.0f) ? 104.0f : 66.0f;
+	const float fSettingsW = 74.0f;
+	const float fScaleW = 62.0f;
 	const float fScaleLabelW = 42.0f;
 	const float fHintW = 64.0f;
 
@@ -630,7 +707,14 @@ void cToolhubApp::LayoutTabBar(int alTabIdx)
 	{
 		bar.mpReloadButton->SetPosition(cVector3f(fRightX, 5.0f, 1.0f));
 		bar.mpReloadButton->SetSize(cVector2f(fReloadW, 24.0f));
-		bar.mpReloadButton->SetText(vScreenSize.x >= 940.0f ? _W("Reload Assets") : _W("Reload"));
+		bar.mpReloadButton->SetText(vScreenSize.x >= 1080.0f ? _W("Reload Assets") : _W("Reload"));
+	}
+
+	fRightX -= (fSettingsW + 6.0f);
+	if(bar.mpSettingsButton)
+	{
+		bar.mpSettingsButton->SetPosition(cVector3f(fRightX, 5.0f, 1.0f));
+		bar.mpSettingsButton->SetSize(cVector2f(fSettingsW, 24.0f));
 	}
 
 	fRightX -= (fScaleW + 8.0f);
@@ -640,7 +724,7 @@ void cToolhubApp::LayoutTabBar(int alTabIdx)
 		bar.mpScaleCombo->SetSize(cVector2f(fScaleW, 24.0f));
 	}
 
-	bool bShowScaleLabel = (vScreenSize.x >= 880.0f);
+	bool bShowScaleLabel = (vScreenSize.x >= 960.0f);
 	if(bar.mpScaleLabel)
 	{
 		bar.mpScaleLabel->SetVisible(bShowScaleLabel);
@@ -651,7 +735,7 @@ void cToolhubApp::LayoutTabBar(int alTabIdx)
 		}
 	}
 
-	bool bShowHint = (vScreenSize.x >= 1120.0f);
+	bool bShowHint = (vScreenSize.x >= 1220.0f);
 	if(bar.mpHintLabel)
 	{
 		bar.mpHintLabel->SetVisible(bShowHint);
@@ -737,7 +821,229 @@ void cToolhubApp::ApplyScreenLayoutToAllEditors()
 	if(mpActiveEditor)
 		cEditorHelper::mpEditor = mpActiveEditor;
 
+	if(mpSettingsWindow)
+		mpSettingsWindow->CenterOnScreen();
+
 	UpdateTabBarState();
+}
+
+//--------------------------------------------------------------------
+
+void cToolhubApp::ApplyThemeToTabBar(int alTabIdx)
+{
+	if(alTabIdx < 0 || alTabIdx >= eToolhubTab_LastEnum)
+		return;
+	cToolhubTabBarWidgets& bar = mvTabBars[alTabIdx];
+	if(bar.mpBarFrame == NULL)
+		return;
+
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	bar.mpBarFrame->SetBackGroundColor(pal.mHeaderBar);
+	if(bar.mpBottomBorder) bar.mpBottomBorder->SetBackGroundColor(pal.mBorderSubtle);
+	if(bar.mpBrandAccent)  bar.mpBrandAccent->SetBackGroundColor(pal.mAccent);
+	if(bar.mpBrandLabel)   bar.mpBrandLabel->SetDefaultFontColor(pal.mTextTitle);
+	if(bar.mpBrandSep)     bar.mpBrandSep->SetBackGroundColor(pal.mBorderSubtle);
+	if(bar.mpScaleLabel)   bar.mpScaleLabel->SetDefaultFontColor(pal.mTextMuted);
+	if(bar.mpHintLabel)    bar.mpHintLabel->SetDefaultFontColor(pal.mTextMuted);
+	for(int i = 0; i < eToolhubTab_LastEnum; ++i)
+	{
+		if(bar.mvTabIndicators[i])
+			bar.mvTabIndicators[i]->SetBackGroundColor(pal.mAccentBright);
+	}
+}
+
+void cToolhubApp::ApplyThemeToAllEditors()
+{
+	if(mpEngine == NULL) return;
+
+	// Capture the previous skin theme colors ONCE before mutating the shared cGuiSkin
+	cGuiSkinThemeColors oldColors;
+	bool bHasOld = false;
+	for(int i = 0; i < eToolhubTab_LastEnum; ++i)
+	{
+		if(mvEditors[i] && mvEditors[i]->GetSkin())
+		{
+			oldColors = mvEditors[i]->GetSkin()->GetThemeColors();
+			bHasOld = true;
+			break;
+		}
+	}
+
+	// Apply new theme once per unique cGuiSkin instance
+	std::vector<cGuiSkin*> vUpdatedSkins;
+	for(int i = 0; i < eToolhubTab_LastEnum; ++i)
+	{
+		if(mvEditors[i] == NULL) continue;
+		cGuiSkin* pSkin = mvEditors[i]->GetSkin();
+		if(pSkin && std::find(vUpdatedSkins.begin(), vUpdatedSkins.end(), pSkin) == vUpdatedSkins.end())
+		{
+			cToolhubTheme::ApplyThemeByIndex(mpEngine, pSkin, mlThemeIndex);
+			vUpdatedSkins.push_back(pSkin);
+		}
+	}
+
+	// Reload every editor tab's GUI set using the captured oldColors
+	for(int i = 0; i < eToolhubTab_LastEnum; ++i)
+	{
+		if(mvEditors[i] == NULL) continue;
+		cGuiSet* pSet = mvEditors[i]->GetSet();
+		if(pSet && bHasOld)
+		{
+			pSet->ReloadThemeGraphics(oldColors);
+		}
+		ApplyThemeToTabBar(i);
+	}
+
+	if(mvEditors[eToolhubTab_Script])
+	{
+		cScriptEditor* pScriptEd = (cScriptEditor*)mvEditors[eToolhubTab_Script];
+		if(pScriptEd->GetScriptWindow())
+			pScriptEd->GetScriptWindow()->ApplyTheme();
+	}
+
+	if(mpSettingsWindow)
+		mpSettingsWindow->RefreshFromApp();
+}
+
+void cToolhubApp::ApplyScriptPreferencesToEditor()
+{
+	if(mvEditors[eToolhubTab_Script] == NULL) return;
+	cScriptEditor* pScriptEd = (cScriptEditor*)mvEditors[eToolhubTab_Script];
+	cScriptEditorWindow* pWin = pScriptEd->GetScriptWindow();
+	if(pWin == NULL) return;
+
+	pWin->SetCodeFont(msScriptFontFile);
+	pWin->SetFontSize(mfScriptFontSize);
+	pWin->SetTabSize(mlScriptTabSize);
+	pWin->SetShowLineNumbers(mbScriptShowLineNumbers);
+}
+
+void cToolhubApp::OpenSettingsWindow()
+{
+	if(mpActiveEditor == NULL || mpActiveEditor->GetSet() == NULL)
+		return;
+
+	if(mpSettingsWindow)
+	{
+		if(mpSettingsWindow->GetSet() == mpActiveEditor->GetSet())
+		{
+			RequestCloseSettings();
+			return;
+		}
+		CloseSettingsWindowNow();
+	}
+
+	mpSettingsWindow = hplNew(cToolhubSettingsWindow, (this, mpActiveEditor->GetSet()));
+}
+
+void cToolhubApp::RequestCloseSettings()
+{
+	mbPendingCloseSettings = true;
+}
+
+void cToolhubApp::CloseSettingsWindowNow()
+{
+	mbPendingCloseSettings = false;
+	if(mpSettingsWindow)
+	{
+		hplDelete(mpSettingsWindow);
+		mpSettingsWindow = NULL;
+	}
+}
+
+void cToolhubApp::SetThemeIndex(int alIndex)
+{
+	if(alIndex < 0 || alIndex >= cToolhubTheme::GetTotalThemeCount()) return;
+	if(mlThemeIndex == alIndex && mlPendingThemeIndex < 0 && !mbForceReapplyTheme) return;
+	mlPendingThemeIndex = alIndex;
+}
+
+void cToolhubApp::SetCustomThemeSlotColor(eToolhubCustomSlot aSlot, const cColor& aColor)
+{
+	if(mlThemeIndex != (int)eToolhubTheme_Custom)
+	{
+		cToolhubTheme::CopyThemeIndexToCustom(mlThemeIndex);
+	}
+	cToolhubTheme::SetCustomSlotColor(aSlot, aColor);
+	mlPendingThemeIndex = (int)eToolhubTheme_Custom;
+	mbForceReapplyTheme = true;
+}
+
+bool cToolhubApp::SaveCurrentThemeAs(const tWString& asName)
+{
+	int lNewIdx = cToolhubTheme::SaveNamedThemeToDir(msThemesDir, asName, mlThemeIndex);
+	if(lNewIdx < 0) return false;
+	mlPendingThemeIndex = lNewIdx;
+	mbForceReapplyTheme = true;
+	return true;
+}
+
+bool cToolhubApp::ExportCurrentTheme(const tWString& asFilePath, const tWString& asName)
+{
+	return cToolhubTheme::ExportThemeToFile(asFilePath, asName, mlThemeIndex);
+}
+
+bool cToolhubApp::ImportThemeFile(const tWString& asFilePath, tWString* apOutName)
+{
+	int lNewIdx = cToolhubTheme::ImportThemeFromFile(asFilePath, msThemesDir, apOutName);
+	if(lNewIdx < 0) return false;
+	mlPendingThemeIndex = lNewIdx;
+	mbForceReapplyTheme = true;
+	return true;
+}
+
+void cToolhubApp::RequestUiScaleByIndex(int alIdx)
+{
+	if(alIdx >= 0 && alIdx < glNumUiScales)
+	{
+		float fNewScale = gfUiScales[alIdx];
+		if(cMath::Abs(fNewScale - mfUiScale) > 0.001f)
+			mfPendingUiScale = fNewScale;
+	}
+}
+
+void cToolhubApp::SetScriptFontFile(const tString& asFontFile)
+{
+	msScriptFontFile = asFontFile;
+	ApplyScriptPreferencesToEditor();
+}
+
+void cToolhubApp::SetScriptFontSize(float afSize)
+{
+	mfScriptFontSize = cMath::Clamp(afSize, 11.0f, 22.0f);
+	ApplyScriptPreferencesToEditor();
+}
+
+void cToolhubApp::SetScriptTabSize(int alSpaces)
+{
+	mlScriptTabSize = (alSpaces == 2) ? 2 : 4;
+	ApplyScriptPreferencesToEditor();
+}
+
+void cToolhubApp::SetScriptShowLineNumbers(bool abShow)
+{
+	mbScriptShowLineNumbers = abShow;
+	ApplyScriptPreferencesToEditor();
+}
+
+void cToolhubApp::SetScriptAutoSyncMap(bool abAutoSync)
+{
+	mbScriptAutoSyncMap = abAutoSync;
+}
+
+void cToolhubApp::ResetPreferencesToDefaults()
+{
+	mlPendingThemeIndex = (int)eToolhubTheme_ObsidianDark;
+	mbForceReapplyTheme = true;
+	msScriptFontFile = "code_mono.fnt";
+	mfScriptFontSize = 14.0f;
+	mlScriptTabSize = 4;
+	mbScriptShowLineNumbers = true;
+	mbScriptAutoSyncMap = true;
+	if(cMath::Abs(mfUiScale - 1.0f) > 0.001f)
+		mfPendingUiScale = 1.0f;
+
+	ApplyScriptPreferencesToEditor();
 }
 
 //--------------------------------------------------------------------
@@ -795,6 +1101,8 @@ void cToolhubApp::SwitchToTab(eToolhubTab aTab)
 		UpdateTabBarState();
 		return;
 	}
+
+	CloseSettingsWindowNow();
 
 	if(mpActiveEditor)
 	{
@@ -872,12 +1180,30 @@ void cToolhubApp::Update(float afTimeStep)
 		ApplyScreenLayoutToAllEditors();
 	}
 
-	// Handle deferred UI scale change (1x, 1.25x, 1.5x, 2x)
+	// Close settings dialog safely outside widget callbacks
+	if(mbPendingCloseSettings)
+	{
+		CloseSettingsWindowNow();
+	}
+
+	// Apply deferred theme switch safely outside ComboBox/Button callbacks
+	if(mlPendingThemeIndex >= 0 || mbForceReapplyTheme)
+	{
+		if(mlPendingThemeIndex >= 0)
+			mlThemeIndex = mlPendingThemeIndex;
+		mlPendingThemeIndex = -1;
+		mbForceReapplyTheme = false;
+		ApplyThemeToAllEditors();
+	}
+
+	// Handle deferred UI scale change (1x, 1.25x, 1.5x)
 	if(mfPendingUiScale > 0.0f)
 	{
 		mfUiScale = mfPendingUiScale;
 		mfPendingUiScale = -1.0f;
 		ApplyScreenLayoutToAllEditors();
+		if(mpSettingsWindow)
+			mpSettingsWindow->RefreshFromApp();
 	}
 
 	// Apply any deferred tab switch safely before updating GUI/world
@@ -888,7 +1214,7 @@ void cToolhubApp::Update(float afTimeStep)
 		SwitchToTab(targetTab);
 	}
 
-	// Global tab switching shortcuts: Ctrl+1..4 (when no modal popup is open)
+	// Global tab switching shortcuts: Ctrl+1..5 (when no modal popup is open)
 	cInput* pInput = mpEngine->GetInput();
 	iKeyboard* pKB = pInput->GetKeyboard();
 	bool bCtrlDown = (pKB->GetModifier() & eKeyModifier_Ctrl) != 0;
@@ -900,6 +1226,7 @@ void cToolhubApp::Update(float afTimeStep)
 		else if(pInput->BecameTriggerd("ToolhubTab2")) RequestSwitchTab(eToolhubTab_Model);
 		else if(pInput->BecameTriggerd("ToolhubTab3")) RequestSwitchTab(eToolhubTab_Material);
 		else if(pInput->BecameTriggerd("ToolhubTab4")) RequestSwitchTab(eToolhubTab_Particle);
+		else if(pInput->BecameTriggerd("ToolhubTab5")) RequestSwitchTab(eToolhubTab_Script);
 	}
 
 	if(mpActiveEditor)
@@ -928,6 +1255,35 @@ void cToolhubApp::AppLostMouseFocus()
 {
 	if(mpActiveEditor)
 		mpActiveEditor->AppLostMouseFocus();
+}
+
+//--------------------------------------------------------------------
+
+void cToolhubApp::OnEditorFileChanged(iEditorBase* apEditor, const tWString& asFilename)
+{
+	if(apEditor == NULL || asFilename.empty())
+		return;
+
+	if(GetEditorTabIndex(apEditor) == eToolhubTab_Level)
+	{
+		msLastLevelMapPath = asFilename;
+		if(mvEditors[eToolhubTab_Script] != NULL)
+		{
+			if(mbScriptAutoSyncMap)
+				((cScriptEditor*)mvEditors[eToolhubTab_Script])->SyncWithMapFile(asFilename);
+			else
+				((cScriptEditor*)mvEditors[eToolhubTab_Script])->RefreshMapObjects();
+		}
+	}
+}
+
+//--------------------------------------------------------------------
+
+iEditorBase* cToolhubApp::GetToolhubEditor(int alTabIdx)
+{
+	if(alTabIdx < 0 || alTabIdx >= eToolhubTab_LastEnum)
+		return NULL;
+	return mvEditors[alTabIdx];
 }
 
 //--------------------------------------------------------------------
@@ -988,16 +1344,19 @@ bool cToolhubApp::ScaleCombo_Changed(iWidget* apWidget, const cGuiMessageData& a
 	if(mbUpdatingScaleCombo)
 		return true;
 
-	int lIdx = aData.mlVal;
-	if(lIdx >= 0 && lIdx < glNumUiScales)
-	{
-		float fNewScale = gfUiScales[lIdx];
-		if(cMath::Abs(fNewScale - mfUiScale) > 0.001f)
-			mfPendingUiScale = fNewScale;
-	}
+	RequestUiScaleByIndex(aData.mlVal);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cToolhubApp, ScaleCombo_Changed);
+
+//--------------------------------------------------------------------
+
+bool cToolhubApp::SettingsButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	OpenSettingsWindow();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubApp, SettingsButton_Pressed);
 
 //--------------------------------------------------------------------
 

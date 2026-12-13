@@ -48,6 +48,7 @@ protected:
 	////////////////////////////////
 	// Data
 	cWidgetButton* mpButtonTest;
+	cWidgetButton* mpButtonMultiJoint;
 
 	iEditorWindow* mpTestWindow;	
 };

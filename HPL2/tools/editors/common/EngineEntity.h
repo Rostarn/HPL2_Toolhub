@@ -159,12 +159,30 @@ public:
 	void SetParticlesActive(bool abX) { mbParticleSystemsActive = abX; }
 	void SetBillboardsActive(bool abX) { mbBillboardsActive = abX; }
 
+	void SetSwingDoorOpenAmount(float afOpenAmount);
+
 protected:
+	struct sSwingDoorHingePreview
+	{
+		cVector3f mvPivot;
+		cVector3f mvPinDir;
+		float mfMaxAngleRad;
+		std::vector<int> mvSubMeshIndices;
+	};
+
+	void LoadSwingDoorHingePreviewData();
+	void ApplySwingDoorOpenAmount();
+
 	tString msFilename;
 
 	bool mbLightsActive;
 	bool mbParticleSystemsActive;
 	bool mbBillboardsActive;
+
+	bool mbSwingDoorDataLoaded;
+	float mfSwingDoorOpenAmount;
+	std::vector<cMatrixf> mvBaseSubMeshMatrices;
+	std::vector<sSwingDoorHingePreview> mvSwingDoorHinges;
 
 	tLightVec mvLights;
 	std::vector<cParticleSystem*> mvParticleSystems;

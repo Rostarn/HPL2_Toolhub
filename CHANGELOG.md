@@ -1,5 +1,27 @@
 # Changelog
 
+## HPL2_Toolhub V1.1 (`v1.1.0`) — Script Editor, Themes & Studio Expansion
+
+Major feature update expanding **HPL2 Toolhub** into a **5-tab unified studio** with an integrated AngelScript IDE, full Dark/Light/Custom theming with shareable `.ththeme` files, live SwingDoor preview, and Model Editor multi-joint packaging.
+
+### New 5th Tab — Integrated Script Editor (`Ctrl+5`)
+- **Automatic `.map` -> `.hps` Sync** — Opening or saving any `.map` in the Level Editor automatically loads its matching `.hps` script in the Script Editor (or prepares a clean `OnStart` / `OnEnter` / `OnLeave` template if none exists yet), with unsaved-edit protection and manual `Sync Map`.
+- **AngelScript Syntax Highlighting & IDE Editing** — Bundled HiDPI monospace fonts, line numbers, active-line & error-line highlighting, selection, undo/redo (`Ctrl+Z`/`Ctrl+Y`), OS clipboard (`Ctrl+C`/`Ctrl+X`/`Ctrl+V`), smart auto-indent, `Tab`/`Shift+Tab` indent/unindent, `Ctrl+/` comment toggle, font zoom (`A-`/`A+`), and collapsible `Find` bar (`Ctrl+F`).
+- **Real HPL2 AngelScript Compiler Check (`Check Script` / `F7`)** — Compiles scripts in-memory against AngelScript + all 261 real *Amnesia: The Dark Descent* script functions, highlighting errors in red and jumping directly to the error line and column.
+- **Live Sidebars (`Map Objects` & `Script API`)** — Searchable, category-filtered list of named entities/areas/lights/sounds from the currently open Level Editor map (double-click to insert `"object_name"`), plus quick callback snippet buttons and a searchable 261-function API browser with signature preview and one-click call insertion.
+
+### Appearance, Themes & Toolhub Settings
+- **Studio Settings Dialog** — Accessible from the top Toolhub header bar on every tab, with instant live preview and full persistence in `HPL2_Toolhub.cfg`.
+- **11 Built-In Studio Themes** — **Obsidian Dark**, **Amnesia Amber (Dark)**, **Midnight Violet (Dark)**, **Emerald Slate (Dark)**, **Brennenburg Crimson (Red)**, **Toxic Laboratory (Green)**, **Rose Quartz (Pink)**, **Brushed Steel (Gray)**, **Liminal Monochrome (B&W)**, **Studio Light**, and **Warm Parchment (Light)**, plus matching Dark & Light Script Editor syntax palettes.
+- **Custom Theme Builder & Shareable `.ththeme` Files** — Click any of the 6 color swatches (`Backdrop`, `Panel`, `Card`, `Accent`, `Text`, `Code BG`) to edit with the HSV Color Picker, **Save** named presets to your personal library, **Export...** `.ththeme` files to share with others, and **Import...** community themes live.
+- **Script Editor Font & Editor Preferences** — Switch live between 6 bundled fonts (`DejaVu Sans Mono`, `DejaVu Sans Mono Bold`, `Ubuntu Sans Mono`, `Liberation Mono`, `Noto Mono`, `Inter UI`), configure font size (`11–22px`), tab width (`2`/`4` spaces), line numbers, and auto-sync toggle.
+
+### Level & Model Editor Upgrades
+- **SwingDoor Live `OpenAmount` Preview** — Editing `OpenAmount` on any SwingDoor in the Level Editor rotates the door mesh around its real `<JointHinge>` pivot in real time (also applied on map load, clone, and undo/redo).
+- **Model Editor Multi-Joint Splitter & Compound Packager** — Automatically splits multi-joint models (e.g., desks with both slider drawers and hinge doors) into valid standalone `.msh` + `.ent` pieces per joint type, and generates a ready-to-place Level Editor `.expobj` Compound plus a Single-Entity Grab Preset.
+
+---
+
 ## HPL2_Toolhub V1 (`v1.0.0`) — Initial Public Release
 
 First public Linux x86_64 release of **HPL2 Toolhub**, combining all four HPL2 editors (*Level Editor*, *Model Editor*, *Material Editor*, and *Particle Editor*) into a unified modern studio application.

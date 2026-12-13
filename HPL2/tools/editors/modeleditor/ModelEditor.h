@@ -73,6 +73,9 @@ public:
 
 	void SetUpClassDefinitions(cEditorUserClassDefinitionManager* apManager);
 
+	void OpenMultiJointWindow();
+	const tWString& GetSaveFilename() const { return msSaveFilename; }
+
 protected:
 	///////////////////////////
 	// Own functions
@@ -131,6 +134,7 @@ protected:
 	cWidgetMenuItem* mpMainMenuLoad;
 	cWidgetMenuItem* mpMainMenuRecent;
 	cWidgetMenuItem* mpMainMenuImport;
+	cWidgetMenuItem* mpMainMenuMultiJoint;
 	cWidgetMenuItem* mpMainMenuExit;
 
 	// Edit menu

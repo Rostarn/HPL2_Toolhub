@@ -356,3 +356,7 @@ MigrationBackup/
 *.tar.gz
 *.sha256
 .DS_Store
+
+# Local-only personal notes/lists
+/AmnesiaDoorList
+/discord_post.txt

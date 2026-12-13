@@ -215,7 +215,7 @@ namespace hpl {
 		if(bModern)
 		{
 			cColor labelCol = bEnabled
-				? (bHovered ? cColor(0.98f, 0.99f, 1.0f, 1.0f) : mDefaultFontColor)
+				? (bHovered ? mpSkin->GetThemeColors().mTextTitle : mDefaultFontColor)
 				: mpSkin->GetFont(eGuiSkinFont_Disabled)->mColor;
 			mpLabel->SetDefaultFontColor(labelCol);
 		}

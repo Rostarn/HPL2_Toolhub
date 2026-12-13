@@ -39,6 +39,7 @@ namespace hpl {
 	
 	class cGui;
 	class cGuiSkin;
+	struct cGuiSkinThemeColors;
 	class iGuiMaterial;
 	class iGuiPopUp;
 	class iWidget;
@@ -181,6 +182,8 @@ namespace hpl {
 		void ClearGlobalShortcuts();
 
 		void DestroyAllWidgets();
+
+		void ReloadThemeGraphics(const cGuiSkinThemeColors& aOldColors);
 
 		void ResetMouseOver();
 

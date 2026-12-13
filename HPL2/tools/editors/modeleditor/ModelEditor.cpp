@@ -52,6 +52,7 @@
 
 #include "ModelEditorEditModeToolbox.h"
 #include "ModelEditorLowerToolbar.h"
+#include "ModelEditorWindowMultiJoint.h"
 #include "ModelEditorWindowUserSettings.h"
 #include "ModelEditorWindowOutline.h"
 #include "ModelEditorWindowPhysicsTest.h"
@@ -177,6 +178,12 @@ bool cModelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 		tWStringList vFilters = tWStringList(1,_W("*.dae"));
 		vFilters.push_back(_W("*.fbx"));
 		ShowLoadFilePicker(mvLoadFilenames, msLastMeshPath,this, kGuiCallback(MeshImport_Callback), _W("Meshes"), vFilters);
+	}
+	/////////////////////////////////////////////////////////////////
+	// Menu Item "File.Multi-Joint Export"
+	else if(apWidget==mpMainMenuMultiJoint)
+	{
+		OpenMultiJointWindow();
 	}
 	/////////////////////////////////////////////////////////////////
 	// Menu Item "Edit.Search Entity"
@@ -608,6 +615,9 @@ cWidgetMainMenu* cModelEditor::CreateMainMenu()
 
 	mpMainMenuImport = pItem->AddMenuItem(_W("Import Mesh"));
 	mpMainMenuImport->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	mpMainMenuMultiJoint = pItem->AddMenuItem(_W("Multi-Joint Export..."));
+	mpMainMenuMultiJoint->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 	
 	pItem->AddSeparator();
 	
@@ -661,6 +671,16 @@ cWidgetMainMenu* cModelEditor::CreateMainMenu()
 iEditorWindowLowerToolbar* cModelEditor::CreateSpecificLowerToolbar()
 {
 	return hplNew(cModelEditorLowerToolbar,(this));
+}
+
+//--------------------------------------------------------------------
+
+void cModelEditor::OpenMultiJointWindow()
+{
+	cModelEditorWindowMultiJoint* pWin = hplNew(cModelEditorWindowMultiJoint, (this));
+	pWin->Init();
+	AddWindow(pWin);
+	pWin->SetActive(true);
 }
 
 //--------------------------------------------------------------------

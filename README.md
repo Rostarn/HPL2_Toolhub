@@ -1,21 +1,23 @@
-# HPL2 Toolhub — V1
+# HPL2 Toolhub — V1.1
 
-**HPL2 Toolhub** is a modern, unified editor suite for **Amnesia: The Dark Descent** (HPL2 Engine) on **Linux (64-bit)** and **Windows**. It brings the **Level Editor**, **Model Editor**, **Material Editor**, and **Particle Editor** together into a single fast, tabbed application with a modernized dark studio UI and dozens of workflow quality-of-life upgrades.
+**HPL2 Toolhub** is a modern, unified 5-tab editor suite for **Amnesia: The Dark Descent** (HPL2 Engine) on **Linux (64-bit)** and **Windows**. It brings the **Level Editor**, **Model Editor**, **Material Editor**, **Particle Editor**, and a built-in **Script Editor** together into a single fast, customizable studio application.
 
 > Built from the open-source Frictional Games HPL2 / *Amnesia: The Dark Descent* source code (GPLv3).
 
 ---
 
-## Highlights & Features (V1)
+## Highlights & Features (V1.1)
 
-### Unified 64-Bit Studio Suite
-- **All 4 HPL2 Editors in One Window** — Switch seamlessly between **Level Editor**, **Model Editor**, **Material Editor**, and **Particle Editor** using top studio tabs (`1`–`4` or click) with shared OpenGL/resource caches.
-- **Native 64-bit Linux (`x86_64`)** — Rebuilt cleanly for modern 64-bit Linux systems with no 32-bit multilib headaches.
-- **Modern Dark UI & HiDPI Crispness** — Redesigned dark studio theme, high-resolution Inter bitmap typography, 64×64 vector-rendered toolbar icons with labeled side buttons, modern checkboxes, and zero overlapping panels.
-- **Live Window Resizing & UI Scaling** — Drag window corners or maximize like any modern desktop app, and switch UI scale on the fly between **`1x`**, **`1.25x`**, and **`1.5x`**.
+### Unified 5-Tab Studio Suite & Custom Themes
+- **All 5 Tools in One Window** — Switch seamlessly between **Level Editor**, **Model Editor**, **Material Editor**, **Particle Editor**, and **Script Editor** (`Ctrl+1`–`Ctrl+5` or top tab bar) with shared OpenGL/resource caches.
+- **Integrated AngelScript Editor (`Ctrl+5`)** — Automatically opens/creates the matching `.hps` script whenever you open or save a `.map` in the Level Editor. Includes AngelScript syntax highlighting, real HPL2 compiler checking (`F7`) against all 261 Amnesia functions, `Ctrl+F` Find bar, live **Map Objects** sidebar (double-click to insert `"object_name"`), and a searchable **Script API** browser with callback snippets.
+- **11 Built-In Themes + Custom Theme Builder & Sharing** — Click **Settings** in the top bar to switch live between Dark, Light, Color, and Liminal Monochrome themes, customize all 6 palette colors with the HSV picker, and **Save / Export / Import** shareable `.ththeme` files. Choose from 6 bundled coding fonts for the Script Editor.
+- **Native 64-bit Linux (`x86_64`) & Windows** — Drag-to-resize/maximize OS window support, live **`1x` / `1.25x` / `1.5x`** UI scaling, crisp HiDPI Inter fonts, and 64×64 studio icons.
 - **Expanded Material Editor Workspace** — Large right-side live preview pane freeing ample room for texture units, blending, and material properties.
 
 ### Level & Model Editor Workflow Upgrades
+- **SwingDoor Live `OpenAmount` Preview** — Preview partially opened SwingDoors directly inside the Level Editor viewport around their real `<JointHinge>` pivots as you adjust `OpenAmount`.
+- **Model Editor Multi-Joint Splitter & Compound Packager** — Split models mixing multiple joint types (e.g., slide drawers + swing doors) into standalone `.msh`/`.ent` assets and an importable Level Editor `.expobj` Compound.
 - **Blender-Style Face Scaling & Corner Vertex Snapping** — Drag any face of a collision shape or area directly while the opposite side stays anchored (hold `Ctrl` to scale symmetrically). Hold `Shift` while scaling faces or moving shapes/areas to snap corners to the nearest mesh vertex with a live snap guide line and hover midpoint indicator.
 - **Model Editor Submesh Physics Tools** — One-click **Fit to Mesh** (Box, Sphere, Cylinder, Capsule with `Auto/X/Y/Z` axis choice), **Create Body from Submesh** (fits shape, creates body, and attaches submesh in one step), and **Center on Submesh**.
 - **Thumbnail Grid / List View Toggle** — Switch any visual browser (**Static Objects**, **Entities**, and **Primitives** materials) between compact text list view and a scrollable **2-column thumbnail grid** (`Grid` button) with lazy loading, hover tooltips, favorite badges, and instant search filtering.
@@ -42,11 +44,11 @@
 ## Quick Start (Prebuilt Release)
 
 ### Linux (`x86_64`)
-1. Download `HPL2_Toolhub_V1-linux-x86_64.tar.gz` from the **[GitHub Releases](../../releases)** page.
+1. Download `HPL2_Toolhub_V1.1-linux-x86_64.tar.gz` from the **[GitHub Releases](../../releases)** page.
 2. Extract it anywhere you like:
    ```bash
-   tar -xzf HPL2_Toolhub_V1-linux-x86_64.tar.gz
-   cd HPL2_Toolhub_V1-linux-x86_64
+   tar -xzf HPL2_Toolhub_V1.1-linux-x86_64.tar.gz
+   cd HPL2_Toolhub_V1.1-linux-x86_64
    ```
 3. Launch Toolhub:
    ```bash
@@ -58,7 +60,7 @@
    ```
 
 ### Windows
-1. Download `HPL2_Toolhub_V1-windows-x86.zip` from the **[GitHub Releases](../../releases)** page and extract it anywhere.
+1. Download `HPL2_Toolhub_V1.1-windows-x86.zip` from the **[GitHub Releases](../../releases)** page and extract it anywhere.
 2. Double-click **`run_toolhub.bat`**.
    - It automatically detects Steam, GOG, and Epic installations of *Amnesia: The Dark Descent* — or pops up a Windows folder picker dialog (and saves your choice to `%APPDATA%\HPL2_Toolhub\gamedir.txt`).
    - It automatically loads Amnesia's bundled HPL2 DLLs (`SDL2.dll`, `DevIL.dll`, `Newton.dll`, `OpenAL32.dll`, etc.) directly from your game installation.
@@ -95,9 +97,9 @@ Then launch it:
 
 ### Packaging a Portable Release Archive
 ```bash
-./scripts/package_release.sh V1
+./scripts/package_release.sh V1.1
 ```
-Produces `dist/HPL2_Toolhub_V1-linux-x86_64.tar.gz` and its `.sha256` checksum.
+Produces `dist/HPL2_Toolhub_V1.1-linux-x86_64.tar.gz` and its `.sha256` checksum.
 
 ---
 
@@ -105,7 +107,10 @@ Produces `dist/HPL2_Toolhub_V1-linux-x86_64.tar.gz` and its `.sha256` checksum.
 
 | Action | Shortcut |
 |---|---|
-| Switch Editor Tab | Click top tab bar |
+| Switch Editor Tab | `Ctrl + 1` – `Ctrl + 5` or click top tab bar |
+| Open Themes & Settings | Click **`Settings`** in top header bar |
+| Script Editor: Save / Find / Check Script | `Ctrl + S` / `Ctrl + F` / `F7` |
+| Script Editor: Toggle Line Comment | `Ctrl + /` |
 | Rotate placement object (fine) | `Q` / `W` |
 | Rotate placement object (±90°) | `Shift + Q` / `Shift + W` |
 | Face scale (symmetric) | Drag shape/area face + hold `Ctrl` |

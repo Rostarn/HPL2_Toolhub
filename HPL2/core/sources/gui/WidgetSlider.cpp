@@ -261,6 +261,12 @@ namespace hpl {
 			mpGfxBackground = mpSkin->GetGfx(eGuiSkinGfx_SliderHoriBackground);
 		}
 
+		for(int i=0; i<2; ++i)
+		{
+			if(mvButtons[i])
+				mvButtons[i]->SetImage(mvGfxArrow[i], false);
+		}
+
 		mfButtonSize = mpSkin->GetAttribute(eGuiSkinAttribute_SliderButtonSize).x;
 	}
 

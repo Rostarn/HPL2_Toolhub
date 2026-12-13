@@ -172,6 +172,8 @@ public:
 	virtual void OnEditorPostInitLayout(iEditorBase* apEditor) = 0;
 	virtual void OnEditorResized(iEditorBase* apEditor) {}
 	virtual void OnEditorRequestExit(iEditorBase* apEditor) = 0;
+	virtual void OnEditorFileChanged(iEditorBase* apEditor, const tWString& asFilename) {}
+	virtual iEditorBase* GetToolhubEditor(int alTabIdx) { return NULL; }
 	virtual cGuiGfxElement* LoadEditorIcon(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0) { return NULL; }
 };
 
@@ -216,6 +218,7 @@ public:
 		mbToolhubManaged = (apHost != NULL);
 	}
 	bool IsToolhubManaged() const { return mbToolhubManaged; }
+	iToolhubHost* GetToolhubHost() const { return mpToolhubHost; }
 	float GetTopOffset() const { return mfTopOffset; }
 	float GetUiScale() const { return mfUiScale; }
 	const tString& GetInstanceName() const { return msInstanceName; }
