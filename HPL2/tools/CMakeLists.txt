@@ -8,10 +8,13 @@ find_file(TOOLINFO_PLIST Tool-Info.plist
 mark_as_advanced(TOOLINFO_PLIST)
 
 function(AddToolTarget target)
-    add_executable(${target} MACOSX_BUNDLE
+    add_executable(${target} MACOSX_BUNDLE WIN32
         ${ARGN}
     )
     target_link_libraries(${target} HPL2)
+    if(MSVC)
+        target_link_options(${target} PRIVATE /SAFESEH:NO)
+    endif()
 
     set_target_properties(${target} PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${TOOLINFO_PLIST}"

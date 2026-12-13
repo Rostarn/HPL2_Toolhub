@@ -32,7 +32,10 @@
 
 #include "../../LuxBasePersonal.h"
 
-#ifndef WIN32
+#ifdef WIN32
+#include <windows.h>
+#include <direct.h>
+#else
 #include <unistd.h>
 #include <limits.h>
 #endif
@@ -309,13 +312,26 @@ void cToolhubApp::InitEngine()
 #endif
 
 	// Register bundled HPL2_Toolhub assets (modern HiDPI Inter fonts & 64x64 studio icons)
-#ifndef WIN32
+	tString sBinDir;
+#ifdef WIN32
+	char sExePath[MAX_PATH];
+	DWORD lLen = GetModuleFileNameA(NULL, sExePath, MAX_PATH);
+	if(lLen > 0 && lLen < MAX_PATH)
+	{
+		sExePath[lLen] = '\0';
+		sBinDir = cString::GetFilePath(tString(sExePath));
+	}
+#else
 	char sExePath[PATH_MAX];
 	ssize_t lLen = readlink("/proc/self/exe", sExePath, sizeof(sExePath) - 1);
 	if(lLen > 0)
 	{
 		sExePath[lLen] = '\0';
-		tString sBinDir = cString::GetFilePath(tString(sExePath));
+		sBinDir = cString::GetFilePath(tString(sExePath));
+	}
+#endif
+	if(!sBinDir.empty())
+	{
 		tWString sFontsDir = cString::To16Char(sBinDir + "../assets/fonts");
 		if(cPlatform::FolderExists(sFontsDir))
 		{
@@ -342,7 +358,6 @@ void cToolhubApp::InitEngine()
 				mpEngine->GetResources()->AddResourceDir(sLocalIcons, true);
 		}
 	}
-#endif
 
 	mpEngine->SetLimitFPS(false);
 	mpEngine->SetWaitIfAppOutOfFocus(true);
@@ -366,12 +381,14 @@ bool cToolhubApp::Init(const tString& asCommandLine)
 	// If a game directory was provided (via --gamedir or config), switch to it
 	if(!msGameDir.empty())
 	{
-#ifndef WIN32
+#ifdef WIN32
+		if(_chdir(msGameDir.c_str()) != 0)
+#else
 		if(chdir(msGameDir.c_str()) != 0)
+#endif
 		{
 			Warning("HPL2_Toolhub: Failed to chdir to GameDir '%s'\n", msGameDir.c_str());
 		}
-#endif
 	}
 
 	Log("=====================================================\n");

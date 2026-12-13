@@ -1,0 +1,68 @@
+name: Build Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version label (e.g. V1)"
+        required: false
+        default: "V1"
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract HPL2 dependencies
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "HPL2/dependencies.zip" -DestinationPath "HPL2" -Force
+
+      - name: Configure CMake (MSVC Win32)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A Win32
+
+      - name: Build HPL2_Toolhub (Release)
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --target HPL2_Toolhub --parallel
+
+      - name: Package Windows Release Zip
+        shell: pwsh
+        run: |
+          $ver = "${{ github.event.inputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($ver)) { $ver = "V1" }
+          $pkgName = "HPL2_Toolhub_${ver}-windows-x86"
+          $distDir = Join-Path (Get-Location) "dist"
+          $stageDir = Join-Path $distDir $pkgName
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+          $exe = Get-ChildItem -Path "build" -Recurse -Filter "HPL2_Toolhub.exe" | Select-Object -First 1
+          if (-not $exe) { throw "HPL2_Toolhub.exe not found in build output!" }
+          Copy-Item $exe.FullName -Destination (Join-Path $stageDir "HPL2_Toolhub.exe")
+          Copy-Item "assets" -Destination $stageDir -Recurse
+          Copy-Item "run_toolhub.bat" -Destination $stageDir
+          Copy-Item "README.md" -Destination $stageDir
+          Copy-Item "CHANGELOG.md" -Destination $stageDir
+          Copy-Item "LICENSE" -Destination $stageDir
+
+          $zipPath = Join-Path $distDir "${pkgName}.zip"
+          Compress-Archive -Path $stageDir -DestinationPath $zipPath -Force
+
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          "$hash  ${pkgName}.zip" | Out-File -FilePath "${zipPath}.sha256" -Encoding ascii -NoNewline
+          Get-ChildItem $distDir -Filter "*.zip*"
+
+      - name: Upload Windows Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HPL2_Toolhub-windows-x86
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256

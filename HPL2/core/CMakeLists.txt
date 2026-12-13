@@ -40,12 +40,40 @@ ELSEIF(LINUX)
         SET(PRIVATE_LIB_SUFFIX "lib/linux/lib")
     endif()
     SET(PRIVATE_LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../dependencies CACHE PATH "")
+ELSEIF(WIN32)
+    SET(PRIVATE_LIB_SUFFIX "lib/win32")
+    SET(PRIVATE_LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../dependencies CACHE PATH "")
 ENDIF()
 
 OPTION(USE_SDL2 "Use SDL2 instead of SDL1.2" ON)
 OPTION(USE_FBX "Enable FBX mesh loader (requires Autodesk FBX SDK 2012)" OFF)
 
-add_subdirectory(../dependencies/OALWrapper OALWrapper)
+IF(WIN32)
+    # Build OALWrapper directly using bundled Win32 libs & headers
+    file(GLOB oalwrapper_sources
+        "${CMAKE_CURRENT_SOURCE_DIR}/../dependencies/OALWrapper/sources/*.cpp"
+    )
+    add_library(OALWrapper STATIC ${oalwrapper_sources})
+    set(OALWRAPPER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../dependencies/OALWrapper/include")
+    target_include_directories(OALWrapper
+        PUBLIC "${OALWRAPPER_INCLUDE_DIR}"
+        PRIVATE "${DEP_INCLUDE_DIR}"
+        PRIVATE "${DEP_INCLUDE_DIR}/SDL2"
+        PRIVATE "${DEP_INCLUDE_DIR}/AL"
+    )
+    if(USE_SDL2)
+        target_compile_definitions(OALWrapper PUBLIC USE_SDL2)
+    endif()
+    target_link_libraries(OALWrapper
+        "${DEP_LIB_DIR}/libvorbisfile.lib"
+        "${DEP_LIB_DIR}/libvorbis.lib"
+        "${DEP_LIB_DIR}/libogg.lib"
+        "${DEP_LIB_DIR}/OpenAL32.lib"
+        "${DEP_LIB_DIR}/SDL2.lib"
+    )
+ELSE()
+    add_subdirectory(../dependencies/OALWrapper OALWrapper)
+ENDIF()
 
 SET(HPL2_DEFINES
     PUBLIC $<$<BOOL:${USE_SDL2}>:USE_SDL2>
@@ -62,6 +90,12 @@ set(HPL2_INCLUDES
     PRIVATE ${OALWRAPPER_INCLUDE_DIR}
     PUBLIC ../dependencies/include
 )
+IF(WIN32)
+    list(APPEND HPL2_INCLUDES
+        PUBLIC ../dependencies/include/SDL2
+        PUBLIC ../dependencies/include/AL
+    )
+ENDIF()
 
 IF(LINUX)
     add_library(binreloc STATIC ../dependencies/sources/binreloc/binreloc.c)
@@ -179,6 +213,18 @@ ELSEIF(LINUX)
         sources/impl/PlatformUnix.cpp
         sources/impl/PlatformSDL.cpp
     )
+ELSEIF(WIN32)
+    LIST(REMOVE_ITEM impl_sources
+        sources/impl/MutexSDL.cpp
+        sources/impl/ThreadSDL.cpp
+    )
+    LIST(APPEND impl_sources
+        sources/impl/PlatformWin32.cpp
+        sources/impl/MutexWin32.cpp
+        sources/impl/ThreadWin32.cpp
+        sources/impl/GamepadXInput.cpp
+        sources/impl/PBuffer.cpp
+    )
 ENDIF()
 
 # Setup buildID source
@@ -187,6 +233,8 @@ IF(APPLE)
     SET(BUILDID_SUFFIX MacOSX)
 ELSEIF(LINUX)
     SET(BUILDID_SUFFIX Linux)
+ELSEIF(WIN32)
+    SET(BUILDID_SUFFIX Win32)
 ELSE()
     message(FATAL_ERROR "Unknown platform")
 ENDIF()
@@ -198,17 +246,22 @@ find_file(BUILDID_BIN buildcounter.pl
 mark_as_advanced(BUILDID_SUFFIX BUILDID_BIN)
 
 function(GenerateBuildID outvar idname includedir sourcedir)
-    add_custom_command(
-        OUTPUT
-            ${sourcedir}/BuildID_${idname}_${BUILDID_SUFFIX}.cpp
-            ${includedir}/BuildID_${idname}.h
-        COMMAND
-            perl ${BUILDID_BIN}
-        ARGS
-            ${idname} ${includedir} ${sourcedir}
-    )
-    set(${outvar} ${sourcedir}/BuildID_${idname}_${BUILDID_SUFFIX}.cpp
-            ${includedir}/BuildID_${idname}.h PARENT_SCOPE)
+    if(WIN32 AND EXISTS "${sourcedir}/BuildID_${idname}_${BUILDID_SUFFIX}.cpp")
+        set(${outvar} ${sourcedir}/BuildID_${idname}_${BUILDID_SUFFIX}.cpp
+                ${includedir}/BuildID_${idname}.h PARENT_SCOPE)
+    else()
+        add_custom_command(
+            OUTPUT
+                ${sourcedir}/BuildID_${idname}_${BUILDID_SUFFIX}.cpp
+                ${includedir}/BuildID_${idname}.h
+            COMMAND
+                perl ${BUILDID_BIN}
+            ARGS
+                ${idname} ${includedir} ${sourcedir}
+        )
+        set(${outvar} ${sourcedir}/BuildID_${idname}_${BUILDID_SUFFIX}.cpp
+                ${includedir}/BuildID_${idname}.h PARENT_SCOPE)
+    endif()
 endfunction()
 
 GenerateBuildID(version_source
@@ -245,16 +298,27 @@ source_group("Platform" REGULAR_EXPRESSION "\\/impl\\/Platform.+")
 
 # setup libs
 
-FindPrebuiltLibrary(NEWTON_LIBRARY Newton)
-FindPrebuiltLibrary(ANGELSCRIPT_LIBRARY angelscript)
-if(USE_FBX)
-    FindPrebuiltLibrary(FBX_LIBRARY fbxsdk-2012.2-static)
-else()
+if(WIN32)
+    set(NEWTON_LIBRARY "${DEP_LIB_DIR}/newton.lib")
+    set(ANGELSCRIPT_LIBRARY "${DEP_LIB_DIR}/angelscript.lib")
     set(FBX_LIBRARY "")
+    set(GLEW_LIBRARY "${DEP_LIB_DIR}/glew32.lib")
+    set(THEORA_LIBRARY "${DEP_LIB_DIR}/libtheora.lib")
+    set(DEVIL_LIBRARY "${DEP_LIB_DIR}/DevIL.lib")
+    set(ZLIB_LIBRARY "${DEP_LIB_DIR}/zlibwapi.lib")
+else()
+    FindPrebuiltLibrary(NEWTON_LIBRARY Newton)
+    FindPrebuiltLibrary(ANGELSCRIPT_LIBRARY angelscript)
+    if(USE_FBX)
+        FindPrebuiltLibrary(FBX_LIBRARY fbxsdk-2012.2-static)
+    else()
+        set(FBX_LIBRARY "")
+    endif()
+    FindPrebuiltLibrary(GLEW_LIBRARY GLEW)
+    FindPrebuiltLibrary(THEORA_LIBRARY theora)
+    FindPrebuiltLibrary(DEVIL_LIBRARY IL)
+    set(ZLIB_LIBRARY z)
 endif()
-FindPrebuiltLibrary(GLEW_LIBRARY GLEW)
-FindPrebuiltLibrary(THEORA_LIBRARY theora)
-FindPrebuiltLibrary(DEVIL_LIBRARY IL)
 
 find_package(OpenGL)
 mark_as_advanced(NEWTON_LIBRARY ANGELSCRIPT_LIBRARY FBX_LIBRARY GLEW_LIBRARY THEORA_LIBRARY DEVIL_LIBRARY)
@@ -290,6 +354,27 @@ elseif(APPLE)
         iconv ${SC_LIBRARY}
         ${COCOA_LIBRARY}
     )
+elseif(WIN32)
+    set(PLATFORM_LIBS
+        "${DEP_LIB_DIR}/XInput.lib"
+        user32
+        gdi32
+        shell32
+        winmm
+        wsock32
+        comctl32
+        wininet
+        dbghelp
+        advapi32
+        ole32
+        version
+        imm32
+        setupapi
+        shlwapi
+    )
+    if(MSVC)
+        list(APPEND PLATFORM_LIBS legacy_stdio_definitions)
+    endif()
 endif()
 
 target_link_libraries(HPL2
@@ -300,7 +385,7 @@ target_link_libraries(HPL2
     ${GLEW_LIBRARY}
     ${THEORA_LIBRARY}
     ${DEVIL_LIBRARY}
-    z
+    ${ZLIB_LIBRARY}
     ${FBX_LIBRARY}
     ${PLATFORM_LIBS}
 )
