@@ -377,6 +377,10 @@ elseif(WIN32)
     endif()
 endif()
 
+if(WIN32)
+    target_link_directories(HPL2 PUBLIC "${DEP_LIB_DIR}")
+endif()
+
 target_link_libraries(HPL2
     OALWrapper # also pulls in ogg,vorbis,SDL
     ${NEWTON_LIBRARY}

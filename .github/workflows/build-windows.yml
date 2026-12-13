@@ -46,6 +46,8 @@ jobs:
           $exe = Get-ChildItem -Path "build" -Recurse -Filter "HPL2_Toolhub.exe" | Select-Object -First 1
           if (-not $exe) { throw "HPL2_Toolhub.exe not found in build output!" }
           Copy-Item $exe.FullName -Destination (Join-Path $stageDir "HPL2_Toolhub.exe")
+          $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter "dumpbin.exe" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "Hostx64\\x86" } | Select-Object -First 1
+          if ($dumpbin) { & $dumpbin.FullName /DEPENDENTS $exe.FullName }
           Copy-Item "assets" -Destination $stageDir -Recurse
           Copy-Item "run_toolhub.bat" -Destination $stageDir
           Copy-Item "README.md" -Destination $stageDir
