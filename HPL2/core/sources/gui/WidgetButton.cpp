@@ -143,6 +143,28 @@ namespace hpl {
 		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 		bool bIconAndText = (bModern && mpImage != NULL && msText.empty() == false);
 
+		float fIconX = 0.0f;
+		float fTextX = 0.0f;
+		if(bIconAndText)
+		{
+			const float fImgW = mpImage->GetImageSize().x;
+			if(fImgW <= 15.5f && mpDefaultFontType != NULL)
+			{
+				const float fGap = 5.0f;
+				const float fTextW = mpDefaultFontType->GetLength(mvDefaultFontSize, msText.c_str());
+				const float fTotalW = fImgW + fGap + fTextW;
+				fIconX = cMath::Max(6.0f, floorf((mvSize.x - fTotalW) * 0.5f));
+				fTextX = fIconX + fImgW + fGap;
+			}
+			else
+			{
+				const float fPadX = (mvSize.x < 78.0f) ? 6.0f : 9.0f;
+				const float fGap = (mvSize.x < 78.0f) ? 4.0f : 8.0f;
+				fIconX = fPadX;
+				fTextX = fPadX + fImgW + fGap;
+			}
+		}
+
 		////////////////////////////////
 		// Image
 		if(mpImage)
@@ -150,9 +172,8 @@ namespace hpl {
 			cColor color = IsEnabled() ? cColor(1) : cColor(1, bModern ? 0.34f : 0.2f);
 			if(bIconAndText)
 			{
-				float fPadX = (mvSize.x < 78.0f) ? 6.0f : 9.0f;
 				mpSet->DrawGfx( mpImage, GetGlobalPosition() +
-								cVector3f(	fPadX,
+								cVector3f(	fIconX,
 											mvSize.y/2 - mpImage->GetImageSize().y/2, 0.2f) + vOffset,
 								-1,
 								color
@@ -185,9 +206,6 @@ namespace hpl {
 
 			if(bIconAndText)
 			{
-				float fPadX = (mvSize.x < 78.0f) ? 6.0f : 9.0f;
-				float fGap = (mvSize.x < 78.0f) ? 4.0f : 8.0f;
-				float fTextX = fPadX + mpImage->GetImageSize().x + fGap;
 				DrawDefaultText( msText, GetGlobalPosition() +
 								cVector3f(fTextX, mvSize.y/2 - mvDefaultFontSize.y/2, 0.5f) + vOffset,
 								eFontAlign_Left, textCol);

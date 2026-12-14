@@ -524,9 +524,43 @@ namespace
 		return sqrtf((px - projX) * (px - projX) + (py - projY) * (py - projY));
 	}
 
+	struct sCachedSkinTex
+	{
+		cGuiGfxElement* mpElem;
+		iTexture* mpTex;
+		int mlW;
+		int mlH;
+		bool mbMipMaps;
+	};
+	static cEngine* gCachedTexEngine = NULL;
+	static std::vector<sCachedSkinTex> gSkinTexPool;
+	static size_t gSkinTexSeq = 0;
+	static std::map<tString, cGuiGfxElement*> gIconCache;
+
 	cGuiGfxElement* MakeTextureGfx(cEngine* apEngine, int w, int h, const std::vector<unsigned char>& vPixels,
 								   const cVector2f& avDisplaySize = cVector2f(-1, -1), bool abMipMaps = false)
 	{
+		if(gCachedTexEngine != apEngine)
+		{
+			gCachedTexEngine = apEngine;
+			gSkinTexPool.clear();
+			gIconCache.clear();
+		}
+
+		cVector2f vSize = (avDisplaySize.x > 0 && avDisplaySize.y > 0) ? avDisplaySize : cVector2f((float)w, (float)h);
+
+		if(gSkinTexSeq < gSkinTexPool.size())
+		{
+			sCachedSkinTex& slot = gSkinTexPool[gSkinTexSeq++];
+			if(slot.mpTex && slot.mpElem && slot.mlW == w && slot.mlH == h && slot.mbMipMaps == abMipMaps)
+			{
+				slot.mpTex->CreateFromRawData(cVector3l(w, h, 1), ePixelFormat_RGBA, const_cast<unsigned char*>(&vPixels[0]));
+				slot.mpElem->SetImageSize(vSize);
+				slot.mpElem->SetActiveSize(vSize);
+				return slot.mpElem;
+			}
+		}
+
 		cGraphics* pGfx = apEngine->GetGraphics();
 		cGui* pGui = apEngine->GetGui();
 
@@ -539,9 +573,26 @@ namespace
 		pTex->CreateFromRawData(cVector3l(w, h, 1), ePixelFormat_RGBA, const_cast<unsigned char*>(&vPixels[0]));
 
 		cGuiGfxElement* pElem = pGui->CreateGfxTexture(pTex, false, eGuiMaterial_Alpha, cColor(1, 1), true);
-		cVector2f vSize = (avDisplaySize.x > 0 && avDisplaySize.y > 0) ? avDisplaySize : cVector2f((float)w, (float)h);
 		pElem->SetImageSize(vSize);
 		pElem->SetActiveSize(vSize);
+
+		sCachedSkinTex entry;
+		entry.mpElem = pElem;
+		entry.mpTex = pTex;
+		entry.mlW = w;
+		entry.mlH = h;
+		entry.mbMipMaps = abMipMaps;
+		if(gSkinTexSeq > gSkinTexPool.size())
+			gSkinTexPool.push_back(entry);
+		else if(gSkinTexSeq == gSkinTexPool.size())
+		{
+			gSkinTexPool.push_back(entry);
+			++gSkinTexSeq;
+		}
+		else
+		{
+			gSkinTexPool[gSkinTexSeq - 1] = entry;
+		}
 		return pElem;
 	}
 
@@ -1017,6 +1068,13 @@ cGuiGfxElement* cToolhubTheme::LoadHiDpiIcon(cEngine* apEngine, const tString& a
 	if(apEngine == NULL)
 		return NULL;
 
+	if(gCachedTexEngine != apEngine)
+	{
+		gCachedTexEngine = apEngine;
+		gSkinTexPool.clear();
+		gIconCache.clear();
+	}
+
 	cResources* pRes = apEngine->GetResources();
 	cGraphics* pGfx = apEngine->GetGraphics();
 	cGui* pGui = apEngine->GetGui();
@@ -1026,6 +1084,16 @@ cGuiGfxElement* cToolhubTheme::LoadHiDpiIcon(cEngine* apEngine, const tString& a
 		sFileName += ".png";
 	else
 		sFileName = cString::SetFileExt(sFileName, "png");
+
+	char keyBuf[256];
+	snprintf(keyBuf, sizeof(keyBuf), "%s|%.2f,%.2f|%.2f,%.2f,%.2f",
+		cString::ToLowerCase(sFileName).c_str(),
+		avDisplaySize.x, avDisplaySize.y,
+		avOffset.x, avOffset.y, avOffset.z);
+	tString sCacheKey(keyBuf);
+	std::map<tString, cGuiGfxElement*>::iterator itCache = gIconCache.find(sCacheKey);
+	if(itCache != gIconCache.end())
+		return itCache->second;
 
 	tWString sPath = pRes->GetFileSearcher()->GetFilePath(sFileName);
 	if(sPath.empty())
@@ -1053,6 +1121,7 @@ cGuiGfxElement* cToolhubTheme::LoadHiDpiIcon(cEngine* apEngine, const tString& a
 	pElem->SetImageSize(avDisplaySize);
 	pElem->SetActiveSize(avDisplaySize);
 	pElem->SetOffset(avOffset);
+	gIconCache[sCacheKey] = pElem;
 	return pElem;
 }
 
@@ -1072,6 +1141,8 @@ void cToolhubTheme::ApplyThemeByIndex(cEngine* apEngine, cGuiSkin* apSkin, int a
 {
 	if(apEngine == NULL || apSkin == NULL)
 		return;
+
+	gSkinTexSeq = 0;
 
 	EnsurePalettesInitialized();
 	if(alIndex < 0 || alIndex >= GetTotalThemeCount())

@@ -1,5 +1,32 @@
 # Changelog
 
+## HPL2_Toolhub V1.2 (`v1.2.0`) — Visual Lang Editor, Project Overview & Studio Polish
+
+Major expansion turning **HPL2 Toolhub** into a **7-tab unified studio** with a dedicated zero-`[br]` `.lang` editor, full Custom Story Project Overview hub, upgraded Doorframe Auto-Placer, crisp HiDPI icons across all tabs & major buttons, and a comprehensive cross-platform stability & performance sweep.
+
+### New 6th Tab — Visual Lang Editor (`Ctrl+6`)
+- **Zero-`[br]` Plain-Text Authoring** — Write or paste multi-line text directly from any external editor; newlines auto-convert to `[br]` on save, smart quotes/em-dashes/ellipses sanitize automatically to Amnesia-safe characters, and `[new_page]` renders as a clean visual page-break divider.
+- **Paired Entry Editing & Live XML Preview** — Notes (`Note_X_Name` + `Note_X_Text`), Diaries (`Diary_X_Name1` + `Diary_X_Text1`), and Inventory Items/Keys (`ItemName_X` + `ItemDesc_X`) edit Title/Name and Body/Description together on one screen with a live auto-converted XML preview strip.
+- **Animated `Visual <-> Raw XML` Pill Toggle Switch** — Flip seamlessly between the 3-column Visual Editor and a full-width, syntax-highlighted monospace **Raw `.lang` XML** editor with line numbers, validation, and one-click **Format XML**.
+- **Live Map & Script Auto-Detector** — Scans the currently open Level Editor map in real time (even before saving!) for Notes, Diaries, Items/Keys, Level Doors, Locked Door messages, Sign/Examine areas, and Emotion Stones, plus `.hps` script calls (`SetMessage`, `AddQuest`, `GiveHint`, `SetDeathHint`, `AddNote`, `AddDiary`). Shows `[OK]`, `[NEW]`, or `[UNSET]` status with 1-click **Add / Auto-Bind** and **Add All Missing**.
+
+### New 7th Tab — Project Overview (`Ctrl+7`)
+- **Custom Story Project Hub** — Browse all Custom Stories in one dashboard, create brand-new stories (with starter `.map`, `.hps`, `custom_story_settings.cfg`, `extra_english.lang`, and standard asset folders), generate paired `.map` + `.hps` files in one click, duplicate/delete maps, set StartMap, and clean stale `.map_cache` files.
+- **Story Settings, Health Checker & Asset Browser** — Edit `custom_story_settings.cfg` and story description safely via TinyXML, auto-detect `PlayerStartArea` names, run live Story Health Checks, and double-click any `.map`, `.ent`, `.mat`, `.ps`, `.hps`, or `.lang` file to open it directly in its matching Toolhub tab.
+
+### Doorframe Auto-Placer & Studio UI Polish
+- **Upgraded Doorframe Auto-Placer** — Added `wall_door_frame_elevator` (`elevator_door`, `+0.5` Y), `wall_door_frame_large` (`safety_large_vert`, `level_wood_double` with `Scale X 1.15`), `safety_normal_vert`, and calibrated per-door Y offsets across Castlebase, Cellarbase (`+0.05` Y), Dungeonbase, and Mansionbase. Keeps the doorframe selected after placement, adds live **Rotate Door 180°** inside the frame, and instantly **replaces** the door when picking another option from the dropdown.
+- **Upper-Right Active File Indicator on All 7 Tabs** — Displays the currently open relative file path and `*` unsaved marker consistently across Level, Model, Material, Particle, Script, Lang, and Project tabs.
+- **33 New 64×64 HiDPI UI Icons** — Crisp duotone icons attached to all 7 top-bar tabs, Settings, Reload Assets, and major action buttons in Project Overview, Script Editor, Lang Editor, and Settings.
+
+### Stability, Performance & Cross-Platform Bug Fixes
+- Eliminated GPU texture leaks during live theme switching and icon loading via HiDPI icon caching and in-place procedural texture reuse.
+- Fixed Windows Material Editor empty-path crash (`PlatformWin32`), custom story `.mat` & root directory resource registration, and European **AltGr** keyboard input in Script & Lang editors.
+- Fixed ListBox auto-scroll-to-top jump on click, Project Overview use-after-free & New Story modal closing, Script Editor `ToggleLineComment` OOB crash, blinking caret, and AngelScript validator duplicate registrations.
+- Fixed top tab-bar responsive layout thresholds at `1.25x`/`1.5x` UI scaling, Settings viewport clamping, and UTF-8 boundary safety in the Lang Editor.
+
+---
+
 ## HPL2_Toolhub V1.1 (`v1.1.0`) — Script Editor, Themes & Studio Expansion
 
 Major feature update expanding **HPL2 Toolhub** into a **5-tab unified studio** with an integrated AngelScript IDE, full Dark/Light/Custom theming with shareable `.ththeme` files, live SwingDoor preview, and Model Editor multi-joint packaging.

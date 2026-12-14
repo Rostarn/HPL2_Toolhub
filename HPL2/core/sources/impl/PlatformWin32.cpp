@@ -249,21 +249,23 @@ namespace hpl {
 	{
 		//these windows functions only works with "\".. sucks ...
 		tWString sDir = cString::ReplaceCharToW(asDir,_W("/"),_W("\\"));
+		if(sDir.empty())
+			return;
 
 		int lLastMaskAsteriskPos = cString::GetLastStringPosW(asMask, _W("*"));
 		tWString sMaskExt = cString::ToLowerCaseW(cString::SubW(asMask,lLastMaskAsteriskPos+2));
 		bool bMaskNotNull = (sMaskExt!=_W(""));
 
 		//Get the search string
-		wchar_t sSpec[256];
+		wchar_t sSpec[1024];
 		wchar_t end = sDir[sDir.size()-1];
 
 		if(end == _W('\\') || end== _W('/'))
-			swprintf(sSpec,256,_W("%s%s"),sDir.c_str(),asMask.c_str());
+			swprintf(sSpec,1024,_W("%s%s"),sDir.c_str(),asMask.c_str());
 		else
 		{
 			//these windows functions only works with "\".. sucks ...
-			swprintf(sSpec,256,_W("%s\\%s"),sDir.c_str(),asMask.c_str());
+			swprintf(sSpec,1024,_W("%s\\%s"),sDir.c_str(),asMask.c_str());
 		}
 
 		//The needed structs

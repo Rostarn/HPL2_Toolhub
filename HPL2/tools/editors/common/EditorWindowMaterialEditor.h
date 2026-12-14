@@ -279,6 +279,7 @@ protected:
 	void UpdateUVAnimInputs();
 
 	void SetWindowCaption(const tWString& asCaption);
+	void UpdateActiveFileLabel();
 	void UpdateStandAloneLayout();
 
 
@@ -324,6 +325,7 @@ protected:
 	cWidgetMenuItem* mpMenuSaveAs;
 	cWidgetMenuItem* mpMenuExit;
 	cWidgetMainMenu* mpStandAloneMenu;
+	cWidgetLabel* mpLblActiveFile;
 	cWidgetFrame* mpContentScrollFrame;
 	cWidgetGroup* mpGPreview;
 	cWidgetGroup* mpGGeneral;

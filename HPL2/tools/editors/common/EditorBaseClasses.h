@@ -174,6 +174,8 @@ public:
 	virtual void OnEditorRequestExit(iEditorBase* apEditor) = 0;
 	virtual void OnEditorFileChanged(iEditorBase* apEditor, const tWString& asFilename) {}
 	virtual iEditorBase* GetToolhubEditor(int alTabIdx) { return NULL; }
+	virtual void OpenFileInToolhub(const tWString& asFilename) {}
+	virtual tString GetToolhubVersion() const { return "1.2"; }
 	virtual cGuiGfxElement* LoadEditorIcon(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0) { return NULL; }
 };
 
@@ -243,6 +245,7 @@ public:
 
 	void Reset();
 	void Load();
+	void LoadFile(const tWString& asFilename);
 	void Save();
 	void Exit();
 
@@ -452,6 +455,8 @@ protected:
 	// Own functions
 	void InitInput();
 	void InitLayout();
+	void UpdateActiveFileLabel();
+	void UpdateActiveFileLabelLayout();
 
 	void LoadConfig();
 	void SaveConfig();
@@ -590,6 +595,7 @@ protected:
 	cVector2f mvScreenSize;
 	cWidgetFrame* mpBGFrame;
 	cWidgetMainMenu* mpMainMenu;
+	cWidgetLabel* mpLblActiveFile;
 
 	tEditorViewportVec mvViewports;
 

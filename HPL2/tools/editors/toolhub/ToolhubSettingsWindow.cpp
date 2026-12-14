@@ -127,15 +127,25 @@ void cToolhubSettingsWindow::BuildUI()
 	mpDivAppearance->SetDrawBackground(true);
 	fY += 12.0f;
 
+	cEngine* pEng = mpApp ? mpApp->GetEngine() : NULL;
+	auto SetBtnIcon = [pEng](cWidgetButton* apBtn, const char* asIconName)
+	{
+		if(apBtn == NULL || pEng == NULL) return;
+		if(cGuiGfxElement* pGfx = cToolhubTheme::LoadHiDpiIcon(pEng, asIconName, cVector2f(14.0f, 14.0f)))
+			apBtn->SetImage(pGfx, false);
+	};
+
 	// Quick Mode row: Dark Mode / Light Mode
 	mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("Mode:"), mpWindow);
 
 	float fHalfBtnW = (fCtrlW - 8.0f) * 0.5f;
 	mpBtnDarkMode = mpSet->CreateWidgetButton(cVector3f(fCtrlX, fY, 1.0f), cVector2f(fHalfBtnW, 24.0f), _W("Dark Mode"), mpWindow, true);
+	SetBtnIcon(mpBtnDarkMode, "ui_moon");
 	mpBtnDarkMode->SetUserValue(0);
 	mpBtnDarkMode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ModeButton_Pressed));
 
 	mpBtnLightMode = mpSet->CreateWidgetButton(cVector3f(fCtrlX + fHalfBtnW + 8.0f, fY, 1.0f), cVector2f(fHalfBtnW, 24.0f), _W("Light Mode"), mpWindow, true);
+	SetBtnIcon(mpBtnLightMode, "ui_sun");
 	mpBtnLightMode->SetUserValue(1);
 	mpBtnLightMode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ModeButton_Pressed));
 	fY += 32.0f;
@@ -181,9 +191,9 @@ void cToolhubSettingsWindow::BuildUI()
 
 	// Save / Export / Import Theme row
 	mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("Save / Share:"), mpWindow);
-	float fBtnSaveW = 54.0f;
-	float fBtnExpW = 72.0f;
-	float fBtnImpW = 72.0f;
+	float fBtnSaveW = 68.0f;
+	float fBtnExpW = 82.0f;
+	float fBtnImpW = 82.0f;
 	float fNameW = fCtrlW - (fBtnSaveW + fBtnExpW + fBtnImpW + 15.0f);
 	if(fNameW < 80.0f) fNameW = 80.0f;
 
@@ -192,18 +202,21 @@ void cToolhubSettingsWindow::BuildUI()
 
 	float fBtnX = fCtrlX + fNameW + 5.0f;
 	mpBtnSaveTheme = mpSet->CreateWidgetButton(cVector3f(fBtnX, fY, 1.0f), cVector2f(fBtnSaveW, 24.0f), _W("Save"), mpWindow);
+	SetBtnIcon(mpBtnSaveTheme, "ui_save");
 	mpBtnSaveTheme->SetToolTip(_W("Save theme to your Toolhub Themes list"));
 	mpBtnSaveTheme->SetToolTipEnabled(true);
 	mpBtnSaveTheme->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SaveThemeButton_Pressed));
 	fBtnX += fBtnSaveW + 5.0f;
 
-	mpBtnExportTheme = mpSet->CreateWidgetButton(cVector3f(fBtnX, fY, 1.0f), cVector2f(fBtnExpW, 24.0f), _W("Export..."), mpWindow);
+	mpBtnExportTheme = mpSet->CreateWidgetButton(cVector3f(fBtnX, fY, 1.0f), cVector2f(fBtnExpW, 24.0f), _W("Export"), mpWindow);
+	SetBtnIcon(mpBtnExportTheme, "ui_export");
 	mpBtnExportTheme->SetToolTip(_W("Export a shareable .ththeme file for others"));
 	mpBtnExportTheme->SetToolTipEnabled(true);
 	mpBtnExportTheme->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ExportThemeButton_Pressed));
 	fBtnX += fBtnExpW + 5.0f;
 
-	mpBtnImportTheme = mpSet->CreateWidgetButton(cVector3f(fBtnX, fY, 1.0f), cVector2f(fBtnImpW, 24.0f), _W("Import..."), mpWindow);
+	mpBtnImportTheme = mpSet->CreateWidgetButton(cVector3f(fBtnX, fY, 1.0f), cVector2f(fBtnImpW, 24.0f), _W("Import"), mpWindow);
+	SetBtnIcon(mpBtnImportTheme, "ui_import");
 	mpBtnImportTheme->SetToolTip(_W("Import a .ththeme file shared by someone else"));
 	mpBtnImportTheme->SetToolTipEnabled(true);
 	mpBtnImportTheme->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ImportThemeButton_Pressed));
@@ -279,10 +292,11 @@ void cToolhubSettingsWindow::BuildUI()
 	mpDivFooter = mpSet->CreateWidgetFrame(cVector3f(fPadX, fWinH - 46.0f, 1.0f), cVector2f(fWinW - fPadX * 2, 1.0f), false, mpWindow);
 	mpDivFooter->SetDrawBackground(true);
 
-	mpBtnReset = mpSet->CreateWidgetButton(cVector3f(fPadX, fWinH - 36.0f, 1.0f), cVector2f(118.0f, 26.0f), _W("Reset Defaults"), mpWindow);
+	mpBtnReset = mpSet->CreateWidgetButton(cVector3f(fPadX, fWinH - 36.0f, 1.0f), cVector2f(134.0f, 26.0f), _W("Reset Defaults"), mpWindow);
+	SetBtnIcon(mpBtnReset, "ui_reset");
 	mpBtnReset->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ResetButton_Pressed));
 
-	mpLblFooterStatus = mpSet->CreateWidgetLabel(cVector3f(fPadX + 126.0f, fWinH - 31.0f, 1.0f), cVector2f(fWinW - fPadX * 2 - 230.0f, 18.0f), _W(""), mpWindow);
+	mpLblFooterStatus = mpSet->CreateWidgetLabel(cVector3f(fPadX + 142.0f, fWinH - 31.0f, 1.0f), cVector2f(fWinW - fPadX * 2 - 246.0f, 18.0f), _W(""), mpWindow);
 	mpLblFooterStatus->SetDefaultFontSize(cVector2f(11.5f, 11.5f));
 	mpLblFooterStatus->SetTextAlign(eFontAlign_Center);
 
@@ -318,8 +332,10 @@ void cToolhubSettingsWindow::CenterOnScreen()
 	if(mpWindow == NULL || mpSet == NULL) return;
 	cVector2f vScreen = mpSet->GetVirtualSize();
 	cVector2f vWin = mpWindow->GetSize();
-	float fX = cMath::Max(12.0f, (vScreen.x - vWin.x) * 0.5f);
-	float fY = cMath::Max(42.0f, (vScreen.y - vWin.y) * 0.5f);
+	float fMaxX = cMath::Max(6.0f, vScreen.x - vWin.x - 6.0f);
+	float fMaxY = cMath::Max(6.0f, vScreen.y - vWin.y - 6.0f);
+	float fX = cMath::Clamp((vScreen.x - vWin.x) * 0.5f, 6.0f, fMaxX);
+	float fY = cMath::Clamp((vScreen.y - vWin.y) * 0.5f, cMath::Min(38.0f, fMaxY), fMaxY);
 	mpWindow->SetPosition(cVector3f(fX, fY, 12.0f));
 }
 
@@ -407,8 +423,10 @@ void cToolhubSettingsWindow::UpdateFontPreview()
 	}
 	mpLblPreview1->SetDefaultFontSize(cVector2f(fPrevSize, fPrevSize));
 	mpLblPreview2->SetDefaultFontSize(cVector2f(fPrevSize, fPrevSize));
-	mpLblPreview1->SetDefaultFontColor(pal.mbLightMode ? cColor(0.098f, 0.345f, 0.800f, 1.0f) : cColor(0.376f, 0.647f, 0.980f, 1.0f));
-	mpLblPreview2->SetDefaultFontColor(pal.mbLightMode ? cColor(0.086f, 0.518f, 0.247f, 1.0f) : cColor(0.525f, 0.937f, 0.675f, 1.0f));
+	float fCodeLum = pal.mCodeBG.r * 0.299f + pal.mCodeBG.g * 0.587f + pal.mCodeBG.b * 0.114f;
+	bool bLightCode = (fCodeLum > 0.52f);
+	mpLblPreview1->SetDefaultFontColor(bLightCode ? cColor(0.098f, 0.345f, 0.800f, 1.0f) : cColor(0.376f, 0.647f, 0.980f, 1.0f));
+	mpLblPreview2->SetDefaultFontColor(bLightCode ? cColor(0.086f, 0.518f, 0.247f, 1.0f) : cColor(0.525f, 0.937f, 0.675f, 1.0f));
 }
 
 //--------------------------------------------------------------------
@@ -528,7 +546,10 @@ bool cToolhubSettingsWindow::Swatch_MouseDown(iWidget* apWidget, const cGuiMessa
 	mPickerColor = cToolhubTheme::GetThemeSlotColorByIndex(mpApp->GetThemeIndex(), (eToolhubCustomSlot)lSlot);
 	mPickerColor.a = 1.0f;
 
+	cVector2f vScreen = mpSet->GetVirtualSize();
 	cVector3f vPopPos = mpWindow->GetGlobalPosition() + cVector3f(40.0f, 36.0f, 40.0f);
+	vPopPos.x = cMath::Clamp(vPopPos.x, 8.0f, cMath::Max(8.0f, vScreen.x - 438.0f));
+	vPopPos.y = cMath::Clamp(vPopPos.y, 8.0f, cMath::Max(8.0f, vScreen.y - 388.0f));
 	mpSet->CreatePopUpColorPicker(&mPickerColor, vPopPos, this, kGuiCallback(SwatchPicker_Callback));
 	return true;
 }
@@ -569,8 +590,20 @@ bool cToolhubSettingsWindow::ExportThemeButton_Pressed(iWidget* apWidget, const 
 {
 	if(mpApp == NULL || mpSet == NULL) return true;
 	tWString sName = mpTxtThemeName ? mpTxtThemeName->GetText() : _W("MyTheme");
-	if(sName.empty()) sName = _W("MyTheme");
-	msPickerExportFile = sName + _W(".ththeme");
+	tWString sClean;
+	for(size_t i = 0; i < sName.size(); ++i)
+	{
+		wchar_t c = sName[i];
+		if(c == L':' || c == L'/' || c == L'\\' || c == L'*' || c == L'?' || c == L'"' || c == L'<' || c == L'>' || c == L'|')
+			sClean.push_back(L'_');
+		else
+			sClean.push_back(c);
+	}
+	if(sClean.empty()) sClean = _W("MyTheme");
+	if(cString::ToLowerCaseW(cString::GetFileExtW(sClean)) == _W("ththeme"))
+		msPickerExportFile = sClean;
+	else
+		msPickerExportFile = sClean + _W(".ththeme");
 
 	tWString sStartDir = mpApp->GetThemesDir();
 	if(!cPlatform::FolderExists(sStartDir))
@@ -637,6 +670,7 @@ bool cToolhubSettingsWindow::ResetButton_Pressed(iWidget* apWidget, const cGuiMe
 	{
 		mpApp->ResetPreferencesToDefaults();
 		RefreshFromApp();
+		SetFooterStatus(_W("Restored default settings"));
 	}
 	return true;
 }

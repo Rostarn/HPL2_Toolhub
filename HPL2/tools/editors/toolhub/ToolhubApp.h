@@ -38,6 +38,8 @@ enum eToolhubTab
 	eToolhubTab_Material,
 	eToolhubTab_Particle,
 	eToolhubTab_Script,
+	eToolhubTab_Lang,
+	eToolhubTab_Project,
 
 	eToolhubTab_LastEnum
 };
@@ -148,6 +150,8 @@ public:
 	void OnEditorRequestExit(iEditorBase* apEditor);
 	void OnEditorFileChanged(iEditorBase* apEditor, const tWString& asFilename);
 	iEditorBase* GetToolhubEditor(int alTabIdx);
+	void OpenFileInToolhub(const tWString& asFilename);
+	tString GetToolhubVersion() const;
 	cGuiGfxElement* LoadEditorIcon(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0);
 
 	static const float kfTabBarHeight;
@@ -164,6 +168,7 @@ protected:
 	void ApplyThemeToTabBar(int alTabIdx);
 	void ApplyThemeToAllEditors();
 	void ApplyScriptPreferencesToEditor();
+	void ProcessPendingOpenFile();
 	void CloseSettingsWindowNow();
 	void UpdateTabBarState();
 	void ApplyScreenLayoutToAllEditors();
@@ -216,6 +221,8 @@ protected:
 	iEditorBase* mpActiveEditor;
 	bool mbExitDialogOpen;
 	tWString msLastLevelMapPath;
+	tWString msLastCustomStory;
+	tWString msPendingOpenFile;
 
 	// Persisted studio preferences
 	int mlThemeIndex;

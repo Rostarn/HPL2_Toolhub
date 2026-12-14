@@ -1,16 +1,18 @@
-# HPL2 Toolhub — V1.1
+# HPL2 Toolhub — V1.2
 
-**HPL2 Toolhub** is a modern, unified 5-tab editor suite for **Amnesia: The Dark Descent** (HPL2 Engine) on **Linux (64-bit)** and **Windows**. It brings the **Level Editor**, **Model Editor**, **Material Editor**, **Particle Editor**, and a built-in **Script Editor** together into a single fast, customizable studio application.
+**HPL2 Toolhub** is a modern, unified 7-tab editor suite for **Amnesia: The Dark Descent** (HPL2 Engine) on **Linux (64-bit)** and **Windows**. It brings the **Level Editor**, **Model Editor**, **Material Editor**, **Particle Editor**, **Script Editor**, **Lang Editor**, and **Project Overview** together into a single fast, customizable studio application.
 
 > Built from the open-source Frictional Games HPL2 / *Amnesia: The Dark Descent* source code (GPLv3).
 
 ---
 
-## Highlights & Features (V1.1)
+## Highlights & Features (V1.2)
 
-### Unified 5-Tab Studio Suite & Custom Themes
-- **All 5 Tools in One Window** — Switch seamlessly between **Level Editor**, **Model Editor**, **Material Editor**, **Particle Editor**, and **Script Editor** (`Ctrl+1`–`Ctrl+5` or top tab bar) with shared OpenGL/resource caches.
-- **Integrated AngelScript Editor (`Ctrl+5`)** — Automatically opens/creates the matching `.hps` script whenever you open or save a `.map` in the Level Editor. Includes AngelScript syntax highlighting, real HPL2 compiler checking (`F7`) against all 261 Amnesia functions, `Ctrl+F` Find bar, live **Map Objects** sidebar (double-click to insert `"object_name"`), and a searchable **Script API** browser with callback snippets.
+### Unified 7-Tab Studio Suite & Custom Themes
+- **All 7 Tools in One Window** — Switch seamlessly between **Level Editor**, **Model Editor**, **Material Editor**, **Particle Editor**, **Script Editor**, **Lang Editor**, and **Project Overview** (`Ctrl+1`–`Ctrl+7` or top tab bar) with shared OpenGL/resource caches, crisp 64×64 HiDPI icons on tabs & major buttons, and an upper-right active file indicator on every tab.
+- **Visual Lang Editor (`Ctrl+6`)** — Dedicated `.lang` editor for `extra_english.lang` with zero-`[br]` plain-text editing (type or paste normally — line breaks auto-convert to `[br]`, smart quotes/em-dashes sanitize safely for Amnesia's font decoder, and `[new_page]` shows as visual page breaks). Edits paired entries (Notes, Diaries, Inventory Items) together with a live XML preview, includes a custom animated **`Visual <-> Raw XML`** pill switch for direct syntax-highlighted XML editing, and auto-detects Notes, Diaries, Items/Keys, Level Doors, Examine/Sign areas, and `.hps` script messages straight from your live open Level Editor map (with 1-click **Add & Auto-Bind**).
+- **Custom Story Project Overview (`Ctrl+7`)** — Built-in project hub & browser for all your Custom Stories: create brand-new stories with starter map/script/config, generate paired `.map` + `.hps` files in one click, inspect map stats & `PlayerStartAreas`, edit `custom_story_settings.cfg` & story description, run live **Story Health Checks**, clean stale `.map_cache` files, and browse/open any custom story asset directly in its matching Toolhub tab.
+- **Integrated AngelScript Editor (`Ctrl+5`)** — Automatically opens/creates the matching `.hps` script whenever you open or save a `.map` in the Level Editor. Includes AngelScript syntax highlighting, real HPL2 compiler checking (`F7`) against all 261 Amnesia functions, `Ctrl+F` Find bar (`F3`/`Shift+F3`), live **Map Objects** sidebar (double-click to insert `"object_name"`), and a searchable **Script API** browser with callback snippets.
 - **11 Built-In Themes + Custom Theme Builder & Sharing** — Click **Settings** in the top bar to switch live between Dark, Light, Color, and Liminal Monochrome themes, customize all 6 palette colors with the HSV picker, and **Save / Export / Import** shareable `.ththeme` files. Choose from 6 bundled coding fonts for the Script Editor.
 - **Native 64-bit Linux (`x86_64`) & Windows** — Drag-to-resize/maximize OS window support, live **`1x` / `1.25x` / `1.5x`** UI scaling, crisp HiDPI Inter fonts, and 64×64 studio icons.
 - **Expanded Material Editor Workspace** — Large right-side live preview pane freeing ample room for texture units, blending, and material properties.
@@ -23,7 +25,7 @@
 - **Thumbnail Grid / List View Toggle** — Switch any visual browser (**Static Objects**, **Entities**, and **Primitives** materials) between compact text list view and a scrollable **2-column thumbnail grid** (`Grid` button) with lazy loading, hover tooltips, favorite badges, and instant search filtering.
 - **Live Search, Personal Favorites & Custom Groups** — Filter Static Objects, Entities, and Primitive Materials as you type, star favorites, and organize assets into persistent custom groups (`~/.frictionalgames/HPL2/ToolhubFavorites.xml`).
 - **Cross-Map Compound Library** — Export compounds (`.expobj`) cleanly across maps and browse/place both saved library compounds and current-map compounds directly from the Entities browser under **`[Compounds]`**.
-- **Doorframe Auto-Place Door** — Select any supported Amnesia doorframe static object and pick a compatible SwingDoor or LevelDoor in the **General** tab, click **Place** (with automatic `+0.1` Y elevation for LevelDoors and `Flip 180°` option), with full undo support.
+- **Doorframe Auto-Place Door (Upgraded)** — Select any supported Amnesia doorframe static object (including `wall_door_frame_elevator`, `wall_door_frame_large`, and `safety_normal_vert` / `safety_large_vert` / `level_wood_double`) and pick a compatible door in the **General** tab with calibrated per-door Y offsets & scale. Keeps the doorframe selected after placement, lets you **Rotate Door 180°** live inside the frame, and instantly **replaces** the door when you choose another from the dropdown (all with full undo support).
 - **`PathNode_Area` Enemy Patrol Generator** — Place a built-in `PathNode_Area` volume, pick 1–25 nodes, and scatter/randomize well-spaced PathNodes inside the room (with floor placement and undo/redo) — paired with redesigned HiDPI PathNode billboard icons.
 - **50% Dissolve Placement Preview** — Hovering before placing Static Objects or Entities previews the actual 3D model using HPL2's clean 50% dissolve effect (solidifies while holding left-click to place).
 - **`Shift + Q` / `Shift + W` 90° Placement Rotation** — Snap-rotate objects by ±90° during placement for fast modular wall and room building.
@@ -44,11 +46,11 @@
 ## Quick Start (Prebuilt Release)
 
 ### Linux (`x86_64`)
-1. Download `HPL2_Toolhub_V1.1-linux-x86_64.tar.gz` from the **[GitHub Releases](../../releases)** page.
+1. Download `HPL2_Toolhub_V1.2-linux-x86_64.tar.gz` from the **[GitHub Releases](../../releases)** page.
 2. Extract it anywhere you like:
    ```bash
-   tar -xzf HPL2_Toolhub_V1.1-linux-x86_64.tar.gz
-   cd HPL2_Toolhub_V1.1-linux-x86_64
+   tar -xzf HPL2_Toolhub_V1.2-linux-x86_64.tar.gz
+   cd HPL2_Toolhub_V1.2-linux-x86_64
    ```
 3. Launch Toolhub:
    ```bash
@@ -60,7 +62,7 @@
    ```
 
 ### Windows
-1. Download `HPL2_Toolhub_V1.1-windows-x86.zip` from the **[GitHub Releases](../../releases)** page and extract it anywhere.
+1. Download `HPL2_Toolhub_V1.2-windows-x86.zip` from the **[GitHub Releases](../../releases)** page and extract it anywhere.
 2. Double-click **`run_toolhub.bat`**.
    - It automatically detects Steam, GOG, and Epic installations of *Amnesia: The Dark Descent* — or pops up a Windows folder picker dialog (and saves your choice to `%APPDATA%\HPL2_Toolhub\gamedir.txt`).
    - It automatically loads Amnesia's bundled HPL2 DLLs (`SDL2.dll`, `DevIL.dll`, `Newton.dll`, `OpenAL32.dll`, etc.) directly from your game installation.
@@ -97,9 +99,9 @@ Then launch it:
 
 ### Packaging a Portable Release Archive
 ```bash
-./scripts/package_release.sh V1.1
+./scripts/package_release.sh V1.2
 ```
-Produces `dist/HPL2_Toolhub_V1.1-linux-x86_64.tar.gz` and its `.sha256` checksum.
+Produces `dist/HPL2_Toolhub_V1.2-linux-x86_64.tar.gz` and its `.sha256` checksum.
 
 ---
 
@@ -107,10 +109,11 @@ Produces `dist/HPL2_Toolhub_V1.1-linux-x86_64.tar.gz` and its `.sha256` checksum
 
 | Action | Shortcut |
 |---|---|
-| Switch Editor Tab | `Ctrl + 1` – `Ctrl + 5` or click top tab bar |
+| Switch Editor Tab | `Ctrl + 1` – `Ctrl + 7` or click top tab bar |
 | Open Themes & Settings | Click **`Settings`** in top header bar |
-| Script Editor: Save / Find / Check Script | `Ctrl + S` / `Ctrl + F` / `F7` |
+| Script Editor: Save / Find / Find Next / Check Script | `Ctrl + S` / `Ctrl + F` / `F3` / `F7` |
 | Script Editor: Toggle Line Comment | `Ctrl + /` |
+| Lang Editor: Visual <-> Raw XML Mode | Click the **`Visual / Raw XML`** pill switch |
 | Rotate placement object (fine) | `Q` / `W` |
 | Rotate placement object (±90°) | `Shift + Q` / `Shift + W` |
 | Face scale (symmetric) | Drag shape/area face + hold `Ctrl` |

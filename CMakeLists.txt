@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.5)
 project(HPL2_Toolhub)
 
-set(VERSION "1.0.0")
+set(VERSION "1.2.0")
 set(EXECUTABLE_OUTPUT_PATH ${CMAKE_CURRENT_BINARY_DIR})
 
 OPTION(USERDIR_RESOURCES "Allow using local userdirectory resources" ON)
@@ -14,7 +14,7 @@ if(MSVC)
         -D_WINSOCK_DEPRECATED_NO_WARNINGS
         -DWINDOWS_IGNORE_PACKING_MISMATCH
     )
-    add_compile_options(/MP /wd4996 /wd4244 /wd4305 /wd4018 /wd4267 /wd4005 /wd4800)
+    add_compile_options(/MP /utf-8 /wd4996 /wd4244 /wd4305 /wd4018 /wd4267 /wd4005 /wd4800)
 else()
     # Silence noisy legacy HPL2 warnings on modern GCC/Clang
     add_definitions(

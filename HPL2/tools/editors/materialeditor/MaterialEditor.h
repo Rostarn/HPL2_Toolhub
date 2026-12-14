@@ -56,6 +56,8 @@ public:
 	cMaterialEditor(const tString& asCommandLine);
 	~cMaterialEditor();
 
+	cEditorWindowMaterialEditor* GetMaterialEditorWindow() { return mpMaterialEditor; }
+
 protected:
 	///////////////////////////
 	// Own functions

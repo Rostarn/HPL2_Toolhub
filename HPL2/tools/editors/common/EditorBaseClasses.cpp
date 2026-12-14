@@ -172,6 +172,7 @@ iEditorBase::iEditorBase(const tWString& asFileCategoryName, const tWString& asF
 	msCaption = "";
 
 	mpMainMenu = NULL;
+	mpLblActiveFile = NULL;
 
 	mpDirHandler = hplNew(cDirectoryHandler,(this));
 	mpActionHandler = hplNew(cEditorActionHandler, (this));
@@ -420,6 +421,17 @@ void iEditorBase::SetPosOnGrid(const cVector3f& avPos)
 {
 	/*if(mpGrid)
 		mvSnappedPosOnGrid = mpGrid->GetSnappedPosition(avPos);*/
+}
+
+//-----------------------------------------------------------------------
+
+void iEditorBase::LoadFile(const tWString& asFilename)
+{
+	if(asFilename.empty())
+		return;
+	mvLoadFilenames.clear();
+	mvLoadFilenames.push_back(asFilename);
+	Load();
 }
 
 //-----------------------------------------------------------------------
@@ -849,7 +861,10 @@ void iEditorBase::SetWindowCaptionSafe(const tString& asCaption)
 		return;
 
 	if(mbToolhubManaged)
-		mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption("HPL2 Toolhub v1.0 - " + asCaption);
+	{
+		tString sVer = mpToolhubHost ? mpToolhubHost->GetToolhubVersion() : "1.2";
+		mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption("HPL2 Toolhub v" + sVer + " - " + asCaption);
+	}
 	else
 		mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption(asCaption);
 }
@@ -1159,6 +1174,7 @@ void iEditorBase::OnScreenResized(const cVector2f& avVirtualSize, float afUiScal
 	if(mpMainMenu)
 	{
 		mpMainMenu->SetSize(cVector2f(mvScreenSize.x, mpMainMenu->GetSize().y));
+		UpdateActiveFileLabelLayout();
 	}
 
 	SetUpWindowAreas();
@@ -1530,6 +1546,7 @@ void iEditorBase::UpdateLayout()
 	///////////////////////////////////////////////
 	// Update Main Menu
 	UpdateMenu();
+	UpdateActiveFileLabel();
 
 	OnPostUpdateLayout();
 }
@@ -1639,6 +1656,7 @@ void iEditorBase::Update(float afTimeStep)
 	{
 		mbWorldModified=false;
 		OnWorldModify();
+		UpdateActiveFileLabel();
 	}
 	////////////////////////////////////////////////////////////////////
 	// Update layout if needed
@@ -1816,6 +1834,16 @@ void iEditorBase::InitLayout()
 	{
 		mpMainMenu->SetPosition(cVector3f(0, mfTopOffset, 1));
 	}
+	if(mpMainMenu)
+	{
+		mpLblActiveFile = mpSet->CreateWidgetLabel(cVector3f(0, 5.0f, 0.5f), cVector2f(360.0f, 16.0f), _W(""), mpMainMenu);
+		mpLblActiveFile->SetTextAlign(eFontAlign_Right);
+		mpLblActiveFile->SetClipActive(true);
+		if(mpSkin && mpSkin->IsModernDarkTheme())
+			mpLblActiveFile->SetDefaultFontColor(mpSkin->GetThemeColors().mTextPrimary);
+		UpdateActiveFileLabelLayout();
+		UpdateActiveFileLabel();
+	}
 	mpEditModeSidebar = CreateEditModeSidebar();
 	if(mpEditModeSidebar && mpSkin && mpSkin->IsModernDarkTheme() && mpMainMenu)
 	{
@@ -1870,6 +1898,55 @@ void iEditorBase::InitLayout()
 
 //----------------------------------------------------------------------------
 
+void iEditorBase::UpdateActiveFileLabelLayout()
+{
+	if(mpLblActiveFile == NULL || mpMainMenu == NULL)
+		return;
+
+	float fMenuW = mpMainMenu->GetSize().x;
+	float fMenuH = mpMainMenu->GetSize().y;
+	float fLblW = cMath::Clamp(fMenuW - 280.0f, 160.0f, 460.0f);
+	mpLblActiveFile->SetPosition(cVector3f(fMenuW - fLblW - 14.0f, (fMenuH - 16.0f) * 0.5f, 0.5f));
+	mpLblActiveFile->SetSize(cVector2f(fLblW, 16.0f));
+}
+
+//----------------------------------------------------------------------------
+
+void iEditorBase::UpdateActiveFileLabel()
+{
+	if(mpLblActiveFile == NULL)
+		return;
+
+	tWString sText;
+	if(msSaveFilename.empty())
+	{
+		if(msFileCategoryString.size() >= 2 && msFileCategoryString[0] == L'*' && msFileCategoryString[1] == L'.')
+			sText = _W("Untitled") + msFileCategoryString.substr(1);
+		else if(msFileCategoryName.empty() == false)
+			sText = _W("Untitled ") + msFileCategoryName;
+		else
+			sText = _W("Untitled");
+	}
+	else
+	{
+		sText = GetPathRelToWD(msSaveFilename);
+		for(size_t i = 0; i < sText.size(); ++i)
+		{
+			if(sText[i] == L'\\')
+				sText[i] = L'/';
+		}
+		if(sText.size() > 64)
+			sText = _W("...") + sText.substr(sText.size() - 61);
+	}
+
+	if(HasUnsavedChanges())
+		sText += _W(" *");
+
+	mpLblActiveFile->SetText(sText);
+}
+
+//----------------------------------------------------------------------------
+
 void iEditorBase::InitRenderTarget(const cVector2f& avSize)
 {
 	//////////////////////////////////////////////
@@ -1907,7 +1984,7 @@ void iEditorBase::InitRenderTarget(const cVector2f& avSize)
 
 void iEditorBase::SetUpWindowAreas()
 {
-	cVector2f vMenuSize = mpMainMenu->GetSize();
+	cVector2f vMenuSize = mpMainMenu ? mpMainMenu->GetSize() : cVector2f(0);
 	bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 	float fSidebarW = bModern ? 142.0f : 33.0f;
 	float fRightPanelW = bModern ? 210.0f : (0.23f * mvScreenSize.x);

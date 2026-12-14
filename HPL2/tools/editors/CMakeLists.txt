@@ -383,7 +383,7 @@ AddToolTarget(MaterialEditor
     ${MATERIALEDITOR_BUILDID}
 )
 
-### HPL2_Toolhub (Unified 5-Editor Suite)
+### HPL2_Toolhub (Unified 7-Tab Studio Suite)
 
 set(toolhub_sources
     ${leveleditor_sources}
@@ -394,6 +394,10 @@ set(toolhub_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubSettingsWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditorWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectOverviewWindow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectEditor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/LangEditorWindow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/LangEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubApp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubMain.cpp
 )

@@ -43,9 +43,16 @@ public:
 protected:
 	void AddPropertySetStaticObject(cWidgetTab* apParentTab);
 	void AddDoorPlacerControls(cWidgetTab* apParentTab, const cVector3f& avPos);
+	void UpdateDoorPlacerState(bool abSyncChoiceFromPlaced = false);
+	iEntityWrapper* FindPlacedEntityInFrame(int* apOutOptionIdx = NULL, bool* apOutFlipped = NULL);
+	void PlaceOrReplaceDoor(int alChoiceIdx, bool abFlip);
+	void RotatePlacedDoor(bool abFlip);
 
 	bool PlaceDoor_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PlaceDoor_OnPressed);
+
+	bool RotateDoor_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(RotateDoor_OnPressed);
 
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
@@ -65,6 +72,7 @@ protected:
 	cEditorInputEnum* mpInpDoorChoice;
 	cEditorInputBool* mpInpFlipDoor;
 	cWidgetButton* mpBPlaceDoor;
+	cWidgetButton* mpBRotateDoor;
 	tString msDoorFrameKey;
 	tStringVec mvMatchingDoors;
 };

@@ -95,6 +95,8 @@ void cScriptEditor::OnInitLayout()
 
 void cScriptEditor::OnUpdate(float afTimeStep)
 {
+	if(mpScriptWindow)
+		mpScriptWindow->Update(afTimeStep);
 }
 
 //--------------------------------------------------------------------

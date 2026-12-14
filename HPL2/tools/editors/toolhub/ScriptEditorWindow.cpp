@@ -368,37 +368,52 @@ void cScriptEditorWindow::OnInitLayout()
 	mpToolbarDivider->SetDrawBackground(true);
 	mpToolbarDivider->SetBackGroundColor(cToolhubTheme::kBorderSubtle);
 
+	cEngine* pEng = mpEditor->GetEngine();
+	auto SetBtnIcon = [pEng](cWidgetButton* apBtn, const char* asIconName)
+	{
+		if(apBtn == NULL) return;
+		if(cGuiGfxElement* pGfx = cToolhubTheme::LoadHiDpiIcon(pEng, asIconName, cVector2f(14.0f, 14.0f)))
+			apBtn->SetImage(pGfx, false);
+	};
+
 	const float fBtnH = 24.0f;
 	const float fBtnY = 5.0f;
 	float fX = 8.0f;
 
-	mpBtnNew = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(54, fBtnH), _W("New"), mpToolbarFrame);
+	mpBtnNew = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(68, fBtnH), _W("New"), mpToolbarFrame);
+	SetBtnIcon(mpBtnNew, "ui_file_new");
 	mpBtnNew->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnNew_Pressed));
-	fX += 58.0f;
+	fX += 72.0f;
 
-	mpBtnOpen = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(64, fBtnH), _W("Open..."), mpToolbarFrame);
+	mpBtnOpen = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(80, fBtnH), _W("Open..."), mpToolbarFrame);
+	SetBtnIcon(mpBtnOpen, "ui_open");
 	mpBtnOpen->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnOpen_Pressed));
-	fX += 68.0f;
+	fX += 84.0f;
 
-	mpBtnSave = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(56, fBtnH), _W("Save"), mpToolbarFrame);
+	mpBtnSave = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(72, fBtnH), _W("Save"), mpToolbarFrame);
+	SetBtnIcon(mpBtnSave, "ui_save");
 	mpBtnSave->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSave_Pressed));
-	fX += 60.0f;
+	fX += 76.0f;
 
-	mpBtnSaveAs = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(72, fBtnH), _W("Save As"), mpToolbarFrame);
+	mpBtnSaveAs = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(86, fBtnH), _W("Save As"), mpToolbarFrame);
+	SetBtnIcon(mpBtnSaveAs, "ui_save_as");
 	mpBtnSaveAs->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSaveAs_Pressed));
-	fX += 80.0f;
+	fX += 92.0f;
 
-	mpBtnSyncMap = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(84, fBtnH), _W("Sync Map"), mpToolbarFrame);
+	mpBtnSyncMap = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(98, fBtnH), _W("Sync Map"), mpToolbarFrame);
+	SetBtnIcon(mpBtnSyncMap, "ui_sync");
 	mpBtnSyncMap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSyncMap_Pressed));
-	fX += 88.0f;
+	fX += 102.0f;
 
-	mpBtnCheck = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(108, fBtnH), _W("Check Script"), mpToolbarFrame);
+	mpBtnCheck = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(118, fBtnH), _W("Check Script"), mpToolbarFrame);
+	SetBtnIcon(mpBtnCheck, "ui_check");
 	mpBtnCheck->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnCheck_Pressed));
-	fX += 112.0f;
+	fX += 122.0f;
 
-	mpBtnFind = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(56, fBtnH), _W("Find"), mpToolbarFrame, true);
+	mpBtnFind = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(70, fBtnH), _W("Find"), mpToolbarFrame, true);
+	SetBtnIcon(mpBtnFind, "ui_search");
 	mpBtnFind->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFind_Pressed));
-	fX += 64.0f;
+	fX += 76.0f;
 
 	mpBtnFontDown = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(30, fBtnH), _W("A-"), mpToolbarFrame);
 	mpBtnFontDown->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFontSmaller_Pressed));
@@ -489,13 +504,14 @@ void cScriptEditorWindow::OnInitLayout()
 	mpMapObjsPanel = mpSet->CreateWidgetFrame(cVector3f(0, 36.0f, 1.0f), cVector2f(kSidebarWidth, 260), false, mpSidebarFrame);
 	mpMapObjsPanel->SetDrawBackground(false);
 
-	mpCmbMapCategory = mpSet->CreateWidgetComboBox(cVector3f(8.0f, 2.0f, 1.0f), cVector2f(192.0f, 22.0f), _W(""), mpMapObjsPanel);
+	mpCmbMapCategory = mpSet->CreateWidgetComboBox(cVector3f(8.0f, 2.0f, 1.0f), cVector2f(184.0f, 22.0f), _W(""), mpMapObjsPanel);
 	for(int i = 0; i < glMapCategoryCount; ++i)
 		mpCmbMapCategory->AddItem(gsMapCategories[i]);
 	mpCmbMapCategory->SetSelectedItem(0, false, false);
 	mpCmbMapCategory->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(MapFilter_Changed));
 
-	mpBtnMapRefresh = mpSet->CreateWidgetButton(cVector3f(206.0f, 2.0f, 1.0f), cVector2f(86.0f, 22.0f), _W("Refresh"), mpMapObjsPanel);
+	mpBtnMapRefresh = mpSet->CreateWidgetButton(cVector3f(198.0f, 2.0f, 1.0f), cVector2f(94.0f, 22.0f), _W("Refresh"), mpMapObjsPanel);
+	SetBtnIcon(mpBtnMapRefresh, "ui_reload");
 	mpBtnMapRefresh->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MapRefresh_Pressed));
 
 	mpTxtMapSearch = mpSet->CreateWidgetTextBox(cVector3f(8.0f, 30.0f, 1.0f), cVector2f(kSidebarWidth - 16.0f, 22.0f), _W(""), mpMapObjsPanel);
@@ -510,6 +526,7 @@ void cScriptEditorWindow::OnInitLayout()
 	mpLblMapHint->SetDefaultFontColor(cToolhubTheme::kTextMuted);
 
 	mpBtnMapInsert = mpSet->CreateWidgetButton(cVector3f(8.0f, 0, 1.0f), cVector2f(kSidebarWidth - 16.0f, 26.0f), _W("Insert \"Object Name\""), mpMapObjsPanel);
+	SetBtnIcon(mpBtnMapInsert, "ui_insert");
 	mpBtnMapInsert->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MapInsert_Pressed));
 
 	// Sidebar Tab 1: Script API
@@ -549,6 +566,7 @@ void cScriptEditorWindow::OnInitLayout()
 	mpLblApiPreview->SetDefaultFontSize(cVector2f(11.5f, 11.5f));
 
 	mpBtnApiInsert = mpSet->CreateWidgetButton(cVector3f(8.0f, 0, 1.0f), cVector2f(kSidebarWidth - 16.0f, 26.0f), _W("Insert Function Call"), mpApiPanel);
+	SetBtnIcon(mpBtnApiInsert, "ui_insert");
 	mpBtnApiInsert->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ApiInsert_Pressed));
 
 	// ---------------------------------------------------------------
@@ -639,6 +657,7 @@ void cScriptEditorWindow::ApplyTheme()
 	if(mpLblApiPreview)   mpLblApiPreview->SetDefaultFontColor(pal.mAccent);
 	if(mpStatusFrame)     mpStatusFrame->SetBackGroundColor(pal.mHeaderBar);
 	if(mpStatusDivider)   mpStatusDivider->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpLblStatusMsg)    mpLblStatusMsg->SetDefaultFontColor(pal.mTextMuted);
 	if(mpLblCursorInfo)   mpLblCursorInfo->SetDefaultFontColor(pal.mTextPrimary);
 }
 
@@ -702,12 +721,12 @@ void cScriptEditorWindow::UpdateLayout()
 	mpToolbarFrame->SetSize(cVector2f(vTotal.x, kToolbarHeight));
 	mpToolbarDivider->SetSize(cVector2f(vTotal.x, 1.0f));
 
-	float fButtonsEnd = 636.0f;
+	float fButtonsEnd = 708.0f;
 	float fPathW = vTotal.x - fButtonsEnd - 12.0f;
 	if(fPathW < 80.0f) fPathW = 80.0f;
 	mpLblFilePath->SetPosition(cVector3f(vTotal.x - fPathW - 10.0f, 9.0f, 1.0f));
 	mpLblFilePath->SetSize(cVector2f(fPathW, 18.0f));
-	mpLblFilePath->SetVisible(vTotal.x >= 760.0f);
+	mpLblFilePath->SetVisible(vTotal.x >= 820.0f);
 
 	// Bottom status bar
 	float fStatusY = vTotal.y - kStatusBarHeight;
@@ -916,7 +935,7 @@ void cScriptEditorWindow::NewFromTemplate(const tWString& asTargetPath, const tW
 	mlErrorLine = -1;
 
 	if(asTargetPath.empty())
-		SetStatus(_W("New AngelScript template ready"), cToolhubTheme::kTextMuted);
+		SetStatus(_W("New AngelScript template ready"), cToolhubTheme::GetActivePalette().mTextMuted);
 	else
 		SetStatus(_W("Created new script template for ") + cString::GetFileNameW(asTargetPath) + _W(" (press Ctrl+S to save)"), kStatusWarn);
 
@@ -1107,31 +1126,16 @@ void cScriptEditorWindow::CheckScript()
 		return;
 	}
 
-	cAsCheckCollector collector;
-	pAs->SetMessageCallback(asMETHOD(cAsCheckCollector, OnMessage), &collector, asCALL_THISCALL);
-
 	RegisterScriptString(pAs);
 
-	// Register all 261 real Amnesia: The Dark Descent AngelScript API functions
+	// Register all 261 real Amnesia: The Dark Descent AngelScript API functions (includes Math* helpers)
 	for(int i = 0; i < glToolhubScriptFuncCount; ++i)
 	{
 		pAs->RegisterGlobalFunction(gvToolhubScriptFuncs[i].mpDecl, asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
 	}
 
-	// Also register standard HPL2 math helpers available in Amnesia scripts
-	pAs->RegisterGlobalFunction("float MathSin(float afX)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathCos(float afX)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathTan(float afX)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathAsin(float afX)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathAcos(float afX)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathAtan(float afX)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathAtan2(float afX, float afY)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathSqrt(float afX)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathPow(float afBase, float afExp)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathMin(float afA, float afB)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathMax(float afA, float afB)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathClamp(float afX, float afMin, float afMax)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
-	pAs->RegisterGlobalFunction("float MathAbs(float afX)", asFUNCTION(DummyAsGenericFunc), asCALL_GENERIC);
+	cAsCheckCollector collector;
+	pAs->SetMessageCallback(asMETHOD(cAsCheckCollector, OnMessage), &collector, asCALL_THISCALL);
 
 	tString sCode = GetFullDocumentText();
 	asIScriptModule* pMod = pAs->GetModule("ToolhubCheck", asGM_ALWAYS_CREATE);
@@ -1302,18 +1306,24 @@ void cScriptEditorWindow::StartSelectionIfNeeded(bool abShift)
 
 bool cScriptEditorWindow::GetOrderedSelection(int& alStartLine, int& alStartCol, int& alEndLine, int& alEndCol) const
 {
-	if(!mbHasSelection) return false;
-	if(mlAnchorLine == mlCursorLine && mlAnchorCol == mlCursorCol) return false;
+	if(!mbHasSelection || mvLines.empty()) return false;
+	int lMaxLine = (int)mvLines.size() - 1;
+	int lAL = cMath::Clamp(mlAnchorLine, 0, lMaxLine);
+	int lAC = cMath::Clamp(mlAnchorCol, 0, (int)mvLines[lAL].size());
+	int lCL = cMath::Clamp(mlCursorLine, 0, lMaxLine);
+	int lCC = cMath::Clamp(mlCursorCol, 0, (int)mvLines[lCL].size());
 
-	if(mlAnchorLine < mlCursorLine || (mlAnchorLine == mlCursorLine && mlAnchorCol < mlCursorCol))
+	if(lAL == lCL && lAC == lCC) return false;
+
+	if(lAL < lCL || (lAL == lCL && lAC < lCC))
 	{
-		alStartLine = mlAnchorLine; alStartCol = mlAnchorCol;
-		alEndLine = mlCursorLine;   alEndCol = mlCursorCol;
+		alStartLine = lAL; alStartCol = lAC;
+		alEndLine = lCL;   alEndCol = lCC;
 	}
 	else
 	{
-		alStartLine = mlCursorLine; alStartCol = mlCursorCol;
-		alEndLine = mlAnchorLine;   alEndCol = mlAnchorCol;
+		alStartLine = lCL; alStartCol = lCC;
+		alEndLine = lAL;   alEndCol = lAC;
 	}
 	return true;
 }
@@ -1669,6 +1679,8 @@ void cScriptEditorWindow::ToggleLineComment()
 				mvLines[l].erase(p, (size_t)lDel);
 				if(l == mlCursorLine && mlCursorCol > (int)p)
 					mlCursorCol = cMath::Max((int)p, mlCursorCol - lDel);
+				if(mbHasSelection && l == mlAnchorLine && mlAnchorCol > (int)p)
+					mlAnchorCol = cMath::Max((int)p, mlAnchorCol - lDel);
 			}
 		}
 		else
@@ -1677,6 +1689,8 @@ void cScriptEditorWindow::ToggleLineComment()
 			mvLines[l].insert(lIns, "// ");
 			if(l == mlCursorLine && mlCursorCol >= (int)lIns)
 				mlCursorCol += 3;
+			if(mbHasSelection && l == mlAnchorLine && mlAnchorCol >= (int)lIns)
+				mlAnchorCol += 3;
 		}
 	}
 
@@ -1808,7 +1822,8 @@ void cScriptEditorWindow::DrawCodeCanvas()
 	int lLastLine = cMath::Min((int)mvLines.size() - 1, lFirstLine + lVisibleCount);
 
 	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
-	const bool bLight = pal.mbLightMode;
+	const float fCodeLum = pal.mCodeBG.r * 0.299f + pal.mCodeBG.g * 0.587f + pal.mCodeBG.b * 0.114f;
+	const bool bLight = (fCodeLum > 0.52f);
 
 	// Draw gutter background + hairline divider
 	if(mbShowLineNumbers)
@@ -1963,7 +1978,10 @@ void cScriptEditorWindow::DrawSyntaxHighlightedLine(
 {
 	if(asLine.empty()) return;
 
-	const bool bLight = cToolhubTheme::GetActivePalette().mbLightMode;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	const float fCodeLum = pal.mCodeBG.r * 0.299f + pal.mCodeBG.g * 0.587f + pal.mCodeBG.b * 0.114f;
+	const bool bLight = (fCodeLum > 0.52f);
+	const float fViewportLeftX = mpCodeCanvas ? (mpCodeCanvas->GetGlobalPosition().x + GetGutterWidth()) : afTextStartX;
 	const cColor& synDef     = bLight ? kSynDefaultLight  : kSynDefaultDark;
 	const cColor& synKw      = bLight ? kSynKeywordLight  : kSynKeywordDark;
 	const cColor& synType    = bLight ? kSynTypeLight     : kSynTypeDark;
@@ -2091,7 +2109,7 @@ void cScriptEditorWindow::DrawSyntaxHighlightedLine(
 		}
 
 		float fSegW = mpCodeFont->GetLength(vFontSize, wSeg.c_str());
-		if(!bAllSpaces && fCurX + fSegW >= afTextStartX - 20.0f)
+		if(!bAllSpaces && fCurX + fSegW >= fViewportLeftX - 20.0f)
 		{
 			mpSet->DrawFont(wSeg, mpCodeFont, cVector3f(fCurX, afY, afZ), vFontSize, col, eFontAlign_Left);
 		}
@@ -2547,12 +2565,20 @@ bool cScriptEditorWindow::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageDa
 	bool bShift = (mod & eKeyModifier_Shift) != 0;
 	bool bAlt   = (mod & eKeyModifier_Alt) != 0;
 
-	// Let global Toolhub Ctrl+1..5 tab switching pass through cleanly
-	if(bCtrl && !bAlt && (key == eKey_1 || key == eKey_2 || key == eKey_3 || key == eKey_4 || key == eKey_5))
+	// Let global Toolhub Ctrl+1..7 tab switching pass through cleanly
+	if(bCtrl && !bAlt && (key == eKey_1 || key == eKey_2 || key == eKey_3 || key == eKey_4 || key == eKey_5 || key == eKey_6 || key == eKey_7))
 		return false;
 
 	mfCaretBlinkTimer = 0.0f;
 	mbCaretVisible = true;
+
+	// F3 / Shift+F3 = Find Next / Prev
+	if(key == eKey_F3)
+	{
+		if(bShift) JumpToFindMatch(-1);
+		else JumpToFindMatch(1);
+		return true;
+	}
 
 	// F7 = Check Script
 	if(key == eKey_F7)
@@ -2765,9 +2791,13 @@ bool cScriptEditorWindow::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageDa
 	}
 	case eKey_BackSpace:
 	{
-		PushUndoState();
 		int lSL, lSC, lEL, lEC;
-		if(GetOrderedSelection(lSL, lSC, lEL, lEC))
+		bool bHasSel = GetOrderedSelection(lSL, lSC, lEL, lEC);
+		if(!bHasSel && mlCursorLine == 0 && mlCursorCol == 0)
+			return true;
+
+		PushUndoState();
+		if(bHasSel)
 		{
 			DeleteSelection();
 		}
@@ -2793,9 +2823,13 @@ bool cScriptEditorWindow::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageDa
 	}
 	case eKey_Delete:
 	{
-		PushUndoState();
 		int lSL, lSC, lEL, lEC;
-		if(GetOrderedSelection(lSL, lSC, lEL, lEC))
+		bool bHasSel = GetOrderedSelection(lSL, lSC, lEL, lEC);
+		if(!bHasSel && mlCursorLine + 1 >= (int)mvLines.size() && mlCursorCol >= (int)mvLines[mlCursorLine].size())
+			return true;
+
+		PushUndoState();
+		if(bHasSel)
 		{
 			DeleteSelection();
 		}
@@ -2819,8 +2853,9 @@ bool cScriptEditorWindow::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageDa
 		break;
 	}
 
-	// Printable ASCII input
-	if(!bCtrl && !bAlt && unicode >= 32 && unicode <= 126)
+	// Printable ASCII input (also allow Windows AltGr which sets Ctrl+Alt with key == eKey_None)
+	bool bTextInputEvent = (key == eKey_None) || (!bCtrl && !bAlt) || (bCtrl && bAlt);
+	if(bTextInputEvent && unicode >= 32 && unicode <= 126)
 	{
 		tString sCh(1, (char)unicode);
 		// Auto-outdent closing brace '}' on an indented-only line

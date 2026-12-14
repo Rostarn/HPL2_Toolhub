@@ -214,14 +214,16 @@ namespace hpl {
 	{
 		mlNumItems = (int)mvItems.size();
 		mlMaxItems = (int)(mvSize.y /(mvDefaultFontSize.y +2))-1;
+		if(mlMaxItems < 1)
+			mlMaxItems = 1;
 
         if(mpSlider == NULL)
 			return;
 		
 		if((int)mvItems.size() > mlMaxItems)
 		{
-			mpSlider->SetBarValueSize(mlMaxItems);
 			mpSlider->SetMaxValue((int)mvItems.size() - mlMaxItems);
+			mpSlider->SetBarValueSize(mlMaxItems);
 		}
 		else
 		{
@@ -230,7 +232,7 @@ namespace hpl {
 		}
 
 		mpSlider->SetButtonValueAdd(1);
-		mpSlider->SetBarClickValueAdd(mlMaxItems-1);
+		mpSlider->SetBarClickValueAdd(cMath::Max(1, mlMaxItems - 1));
 
 		tIntListIt it = mlstSelectedItems.begin();
 		for(;it!=mlstSelectedItems.end();)
@@ -242,7 +244,9 @@ namespace hpl {
 				++it;
 		}
 
-		mpSlider->SetValue(GetSelectedItem(), true);
+		int lClampedFirst = cMath::Clamp(mlFirstItem, 0, mpSlider->GetMaxValue());
+		mlFirstItem = lClampedFirst;
+		mpSlider->SetValue(lClampedFirst, true);
 
 		if(mlNumItems==0)
 			SetCursorPos(0,true, true);

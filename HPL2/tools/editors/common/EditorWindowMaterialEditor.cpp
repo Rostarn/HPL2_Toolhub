@@ -470,6 +470,17 @@ cMaterialWrapper::~cMaterialWrapper()
 	if(mpPreviewMat)
 		mpMatEditor->GetEditor()->GetEngine()->GetResources()->GetMaterialManager()->Destroy(mpPreviewMat);
 
+	if(mpClass)
+	{
+		hplDelete(mpClass);
+		mpClass = NULL;
+	}
+	if(mpMatClass)
+	{
+		hplDelete(mpMatClass);
+		mpMatClass = NULL;
+	}
+
 	for(int i=0;i<(int)mvTextures.size();++i)
 	{
 		hplDelete(mvTextures[i]);
@@ -703,10 +714,10 @@ void cMaterialWrapper::UpdateMaterialInMemory(const tString& asName)
 		}
 	}
 	pMat->ClearUvAnimations();
-	for(int i=0;i<pMat->GetUvAnimationNum();++i)
+	for(int i=0;i<(int)mvUVAnimations.size();++i)
 	{
 		cMaterialUvAnimation* pAnim = &(mvUVAnimations[i]);
-		pMat->AddUvAnimation(pAnim->mType,pAnim->mfSpeed,pAnim->mfSpeed,pAnim->mAxis);
+		pMat->AddUvAnimation(pAnim->mType, pAnim->mfSpeed, pAnim->mfAmp, pAnim->mAxis);
 	}
 	pMat->Compile();
 }
@@ -987,7 +998,7 @@ cTextureUnitPanel::cTextureUnitPanel(cEditorWindowMaterialEditor* apWin, eMateri
 	pFThumb->SetBackgroundZ(0);
 	pFThumb->SetDrawBackground(true);
 	pFThumb->SetBackGroundColor((pSet->GetSkin() && pSet->GetSkin()->IsModernDarkTheme())
-								? cColor(0.078f, 0.090f, 0.118f, 1.0f)
+								? pSet->GetSkin()->GetThemeColors().mInputWell
 								: cColor(0, 1));
 	
 	mpImgThumb = pSet->CreateWidgetImage("", cVector3f(0,0,0.01f), vThumbSize, eGuiMaterial_Diffuse, false, pFThumb);
@@ -1137,6 +1148,7 @@ cEditorWindowMaterialEditor::cEditorWindowMaterialEditor(iEditorBase* apEditor, 
 	mpMatWorld = mpEditor->GetEngine()->GetScene()->CreateWorld(sMatWorldName);
 	mmtxRotation = cMatrixf::Identity;
 	mpStandAloneMenu = NULL;
+	mpLblActiveFile = NULL;
 	mpContentScrollFrame = NULL;
 	mpGPreview = NULL;
 	mpGGeneral = NULL;
@@ -1309,9 +1321,14 @@ void cEditorWindowMaterialEditor::SetUpPanels()
 void cEditorWindowMaterialEditor::SetUpVars()
 {
 	if(mpInputPanel)
+	{
 		hplDelete(mpInputPanel);
+		mpInputPanel = NULL;
+	}
 
 	cEditorClassInstance* pInstance = mpMaterial->GetClass();
+	if(pInstance == NULL)
+		return;
 	mpInputPanel = pInstance->CreateInputPanel(this, mpFMaterialVars, true);
 	
 	if(mpInputPanel)
@@ -1329,6 +1346,10 @@ bool cEditorWindowMaterialEditor::LoadMaterial(const tWString& asFilename)
 	}
 
 	tWString sFilename = asFilename;
+	tWString sMatDir = cString::GetFilePathW(sFilename);
+	if(!sMatDir.empty())
+		mpEditor->GetEngine()->GetResources()->AddResourceDir(sMatDir, false);
+
 	Reset();
 	msMatFilename = sFilename;
 	msLastTexturePath = msMatFilename;
@@ -1501,6 +1522,33 @@ void cEditorWindowMaterialEditor::SetWindowCaption(const tWString& asCaption)
 		mpEditor->SetWindowCaptionSafe(cString::To8Char(asCaption));
 	else
 		mpWindow->SetText(asCaption);
+	UpdateActiveFileLabel();
+}
+
+//------------------------------------------------------------------------------------
+
+void cEditorWindowMaterialEditor::UpdateActiveFileLabel()
+{
+	if(mpLblActiveFile == NULL)
+		return;
+
+	tWString sText;
+	if(msMatFilename.empty())
+	{
+		sText = _W("Untitled.mat");
+	}
+	else
+	{
+		sText = mpEditor->GetPathRelToWD(msMatFilename);
+		for(size_t i = 0; i < sText.size(); ++i)
+		{
+			if(sText[i] == L'\\')
+				sText[i] = L'/';
+		}
+		if(sText.size() > 64)
+			sText = _W("...") + sText.substr(sText.size() - 61);
+	}
+	mpLblActiveFile->SetText(sText);
 }
 
 //------------------------------------------------------------------------------------
@@ -1580,6 +1628,21 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 	// File.Exit
 	mpMenuExit = pItem->AddMenuItem(_W("Exit"));
 	mpMenuExit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+
+	if(mbStandAlone)
+	{
+		float fMenuH = pMenu->GetSize().y;
+		float fMenuW = pMenu->GetSize().x;
+		float fLblW = cMath::Clamp(fMenuW - 140.0f, 160.0f, 460.0f);
+		mpLblActiveFile = mpSet->CreateWidgetLabel(
+			cVector3f(fMenuW - fLblW - 14.0f, (fMenuH - 16.0f) * 0.5f, 0.5f),
+			cVector2f(fLblW, 16.0f), _W("Untitled.mat"), pMenu);
+		mpLblActiveFile->SetTextAlign(eFontAlign_Right);
+		mpLblActiveFile->SetClipActive(true);
+		if(mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme())
+			mpLblActiveFile->SetDefaultFontColor(mpSet->GetSkin()->GetThemeColors().mTextPrimary);
+		UpdateActiveFileLabel();
+	}
 
 
 	float fStartY = pMenu->GetLocalPosition().y + pMenu->GetSize().y + 5;
@@ -1940,7 +2003,12 @@ void cEditorWindowMaterialEditor::UpdateStandAloneLayout()
 
 void cEditorWindowMaterialEditor::PostInitLayout()
 {
-	mpEditor->GetEngine()->GetResources()->AddResourceDir(cString::GetFilePathW(msInitMatFile),false);
+	if(!msInitMatFile.empty())
+	{
+		tWString sInitDir = cString::GetFilePathW(msInitMatFile);
+		if(!sInitDir.empty())
+			mpEditor->GetEngine()->GetResources()->AddResourceDir(sInitDir, false);
+	}
 	if(msInitMatFile==_W("") || LoadMaterial(msInitMatFile)==false) 
 		Reset();
 }
@@ -1950,6 +2018,14 @@ void cEditorWindowMaterialEditor::OnChangeSize()
 	if(mbStandAlone && mpStandAloneMenu)
 	{
 		mpStandAloneMenu->SetSize(cVector2f(mvSize.x, mpStandAloneMenu->GetSize().y));
+		if(mpLblActiveFile)
+		{
+			float fMenuW = mpStandAloneMenu->GetSize().x;
+			float fMenuH = mpStandAloneMenu->GetSize().y;
+			float fLblW = cMath::Clamp(fMenuW - 140.0f, 160.0f, 460.0f);
+			mpLblActiveFile->SetPosition(cVector3f(fMenuW - fLblW - 14.0f, (fMenuH - 16.0f) * 0.5f, 0.5f));
+			mpLblActiveFile->SetSize(cVector2f(fLblW, 16.0f));
+		}
 		if(mpContentScrollFrame)
 		{
 			float fMenuBottom = mpStandAloneMenu->GetLocalPosition().y + mpStandAloneMenu->GetSize().y + 2.0f;
