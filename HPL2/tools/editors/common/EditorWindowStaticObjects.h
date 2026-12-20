@@ -80,6 +80,7 @@ protected:
 
 	tString GetBrowserScopeName() { return "StaticObjects"; }
 	tWString GetBaseGroupTitle() { return _W("Static Objects"); }
+	int GetBrowserDirCategory() const { return eDir_StaticObjects; }
 
 	cMeshEntity* CreatePreviewEntity(iEditorObjectIndexEntryMeshObject* apEntry);
 

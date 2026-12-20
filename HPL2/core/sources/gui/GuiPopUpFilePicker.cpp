@@ -138,6 +138,19 @@ namespace hpl {
 		mpLoadFileListDest = &asFileList;
 	}
 
+	//-------------------------------------------------------------------------
+
+	void cGuiPopUpFilePicker::AddCustomPlace(const tWString& asLabel, const tWString& asTargetPath)
+	{
+		if(mpPlacesList == NULL || asLabel.empty() || asTargetPath.empty()) return;
+		if(!cPlatform::FolderExists(asTargetPath)) return;
+
+		mbUpdatingPlaces = true;
+		mpPlacesList->AddItem(asLabel);
+		mvPlaceTargets.push_back(asTargetPath);
+		mbUpdatingPlaces = false;
+	}
+
 	//-------------------------------------------------------------------------------
 
 	/////////////////////////////////////////////////////////////////////////////////

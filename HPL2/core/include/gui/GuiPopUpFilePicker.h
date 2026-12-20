@@ -52,6 +52,7 @@ namespace hpl {
 
 		void SetSaveFileDest( tWString &asFileName );
 		void SetLoadFileListDest( tWStringVec &asFileList );
+		void AddCustomPlace(const tWString& asLabel, const tWString& asTargetPath);
 
 	protected:
 		/////////////////////////////

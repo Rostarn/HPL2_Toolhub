@@ -176,6 +176,8 @@ protected:
 	kGuiCallbackDeclarationEnd(CurrentDirectory_OnSelectionChange);
 	bool DirectoryList_OnSelectionDblClick(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(DirectoryList_OnSelectionDblClick);
+	bool SourceJump_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SourceJump_OnPressed);
 
 	void OnNavigate();
 	void OnAddFilter(){}
@@ -199,6 +201,10 @@ protected:
 	tWStringList mlstFilters;
 
 	cWidgetButton* mvButtons[2];
+	cWidgetButton* mpBtnJumpTdd;
+	cWidgetButton* mpBtnJumpAmfp;
+	cWidgetButton* mpBtnJumpPack;
+	tWString msInitialStartDir;
 
 	tWString& msTextureFilename;
 

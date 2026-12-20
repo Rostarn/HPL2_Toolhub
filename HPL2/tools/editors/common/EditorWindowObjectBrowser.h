@@ -22,6 +22,7 @@
 
 #include "EditorWindow.h"
 #include "EditorIndex.h"
+#include "EditorAssetPacks.h"
 
 //----------------------------------------------------------
 
@@ -132,6 +133,7 @@ public:
 	cMeshEntity* GetPreviewEntity() { return mpPreviewEntity; }
 
 	void Reset();
+	void RefreshForAssetPacks();
 
 	cMesh* GetSelectedMesh();
 protected:
@@ -140,6 +142,9 @@ protected:
 
 	bool ObjectSets_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ObjectSets_OnChange);
+
+	bool SourceFilter_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SourceFilter_OnPressed);
 
 	bool ObjectList_OnChangeSelection(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ObjectList_OnChangeSelection);
@@ -187,7 +192,8 @@ protected:
 	kGuiCallbackDeclarationEnd(ThumbCanvas_OnMouseLeave);
 
 	void BuildObjectSetList();
-	void BuildObjectSetListHelper(const tWString& asFolder, int alLevel);
+	void BuildObjectSetListHelper(const tWString& asFolder, int alLevel, const tWString& asLabelPrefix = _W(""));
+	void UpdateSourceFilterButtons();
 
 	void BuildObjectList();
 	void BuildObjectListHelper(const tWString& asBaseFolder, const tWString& asCurrentFolder, tWStringList& alstInvalidFiles);
@@ -211,6 +217,8 @@ protected:
 
 	virtual tString GetBrowserScopeName() { return "Objects"; }
 	virtual tWString GetBaseGroupTitle() { return _W("Objects"); }
+	virtual int GetBrowserDirCategory() const { return -1; }
+	virtual bool ShouldIncludeEntry(iEditorObjectIndexEntryMeshObject* apEntry) { return true; }
 	virtual void AddExtraCategoriesToSetList() {}
 	virtual bool IsCustomCategoryActive() { return false; }
 	virtual void PopulateCustomCategoryList(const tWString& asSearchLower) {}
@@ -219,6 +227,7 @@ protected:
 	virtual void OnRefreshCustomCategory() {}
 
 	iEditorObjectIndex* CreateIndex(const tWString& asFolder, bool abRefresh=true);
+	iEditorObjectIndex* CreateIndexByFullPath(const tWString& asFullDir, bool abRefresh=true);
 	virtual iEditorObjectIndex* CreateSpecificIndex(iEditorBase* apEditorBase, const tWString& asFolder)=0;
 
 	virtual cMeshEntity* CreatePreviewEntity(iEditorObjectIndexEntryMeshObject* apEntry)=0;
@@ -230,6 +239,9 @@ protected:
 
 	// Layout stuff
 	cWidgetGroup* mpSelectionGroup;
+	cWidgetButton* mvSourceFilterBtns[4];
+	eAssetPackSource mSourceFilter;
+	std::map<tWString, tWString> mmapSetLabelToFullDir;
 	cWidgetComboBox* mpObjectSets;
 	cWidgetButton* mpButtonViewMode;
 	cWidgetTextBox* mpSearchBox;

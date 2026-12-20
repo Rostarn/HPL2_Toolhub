@@ -177,8 +177,12 @@ public:
 	virtual iEditorBase* GetToolhubEditor(int alTabIdx) { return NULL; }
 	virtual void OpenFileInToolhub(const tWString& asFilename) {}
 	virtual void FocusEntityInLevelEditor(const tString& asEntityName) {}
-	virtual tString GetToolhubVersion() const { return "1.3"; }
+	virtual tString GetToolhubVersion() const { return "1.4"; }
 	virtual void GetDevModeResolution(int& alWidth, int& alHeight) const { alWidth = 1280; alHeight = 720; }
+	virtual bool LaunchMapInDevMode(const tWString& asMapFullPath, tWString* apOutError = NULL) { return false; }
+	virtual tString GetOpenScriptText() { return ""; }
+	virtual bool UpsertScriptManagedBlock(const tString& asTag, const tString& asCode,
+										  const tString& asHookFunc = "", const tString& asHookCallLine = "") { return false; }
 	virtual cGuiGfxElement* LoadEditorIcon(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0) { return NULL; }
 };
 
@@ -290,6 +294,7 @@ public:
 
 	virtual bool SupportsReplaceAsset() const { return false; }
 	virtual void ShowReplaceAssetWindow() {}
+	virtual void OnAssetPacksChanged() {}
 
 	virtual iEditorWindowLowerToolbar* CreateLowerToolbar();
 	virtual iEditorWindowLowerToolbar* CreateSpecificLowerToolbar();
@@ -396,6 +401,10 @@ public:
 	// Viewport Interaction event control	
 	virtual void ViewportMouseDown(cEditorWindowViewport* apViewport, int alButtons);
 	virtual void ViewportMouseUp(cEditorWindowViewport* apViewport, int alButtons);
+
+	virtual bool InterceptViewportMouseDown(cEditorWindowViewport* apViewport, int alButtons) { return false; }
+	virtual bool InterceptEscapeKey() { return false; }
+	virtual void DrawCustomOverlays(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions) {}
 
 	///////////////////////////////////////////////
 	// Temp stuff

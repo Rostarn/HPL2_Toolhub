@@ -19,6 +19,7 @@
 
 #include "EditorWorld.h"
 #include "EditorBaseClasses.h"
+#include "EditorWindowViewport.h"
 #include "EntityWrapper.h"
 #include "EntityWrapperCompoundObject.h"
 #include "EngineEntity.h"
@@ -105,6 +106,18 @@ iEditorWorld::~iEditorWorld()
 
 void iEditorWorld::OnEditorUpdate()
 {
+	if(mbFullbrightMode && mpGlobalAmbientLight && mpEditor)
+	{
+		cEditorWindowViewport* pVP = mpEditor->GetFocusedViewport();
+		if(pVP && pVP->GetVCamera())
+		{
+			cVector3f vTrackPos = pVP->GetVCamera()->IsOrtho()
+				? pVP->GetVCamera()->GetTargetPosition()
+				: (pVP->GetCamera() ? pVP->GetCamera()->GetPosition() : cVector3f(0.0f));
+			mpGlobalAmbientLight->SetPosition(vTrackPos);
+		}
+	}
+
 	if(mbClipPlanesUpdated)
 	{
 		mbClipPlanesUpdated = false;
@@ -298,7 +311,17 @@ void iEditorWorld::SetFullbrightMode(bool abX)
 		if(mpGlobalAmbientLight)
 		{
 			mpGlobalAmbientLight->SetDiffuseColor(cColor(0.92f, 0.94f, 0.96f, 1.0f));
-			mpGlobalAmbientLight->SetSize(2000.0f);
+			// Keep box size at 500 (max corner distance ~433 << 1000 far clip plane) and track camera in OnEditorUpdate()
+			// so deferred backface rendering never clips against the far plane!
+			mpGlobalAmbientLight->SetSize(500.0f);
+			if(mpEditor && mpEditor->GetFocusedViewport() && mpEditor->GetFocusedViewport()->GetVCamera())
+			{
+				cEditorWindowViewport* pVP = mpEditor->GetFocusedViewport();
+				cVector3f vTrackPos = pVP->GetVCamera()->IsOrtho()
+					? pVP->GetVCamera()->GetTargetPosition()
+					: (pVP->GetCamera() ? pVP->GetCamera()->GetPosition() : cVector3f(0.0f));
+				mpGlobalAmbientLight->SetPosition(vTrackPos);
+			}
 			mpGlobalAmbientLight->SetVisible(true);
 		}
 		if(mpWorld)
@@ -310,6 +333,7 @@ void iEditorWorld::SetFullbrightMode(bool abX)
 		{
 			mpGlobalAmbientLight->SetDiffuseColor(mSavedAmbientColBeforeFullbright);
 			mpGlobalAmbientLight->SetSize(500.0f);
+			mpGlobalAmbientLight->SetPosition(0);
 			mpGlobalAmbientLight->SetVisible(mbSavedAmbientBeforeFullbright);
 		}
 		if(mpWorld)

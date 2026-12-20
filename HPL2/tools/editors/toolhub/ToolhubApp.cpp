@@ -40,6 +40,8 @@
 
 #include "../common/DirectoryHandler.h"
 #include "../common/EditorHelper.h"
+#include "../common/EditorAssetPacks.h"
+#include "../common/EditorKeybindings.h"
 #include "../common/EditorWindowMaterialEditor.h"
 
 #include "../../LuxBasePersonal.h"
@@ -55,7 +57,7 @@
 #include <limits.h>
 #endif
 
-#define HPL2_TOOLHUB_VERSION "1.3"
+#define HPL2_TOOLHUB_VERSION "1.4"
 #define HPL2_TOOLHUB_BUILD_DATE __DATE__ " " __TIME__
 
 static const float kfCompactTabWidth = 126.0f;
@@ -133,9 +135,14 @@ cToolhubApp::cToolhubApp() : iUpdateable("HPL2_Toolhub")
 	mlDevModeHeight = 720;
 	mpSettingsWindow = NULL;
 	mbPendingCloseSettings = false;
+	mfTabGlowTime = 0.0f;
 
 	for(int i=0; i<eToolhubTab_LastEnum; ++i)
+	{
 		mvEditors[i] = NULL;
+		mvTabWasDirty[i] = false;
+		mvTabSaveFlash[i] = 0.0f;
+	}
 }
 
 //--------------------------------------------------------------------
@@ -144,6 +151,11 @@ cToolhubApp::~cToolhubApp()
 {
 	CloseSettingsWindowNow();
 	SaveConfig();
+	if(mpConfig)
+	{
+		hplDelete(mpConfig);
+		mpConfig = NULL;
+	}
 
 	for(int i=0; i<eToolhubTab_LastEnum; ++i)
 	{
@@ -336,6 +348,35 @@ void cToolhubApp::LoadConfig()
 	mlDevModeHeight = cMath::Clamp(mpConfig->GetInt("DevMode", "Height", 720), 480, 2160);
 	msLastCustomStory = mpConfig->GetStringW("Project", "LastCustomStory", _W(""));
 
+	// Load Asset Packs (AMFP / Custom Pack) config
+	cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+	tWString sSavedAmfp = mpConfig->GetStringW("AssetPacks", "AmfpPath", _W(""));
+	bool bAmfpKeyPresent = (mpConfig->GetString("AssetPacks", "AmfpConfigured", "") == "true");
+	bool bSavedAmfpEn = mpConfig->GetBool("AssetPacks", "AmfpEnabled", true);
+	tWString sSavedCustomDir = mpConfig->GetStringW("AssetPacks", "CustomPackPath", _W(""));
+	tWString sSavedCustomName = mpConfig->GetStringW("AssetPacks", "CustomPackName", _W("Pack"));
+	bool bSavedCustomEn = mpConfig->GetBool("AssetPacks", "CustomPackEnabled", false);
+	bool bHideIncompat = mpConfig->GetBool("AssetPacks", "HideIncompatibleEntities", true);
+
+	packs.SetAmfpDir(sSavedAmfp);
+	packs.SetAmfpEnabled(bSavedAmfpEn);
+	packs.SetCustomPackDir(sSavedCustomDir);
+	packs.SetCustomPackName(sSavedCustomName);
+	packs.SetCustomPackEnabled(bSavedCustomEn);
+	packs.SetHideIncompatibleEntities(bHideIncompat);
+
+	// Auto-detect AMFP once on first run if not yet configured
+	if(!bAmfpKeyPresent && sSavedAmfp.empty())
+	{
+		tWString sTddHint = msGameDir.empty() ? _W("") : cString::To16Char(msGameDir);
+		tWString sAutoAmfp = cEditorAssetPacks::AutoDetectAmfpPath(sTddHint);
+		if(!sAutoAmfp.empty())
+		{
+			packs.SetAmfpDir(sAutoAmfp);
+			packs.SetAmfpEnabled(true);
+		}
+	}
+
 	if(mlScreenWidth < 1024) mlScreenWidth = 1024;
 	if(mlScreenHeight < 768) mlScreenHeight = 768;
 
@@ -347,6 +388,8 @@ void cToolhubApp::LoadConfig()
 		else
 			msGameDir = mpConfig->GetString("Directories", "GameDir", "");
 	}
+
+	cEditorKeybindings::Get().LoadFromConfig(mpConfig);
 
 	SetLogFile(msHomeDir + _W("HPL2_Toolhub.log"));
 }
@@ -391,9 +434,21 @@ void cToolhubApp::SaveConfig()
 	if(!msGameDir.empty())
 		mpConfig->SetString("Directories", "GameDir", msGameDir);
 
+	// Save Asset Packs (AMFP / Custom Pack) config
+	{
+		cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+		mpConfig->SetString("AssetPacks", "AmfpConfigured", "true");
+		mpConfig->SetString("AssetPacks", "AmfpPath", cString::To8Char(packs.GetAmfpDir()));
+		mpConfig->SetBool("AssetPacks", "AmfpEnabled", packs.IsAmfpEnabled());
+		mpConfig->SetString("AssetPacks", "CustomPackPath", cString::To8Char(packs.GetCustomPackDir()));
+		mpConfig->SetString("AssetPacks", "CustomPackName", cString::To8Char(packs.GetCustomPackName()));
+		mpConfig->SetBool("AssetPacks", "CustomPackEnabled", packs.IsCustomPackEnabled());
+		mpConfig->SetBool("AssetPacks", "HideIncompatibleEntities", packs.GetHideIncompatibleEntities());
+	}
+
+	cEditorKeybindings::Get().SaveToConfig(mpConfig);
+
 	mpConfig->Save();
-	hplDelete(mpConfig);
-	mpConfig = NULL;
 }
 
 //--------------------------------------------------------------------
@@ -420,6 +475,20 @@ void cToolhubApp::InitEngine()
 #else
 	mpEngine->GetResources()->LoadResourceDirsFile("resources.cfg");
 #endif
+
+	// Initialize TDD root + register any enabled external Asset Packs (AMFP / Custom) non-destructively!
+	{
+		tWString sTddWD = cPlatform::GetWorkingDir();
+		cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+		packs.SetTddWorkingDir(sTddWD);
+		if(packs.GetAmfpDir().empty() && packs.IsAmfpEnabled())
+		{
+			tWString sAuto = cEditorAssetPacks::AutoDetectAmfpPath(sTddWD);
+			if(!sAuto.empty())
+				packs.SetAmfpDir(sAuto);
+		}
+		packs.RegisterEnabledPackResources(mpEngine->GetResources());
+	}
 
 	// Register bundled HPL2_Toolhub assets (modern HiDPI Inter fonts & 64x64 studio icons)
 	tString sBinDir;
@@ -698,16 +767,41 @@ void cToolhubApp::OnEditorPostInitLayout(iEditorBase* apEditor)
 		pBtn->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(TabButton_Pressed));
 		bar.mvTabButtons[i] = pBtn;
 
-		// Active tab vibrant cobalt underline bar
+		// Soft glow halo directly below the tab button (y=28..32, never blocks button hover/clicks!)
+		cWidgetFrame* pGlow = pSet->CreateWidgetFrame(
+			cVector3f(fBtnX + 1.0f, kfTabBarHeight - 4.0f, 1.8f),
+			cVector2f(fBtnW - 2.0f, 4.0f),
+			false,
+			bar.mpBarFrame);
+		pGlow->SetDrawBackground(true);
+		pGlow->SetBackGroundColor(cColor(0.0f, 0.0f, 0.0f, 0.0f));
+		pGlow->SetVisible(false);
+		pGlow->SetEnabled(false);
+		bar.mvTabGlows[i] = pGlow;
+
+		// Crisp bottom status underline (Amber = Unsaved, Emerald = Saved, Accent = Active)
 		cWidgetFrame* pInd = pSet->CreateWidgetFrame(
-			cVector3f(fBtnX + 4.0f, kfTabBarHeight - 3.0f, 2.0f),
-			cVector2f(fBtnW - 8.0f, 2.0f),
+			cVector3f(fBtnX + 3.0f, kfTabBarHeight - 3.0f, 2.2f),
+			cVector2f(fBtnW - 6.0f, 3.0f),
 			false,
 			bar.mpBarFrame);
 		pInd->SetDrawBackground(true);
 		pInd->SetBackGroundColor(cToolhubTheme::kAccentBright);
 		pInd->SetVisible(i == lTabIdx);
+		pInd->SetEnabled(false);
 		bar.mvTabIndicators[i] = pInd;
+
+		// Upper-right status pip dot parented to pBtn (passes IsConnectedTo so clicks pass seamlessly!)
+		cWidgetFrame* pDot = pSet->CreateWidgetFrame(
+			cVector3f(fBtnW - 9.0f, 3.0f, 0.6f),
+			cVector2f(5.0f, 5.0f),
+			false,
+			pBtn);
+		pDot->SetDrawBackground(true);
+		pDot->SetBackGroundColor(cColor(0.20f, 0.85f, 0.48f, 1.0f));
+		pDot->SetVisible(false);
+		pDot->SetEnabled(false);
+		bar.mvTabStatusDots[i] = pDot;
 
 		fBtnX += fBtnW + 6.0f;
 	}
@@ -887,10 +981,20 @@ void cToolhubApp::LayoutTabBar(int alTabIdx)
 			bar.mvTabButtons[i]->SetSize(cVector2f(fBtnW, 24.0f));
 			bar.mvTabButtons[i]->SetText(bCompactTabs ? gsTabLabelsCompact[i] : gsTabLabels[i]);
 		}
+		if(bar.mvTabGlows[i])
+		{
+			bar.mvTabGlows[i]->SetPosition(cVector3f(fBtnX + 1.0f, kfTabBarHeight - 4.0f, 1.8f));
+			bar.mvTabGlows[i]->SetSize(cVector2f(fBtnW - 2.0f, 4.0f));
+		}
 		if(bar.mvTabIndicators[i])
 		{
-			bar.mvTabIndicators[i]->SetPosition(cVector3f(fBtnX + 4.0f, kfTabBarHeight - 3.0f, 2.0f));
-			bar.mvTabIndicators[i]->SetSize(cVector2f(fBtnW - 8.0f, 2.0f));
+			bar.mvTabIndicators[i]->SetPosition(cVector3f(fBtnX + 3.0f, kfTabBarHeight - 3.0f, 2.2f));
+			bar.mvTabIndicators[i]->SetSize(cVector2f(fBtnW - 6.0f, 3.0f));
+		}
+		if(bar.mvTabStatusDots[i])
+		{
+			bar.mvTabStatusDots[i]->SetPosition(cVector3f(fBtnW - 9.0f, 3.0f, 0.6f));
+			bar.mvTabStatusDots[i]->SetSize(cVector2f(5.0f, 5.0f));
 		}
 		fBtnX += fBtnW + fGap;
 	}
@@ -1195,6 +1299,19 @@ void cToolhubApp::GetDevModeResolution(int& alWidth, int& alHeight) const
 	alHeight = mlDevModeHeight;
 }
 
+void cToolhubApp::ApplyAssetPacksLive()
+{
+	if(mpEngine && mpEngine->GetResources())
+	{
+		cEditorAssetPacks::Get().RegisterEnabledPackResources(mpEngine->GetResources());
+	}
+	for(int i = 0; i < eToolhubTab_LastEnum; ++i)
+	{
+		if(mvEditors[i])
+			mvEditors[i]->OnAssetPacksChanged();
+	}
+}
+
 void cToolhubApp::ResetPreferencesToDefaults()
 {
 	mlPendingThemeIndex = (int)eToolhubTheme_ObsidianDark;
@@ -1217,8 +1334,55 @@ void cToolhubApp::ResetPreferencesToDefaults()
 
 //--------------------------------------------------------------------
 
-void cToolhubApp::UpdateTabBarState()
+bool cToolhubApp::HasTabOpenFile(int alTabIdx) const
 {
+	if(alTabIdx < 0 || alTabIdx >= eToolhubTab_LastEnum || mvEditors[alTabIdx] == NULL)
+		return false;
+	if(alTabIdx == eToolhubTab_Project)
+		return false;
+	if(alTabIdx == eToolhubTab_Script)
+	{
+		cScriptEditor* pScr = static_cast<cScriptEditor*>(mvEditors[alTabIdx]);
+		return pScr->GetScriptWindow() && !pScr->GetScriptWindow()->GetFilePath().empty();
+	}
+	if(alTabIdx == eToolhubTab_Lang)
+	{
+		cLangEditor* pLang = static_cast<cLangEditor*>(mvEditors[alTabIdx]);
+		return pLang->GetLangWindow() && !pLang->GetLangWindow()->GetCurrentFilePath().empty();
+	}
+	return !mvEditors[alTabIdx]->GetSaveFilename().empty();
+}
+
+void cToolhubApp::UpdateTabBarState(float afTimeStep)
+{
+	if(afTimeStep > 0.0f)
+		mfTabGlowTime += cMath::Min(afTimeStep, 0.1f);
+
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	float fPulse = 0.5f + 0.5f * sinf(mfTabGlowTime * 4.2f); // Smooth 0..1 breathing glow
+
+	// Detect dirty -> clean transitions to trigger a crisp green save-bloom glow!
+	bool vDirty[eToolhubTab_LastEnum];
+	bool vSaved[eToolhubTab_LastEnum];
+	for(int i = 0; i < eToolhubTab_LastEnum; ++i)
+	{
+		vDirty[i] = (mvEditors[i] != NULL && mvEditors[i]->HasUnsavedChanges());
+		vSaved[i] = (!vDirty[i] && HasTabOpenFile(i));
+
+		if(mvTabWasDirty[i] && !vDirty[i] && vSaved[i])
+			mvTabSaveFlash[i] = 1.5f; // 1.5s vivid emerald save flash!
+
+		if(afTimeStep > 0.0f && mvTabSaveFlash[i] > 0.0f)
+			mvTabSaveFlash[i] = cMath::Max(0.0f, mvTabSaveFlash[i] - afTimeStep);
+
+		mvTabWasDirty[i] = vDirty[i];
+	}
+
+	// Vivid status colors tuned for both dark & light themes
+	const cColor colUnsavedBar  = pal.mbLightMode ? cColor(0.92f, 0.48f, 0.04f, 1.0f) : cColor(1.00f, 0.68f, 0.12f, 1.0f);
+	const cColor colUnsavedDot  = pal.mbLightMode ? cColor(0.94f, 0.36f, 0.06f, 1.0f) : cColor(1.00f, 0.76f, 0.18f, 1.0f);
+	const cColor colSavedBar    = pal.mbLightMode ? cColor(0.08f, 0.66f, 0.34f, 1.0f) : cColor(0.18f, 0.88f, 0.50f, 1.0f);
+
 	for(int t=0; t<eToolhubTab_LastEnum; ++t)
 	{
 		if(mvEditors[t] == NULL || mvTabBars[t].mpBarFrame == NULL)
@@ -1232,13 +1396,82 @@ void cToolhubApp::UpdateTabBarState()
 				continue;
 
 			bool bIsActive = (i == (int)mActiveTab);
+			bool bDirty = vDirty[i];
+			bool bSaved = vSaved[i];
+			float fFlash = cMath::Clamp(mvTabSaveFlash[i] / 1.5f, 0.0f, 1.0f);
+
 			pBtn->SetPressed(bIsActive, false);
 
-			if(mvTabBars[t].mvTabIndicators[i])
-				mvTabBars[t].mvTabIndicators[i]->SetVisible(bIsActive);
+			cWidgetFrame* pInd  = mvTabBars[t].mvTabIndicators[i];
+			cWidgetFrame* pGlow = mvTabBars[t].mvTabGlows[i];
+			cWidgetFrame* pDot  = mvTabBars[t].mvTabStatusDots[i];
+
+			if(bDirty)
+			{
+				// Unsaved changes: bright pulsing amber/yellow-orange underline + glowing halo + corner pip
+				cColor barCol(
+					cMath::Clamp(colUnsavedBar.r + 0.06f * fPulse, 0.0f, 1.0f),
+					cMath::Clamp(colUnsavedBar.g + 0.14f * fPulse, 0.0f, 1.0f),
+					colUnsavedBar.b,
+					1.0f);
+				if(pInd)
+				{
+					pInd->SetVisible(true);
+					pInd->SetBackGroundColor(barCol);
+				}
+				if(pGlow)
+				{
+					pGlow->SetVisible(true);
+					pGlow->SetBackGroundColor(cColor(colUnsavedBar.r, colUnsavedBar.g, colUnsavedBar.b, 0.16f + 0.28f * fPulse));
+				}
+				if(pDot)
+				{
+					pDot->SetVisible(true);
+					pDot->SetBackGroundColor(cColor(colUnsavedDot.r, colUnsavedDot.g, colUnsavedDot.b, 0.65f + 0.35f * fPulse));
+				}
+			}
+			else if(bSaved)
+			{
+				// Saved & clean: emerald green underline + pip (+ bright green bloom right after saving!)
+				float fAlpha = bIsActive ? 1.0f : 0.78f;
+				if(pInd)
+				{
+					pInd->SetVisible(true);
+					pInd->SetBackGroundColor(cColor(colSavedBar.r, colSavedBar.g, colSavedBar.b, fAlpha));
+				}
+				if(pGlow)
+				{
+					float fGlowA = (bIsActive ? 0.14f : 0.06f) + 0.42f * fFlash;
+					pGlow->SetVisible(fGlowA > 0.05f);
+					pGlow->SetBackGroundColor(cColor(colSavedBar.r, colSavedBar.g, colSavedBar.b, cMath::Min(0.65f, fGlowA)));
+				}
+				if(pDot)
+				{
+					pDot->SetVisible(true);
+					pDot->SetBackGroundColor(cColor(colSavedBar.r, colSavedBar.g, colSavedBar.b, bIsActive ? 1.0f : 0.85f));
+				}
+			}
+			else
+			{
+				// Empty/no open file (or Project tab): theme accent underline on active tab only
+				if(pInd)
+				{
+					pInd->SetVisible(bIsActive);
+					pInd->SetBackGroundColor(pal.mAccentBright);
+				}
+				if(pGlow)
+				{
+					pGlow->SetVisible(bIsActive);
+					pGlow->SetBackGroundColor(cColor(pal.mAccentBright.r, pal.mAccentBright.g, pal.mAccentBright.b, 0.18f));
+				}
+				if(pDot)
+				{
+					pDot->SetVisible(false);
+				}
+			}
 
 			tWString sLabel = bCompact ? gsTabLabelsCompact[i] : gsTabLabels[i];
-			if(mvEditors[i] && mvEditors[i]->HasUnsavedChanges())
+			if(bDirty)
 				sLabel += _W(" *");
 			if(pBtn->GetText() != sLabel)
 				pBtn->SetText(sLabel);
@@ -1401,8 +1634,9 @@ void cToolhubApp::Update(float afTimeStep)
 	iKeyboard* pKB = pInput->GetKeyboard();
 	bool bCtrlDown = (pKB->GetModifier() & eKeyModifier_Ctrl) != 0;
 	bool bPopupOpen = (mpActiveEditor && mpActiveEditor->GetSet() && mpActiveEditor->GetSet()->PopUpIsActive());
+	bool bCapturingKey = (mpSettingsWindow && mpSettingsWindow->IsCapturingKey());
 
-	if(bCtrlDown && !bPopupOpen)
+	if(bCtrlDown && !bPopupOpen && !bCapturingKey)
 	{
 		if(pInput->BecameTriggerd("ToolhubTab1")) RequestSwitchTab(eToolhubTab_Level);
 		else if(pInput->BecameTriggerd("ToolhubTab2")) RequestSwitchTab(eToolhubTab_Model);
@@ -1418,7 +1652,7 @@ void cToolhubApp::Update(float afTimeStep)
 		mpActiveEditor->Update(afTimeStep);
 	}
 
-	UpdateTabBarState();
+	UpdateTabBarState(afTimeStep);
 }
 
 //--------------------------------------------------------------------
@@ -1491,6 +1725,61 @@ void cToolhubApp::FocusEntityInLevelEditor(const tString& asEntityName)
 {
 	if(asEntityName.empty()) return;
 	msPendingFocusEntity = asEntityName;
+}
+
+iEditorBase* cToolhubApp::EnsureBackgroundEditor(eToolhubTab aTab)
+{
+	if(aTab < 0 || aTab >= eToolhubTab_LastEnum) return NULL;
+	if(mvEditors[aTab] != NULL) return mvEditors[aTab];
+
+	iEditorBase* pNew = CreateAndInitEditor(aTab);
+	if(pNew && aTab != mActiveTab)
+	{
+		pNew->SetEditorActive(false);
+		if(mpActiveEditor)
+		{
+			cEditorHelper::mpEditor = mpActiveEditor;
+			if(mpEngine && mpEngine->GetGui() && mpActiveEditor->GetSet())
+				mpEngine->GetGui()->SetFocus(mpActiveEditor->GetSet());
+		}
+	}
+	return pNew;
+}
+
+bool cToolhubApp::LaunchMapInDevMode(const tWString& asMapFullPath, tWString* apOutError)
+{
+	cProjectEditor* pProjEd = (cProjectEditor*)EnsureBackgroundEditor(eToolhubTab_Project);
+	if(pProjEd == NULL || pProjEd->GetProjectWindow() == NULL)
+	{
+		if(apOutError) *apOutError = _W("Project launcher is not initialized.");
+		return false;
+	}
+	return pProjEd->GetProjectWindow()->LaunchMapByFullPath(asMapFullPath, apOutError);
+}
+
+tString cToolhubApp::GetOpenScriptText()
+{
+	if(mvEditors[eToolhubTab_Script] != NULL)
+	{
+		cScriptEditor* pScrEd = static_cast<cScriptEditor*>(mvEditors[eToolhubTab_Script]);
+		if(pScrEd && pScrEd->GetScriptWindow())
+			return pScrEd->GetScriptWindow()->GetScriptText();
+	}
+	return "";
+}
+
+bool cToolhubApp::UpsertScriptManagedBlock(const tString& asTag, const tString& asCode,
+										   const tString& asHookFunc, const tString& asHookCallLine)
+{
+	cScriptEditor* pScrEd = static_cast<cScriptEditor*>(EnsureBackgroundEditor(eToolhubTab_Script));
+	if(pScrEd == NULL || pScrEd->GetScriptWindow() == NULL)
+		return false;
+
+	cScriptEditorWindow* pWin = pScrEd->GetScriptWindow();
+	if(pWin->GetFilePath().empty() && !msLastLevelMapPath.empty())
+		pWin->SyncWithMapFile(msLastLevelMapPath);
+
+	return pWin->UpsertManagedCodeBlock(asTag, asCode, asHookFunc, asHookCallLine);
 }
 
 void cToolhubApp::ProcessPendingFocusEntity()

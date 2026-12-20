@@ -47,6 +47,24 @@ cEditorObjectIndexEntryEntity::cEditorObjectIndexEntryEntity(cEditorObjectIndexD
 
 //-------------------------------------------------------------------
 
+bool cEditorObjectIndexEntryEntity::CreateFromFile(const tWString& asFilename)
+{
+	// Skip incompatible external AMFP entity classes BEFORE attempting mesh/skeleton/thumbnail loading!
+	if(mpParentDir && mpParentDir->GetIndex())
+	{
+		tWString sCandidateFull = cString::AddSlashAtEndW(mpParentDir->GetFullPath()) + asFilename;
+		cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+		if(packs.GetHideIncompatibleEntities() && packs.IsPathInExternalPack(sCandidateFull))
+		{
+			if(!packs.IsEntityCompatibleWithTDD(mpParentDir->GetIndex()->GetEditor(), sCandidateFull))
+				return false;
+		}
+	}
+	return iEditorObjectIndexEntryMeshObject::CreateFromFile(asFilename);
+}
+
+//-------------------------------------------------------------------
+
 cMeshEntity* cEditorObjectIndexEntryEntity::CreateTempEntity(cWorld* apWorld)
 {
 	iEditorObjectIndex* pIndex = mpParentDir->GetIndex();
@@ -55,6 +73,7 @@ cMeshEntity* cEditorObjectIndexEntryEntity::CreateTempEntity(cWorld* apWorld)
 	tString sSourceFile = cString::To8Char(GetFileNameFullPath());
 
 	cMeshEntity* pEnt = pEditor->GetEngineEntityLoader()->LoadEntFile(-1, "TempObject_"+sSourceFile, sSourceFile, apWorld, false, false, false, false, false);
+	if(pEnt == NULL) return NULL;
 	
 	pEnt->SetSourceFile(sSourceFile);
 	pEnt->SetActive(false);
@@ -117,6 +136,21 @@ void cEditorWindowEntities::Reset()
 	mpObjectList->SetSelectedItem(-1);
 	UpdateObjectInfo();
 	ResetInputs();
+}
+
+//-------------------------------------------------------------------
+
+bool cEditorWindowEntities::ShouldIncludeEntry(iEditorObjectIndexEntryMeshObject* apEntry)
+{
+	if(apEntry == NULL) return false;
+	cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+	if(!packs.GetHideIncompatibleEntities()) return true;
+
+	tWString sFull = apEntry->GetFileNameFullPath();
+	if(packs.IsPathInExternalPack(sFull))
+		return packs.IsEntityCompatibleWithTDD(mpEditor, sFull);
+
+	return true;
 }
 
 //-------------------------------------------------------------------

@@ -1,5 +1,32 @@
 # Changelog
 
+## HPL2_Toolhub V1.4 (`v1.4.0`) — Event Creator Timeline Studio, Patrol Path Designer, Map Doctor, AMFP Asset Packs, Keybindings & Tab Status Glow
+
+Major creative & workflow expansion introducing the **Event Creator** cutscene/flashback timeline studio, **Enemy Patrol Path Designer** with glowing 3D arrows, **Map Doctor** one-click health checker, **AMFP & Custom Asset Pack Bridge**, **Live Keybindings** with Export/Import, **Glowing Saved/Unsaved Tab Indicators**, and a deep stability audit across the entire suite.
+
+### Event Creator — Cutscene & Flashback Timeline Studio (`Script Editor -> Nodes | Event Creator | Raw HPS`)
+- **Video-Editor Playlist Timeline** — 50 color-coded non-overlapping tracks (`Camera & Player` cyan, `Audio & Voice` amber, `Subtitles & Text` emerald, `World & Scares` coral) with drag-from-palette placement, live snapped ghost preview, horizontal & vertical scrollbars (`Wheel` L/R, `Ctrl+Wheel` zoom around cursor, `Shift+Wheel` U/D), Magnetic Edge/Playhead snapping, Split/Razor tool (`S`), Multi-Select & Group Drag (`Shift+Click`, `Ctrl+A`), Arrow-key nudging, Loop (`L`), Fit (`F`), Auto-Follow, and Per-Track Mute (`M`).
+- **Real Audio Waveforms & FL Studio-Style Automation Envelopes** — Decodes real `.ogg`, `.wav`, and `.snt` waveforms directly inside audio clips, auto-sizes clips to their exact audio length, supports draggable volume/fade-in/fade-out automation dots with live real-time preview volume modulation, and exports clean AngelScript fade/stop cues.
+- **Cutscene Camera Toolkit & Visual Nodes Integration** — Includes `Camera Move (Dolly)` (reads live 3D `PlayerStart` coordinates from the open Level Editor map and generates smooth ~60fps vanilla AngelScript camera motion), `Camera Cut`, `Camera Tilt / Roll`, `Head Offset`, `Return player at end`, Pickup/Interact/LookAt triggers, and a **`Start Event Sequence`** action node in Visual Nodes synced live with Event Creator sequences.
+
+### Level Editor Power Tools — Patrol Path Designer & Map Doctor
+- **Enemy Patrol Path Designer (`Edit -> Patrol Path Designer...`)** — Select any enemy, toggle **Drop Waypoints in 3D**, and left-click floors in the viewport to drop undoable `PathNode` areas connected by **glowing 3D directional arrows & waypoint beacons** (or import existing routes from `.hps`). Customize per-waypoint wait times & idle animations, reorder nodes, and click **Generate & Sync to Script (`.hps`)** to inject clean `AddEnemyPatrolNode(...)` functions.
+- **Map Doctor (`Edit -> Map Doctor (Health Check)...`)** — One-click map health & bug scanner checking for missing `PlayerStart` areas, duplicate object names (with 1-click undoable **Auto-Fix Duplicate Names**), missing `.dae`/`.msh`/`.ent`/`.snt`/`.ps` assets, heavy shadow-casting lights, unconfigured `LevelDoor`s, enemies without `PathNode`s, missing `.hps` callbacks, and missing `extra_english.lang` entries. Double-click any issue to snap the camera right to that object.
+- **Fullbright Fix & Direct Level Editor Dev Launch (`F5`)** — Fixed the rotating dark shape artifact in Fullbright mode (including ortho viewport camera tracking) and added a direct **`Play Dev (F5)`** button right in the Level Editor lower toolbar & `File -> Test Map in Dev Mode (F5)`.
+
+### Non-Destructive AMFP & Extra Asset Packs Bridge (`Settings -> Asset Packs`)
+- **Mount *A Machine for Pigs* & Custom Asset Packs Without Touching Game Files** — Auto-detect or browse your AMFP or community asset pack folder to browse its static objects, entities, sounds, textures, and particles cleanly separated from stock TDD assets, plus **1-click AMFP Asset Bundling** in Project Overview to package only the external assets your custom story uses.
+
+### 4-Tab Studio Settings, Live Keybindings & Glowing Tab Bar
+- **Reorganized 4-Tab Settings Window** — Cleanly split into **`Display & Perf`**, **`Theme & Style`**, **`Asset Packs`**, and **`Keybindings`**.
+- **Live Keybindings with 4-Column Table & Export/Import** — Browse, filter, search, and live-rebind **37 shortcuts** across Level Editor, Viewport & Tools, Event Creator, and Visual Nodes with instant apply (no restart), live menu label updates, conflict warnings, **Reset/Unbind**, and **`.cfg` Export & Import**.
+- **Glowing Saved / Unsaved Tab Status Indicators** — Top Toolhub tabs now display a breathing **amber/gold glowing underline & pip** when a tab has unsaved changes (even on background tabs!) and a crisp **emerald green underline, pip & save-bloom flash** when saved.
+
+### Comprehensive Bug Audit & Stability Fixes
+- Fixed `SavePreferencesNow()` config pointer teardown, SDL2 unbound shortcut misfires (`eKey_None`), shortcut unregistering on editor destroy, Object Browser top-level folder shadowing (`lights`/`misc`/`models`), Linux Dev Mode absolute path mounting for AMFP/Extra Packs, Event Creator `std::sort` strict-weak-ordering UB, malformed WAV chunk handling, audio cleanup across tab switches, `UpsertManagedCodeBlock` nested-brace/comment parsing, Map Doctor XML DOM leak, and `cSurfacePicker` state restoration.
+
+---
+
 ## HPL2_Toolhub V1.3 (`v1.3.0`) — Visual Node Scripting, Sound Designer, Particle & Material Overhaul, Dev Launch & Level QoL
 
 Massive studio expansion introducing **Visual Node Scripting**, a **Visual `.snt` Sound Designer**, **1-Click Dev Environment Launch**, a **Particle & Material Editor Overhaul**, **Level Editor Power Tools** (Snap-to-Floor, Batch Lights, Find & Replace Asset, Atmosphere Mood Presets, Fullbright Builder Mode), **5 new Studio Themes** (including Bumblebee!), and official **HPL2 Toolhub app icons & desktop launchers**.

@@ -41,6 +41,7 @@ public:
 	iWidget* AddLightingControls();
 	iWidget* AddCameraControls();
 	iWidget* AddClipPlaneControls();
+	iWidget* AddDevPlayControls();
 
 	void SetFocusedClipPlane(int alX);
 	int GetFocusedClipPlane();
@@ -86,6 +87,10 @@ protected:
 	cWidgetDummy* mpHandleCamera;
 	cWidgetButton* mpBCameraLockToGrid;
 	cWidgetButton* mpBCameraFocusOnSelection;
+
+	// Quick Dev Mode Playtest control
+	cWidgetDummy* mpHandleDevPlay;
+	cWidgetButton* mpBPlayDev;
 
 	// Clip Plane controls
 	bool mbClipPlaneVecUpdated;

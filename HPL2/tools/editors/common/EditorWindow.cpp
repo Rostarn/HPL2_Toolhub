@@ -18,6 +18,7 @@
  */
 
 #include "EditorWindow.h"
+#include "EditorKeybindings.h"
 
 #include "EditorBaseClasses.h"
 #include "EditorEditMode.h"
@@ -425,10 +426,18 @@ void iEditModeObjectCreatorWindow::AddRotateControls()
 		mpGRotate->AddCallback(eGuiMessage_TextBoxValueDown, this, kGuiCallback(Rotate90CCW_OnShortcut));
 		mpGRotate->AddCallback(eGuiMessage_TextBoxValueUp, this, kGuiCallback(Rotate90CW_OnShortcut));
 
-		mvShortcuts.push_back(mpSet->AddGlobalShortcut(0, eKey_Q, mpInpMinRotate->GetInputWidget(1), eGuiMessage_TextBoxValueDown));
-		mvShortcuts.push_back(mpSet->AddGlobalShortcut(0, eKey_W, mpInpMinRotate->GetInputWidget(1), eGuiMessage_TextBoxValueUp));
-		mvShortcuts.push_back(mpSet->AddGlobalShortcut(eKeyModifier_Shift, eKey_Q, mpGRotate, eGuiMessage_TextBoxValueDown));
-		mvShortcuts.push_back(mpSet->AddGlobalShortcut(eKeyModifier_Shift, eKey_W, mpGRotate, eGuiMessage_TextBoxValueUp));
+		cGuiGlobalShortcut* pS0 = mpSet->AddGlobalShortcut(0, eKey_Q, mpInpMinRotate->GetInputWidget(1), eGuiMessage_TextBoxValueDown);
+		cGuiGlobalShortcut* pS1 = mpSet->AddGlobalShortcut(0, eKey_W, mpInpMinRotate->GetInputWidget(1), eGuiMessage_TextBoxValueUp);
+		cGuiGlobalShortcut* pS2 = mpSet->AddGlobalShortcut(eKeyModifier_Shift, eKey_Q, mpGRotate, eGuiMessage_TextBoxValueDown);
+		cGuiGlobalShortcut* pS3 = mpSet->AddGlobalShortcut(eKeyModifier_Shift, eKey_W, mpGRotate, eGuiMessage_TextBoxValueUp);
+		mvShortcuts.push_back(pS0);
+		mvShortcuts.push_back(pS1);
+		mvShortcuts.push_back(pS2);
+		mvShortcuts.push_back(pS3);
+		cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Place_RotCCW, pS0);
+		cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Place_RotCW,  pS1);
+		cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Place_RotCCW, pS2, NULL, eKeyModifier_Shift);
+		cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Place_RotCW,  pS3, NULL, eKeyModifier_Shift);
 	}
 }
 

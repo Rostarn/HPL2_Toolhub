@@ -44,11 +44,23 @@ struct cScriptMapObjectEntry
 {
 	tString msName;
 	tString msCategory;
+	tString msSubType;
+	cVector3f mvPosition;
+
+	cScriptMapObjectEntry() : mvPosition(0.0f) {}
 };
 
 //--------------------------------------------------------------------
 
 class cScriptNodeWorkspace;
+class cScriptEventWorkspace;
+
+enum eScriptViewMode
+{
+	eScriptViewMode_Nodes = 0,
+	eScriptViewMode_EventCreator = 1,
+	eScriptViewMode_RawHps = 2
+};
 
 class cScriptEditorWindow : public iEditorWindow
 {
@@ -69,6 +81,11 @@ public:
 	void RefreshMapObjects();
 
 	void CheckScript();
+	void StopEventPlayback();
+
+	tString GetScriptText() const { return GetFullDocumentText(); }
+	bool UpsertManagedCodeBlock(const tString& asTag, const tString& asCode,
+								const tString& asHookFunc = "", const tString& asHookCallLine = "");
 
 	// Live appearance & editor preferences
 	void ApplyTheme();
@@ -258,8 +275,10 @@ protected:
 	bool StatusBar_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(StatusBar_MouseDown);
 
-	// Callbacks - Visual Node Mode <-> Raw HPS switch
-	void SetNodeMode(bool abNodeMode);
+	// Callbacks - Visual Nodes <-> Event Creator <-> Raw HPS mode switch
+	void SetViewMode(eScriptViewMode aMode);
+	void SetNodeMode(bool abNodeMode) { SetViewMode(abNodeMode ? eScriptViewMode_Nodes : eScriptViewMode_RawHps); }
+	void SyncEventNamesToNodes();
 	bool ModeSwitch_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ModeSwitch_OnDraw);
 
@@ -268,6 +287,9 @@ protected:
 
 	bool NodeWorkspace_Modified(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(NodeWorkspace_Modified);
+
+	bool EventWorkspace_Modified(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(EventWorkspace_Modified);
 
 	// Callbacks - Pickers & confirmation boxes
 	bool OpenFilePicker_Callback(iWidget* apWidget, const cGuiMessageData& aData);
@@ -367,10 +389,11 @@ protected:
 	cWidgetFrame* mpModeSwitchFrame;
 	cWidgetLabel* mpLblFilePath;
 
-	// Visual Node Workspace
-	bool mbNodeMode;
-	float mfModeSwitchAnim; // 0.0 = Nodes (left), 1.0 = Raw HPS (right)
+	// Visual Node & Event Creator Workspaces
+	eScriptViewMode mViewMode;
+	float mfModeSwitchAnim; // 0.0 = Nodes, 1.0 = Event Creator, 2.0 = Raw HPS
 	cScriptNodeWorkspace* mpNodeWorkspace;
+	cScriptEventWorkspace* mpEventWorkspace;
 
 	// Widgets - Find bar
 	cWidgetFrame* mpFindFrame;

@@ -63,6 +63,7 @@ namespace hpl {
 						 bool abBypassVisibility=true, bool abBypassEnabled=true);
 
 		const tWString& GetShortcutText() { return msShortcutText; }
+		void RefreshShortcutText();
 
 		float GetTextLength();
 

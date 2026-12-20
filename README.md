@@ -1,4 +1,4 @@
-# HPL2 Toolhub — V1.3
+# HPL2 Toolhub — V1.4
 
 **HPL2 Toolhub** is a modern, unified 7-tab editor suite for **Amnesia: The Dark Descent** (HPL2 Engine) on **Linux (64-bit)** and **Windows**. It brings the **Level Editor**, **Model Editor**, **Material Editor**, **Particle Editor**, **Script Editor**, **Lang Editor**, and **Project Overview** together into a single fast, customizable studio application.
 
@@ -6,7 +6,15 @@
 
 ---
 
-## Highlights & Features (V1.3)
+## Highlights & Features (V1.4)
+
+### New in V1.4
+- **Event Creator Timeline Studio (`Script Editor -> Nodes | Event Creator | Raw HPS`)** — Full 50-track video-editor timeline for cutscenes, flashbacks & scripted scares with drag-from-palette clips, real `.ogg`/`.wav`/`.snt` waveforms, FL Studio-style volume/fade automation envelopes, smooth 3D `PlayerStart` camera dollies, Split/Razor tool (`S`), multi-select, magnetic snapping, and live **`Start Event Sequence`** Visual Node integration.
+- **Enemy Patrol Path Designer (`Edit -> Patrol Path Designer...`)** — Visually click-drop `PathNode` waypoints onto 3D floors with glowing directional arrows & beacons, edit wait times & animations, import existing `.hps` routes, and sync generated `AddEnemyPatrolNode(...)` AngelScript straight into your script.
+- **Map Doctor (`Edit -> Map Doctor (Health Check)...`)** — One-click map health scanner catching missing `PlayerStart` areas, duplicate names (with 1-click Auto-Fix), missing assets, heavy shadow lights, unconfigured LevelDoors, missing `.hps` callbacks, and missing `.lang` entries — double-click any row to jump straight to that object.
+- **AMFP & Extra Asset Packs Bridge (`Settings -> Asset Packs`)** — Non-destructively mount *Amnesia: A Machine for Pigs* or community asset packs cleanly separated from stock TDD files, with selective Story Bundling in Project Overview.
+- **Live Keybindings & Export/Import (`Settings -> Keybindings`)** — 4-column searchable table for 37 customizable shortcuts across Level Editor, Viewport, Event Creator & Visual Nodes with instant live apply, conflict warnings, and shareable `.cfg` Export/Import.
+- **Glowing Saved / Unsaved Tab Indicators & Level Editor `Play Dev (F5)`** — Breathing amber/gold underline & pip on unsaved tabs, emerald green saved underline + save flash, and a direct `Play Dev (F5)` button right in the Level Editor lower toolbar.
 
 ### Unified 7-Tab Studio Suite & Custom Themes
 - **All 7 Tools in One Window** — Switch seamlessly between **Level Editor**, **Model Editor**, **Material Editor**, **Particle Editor**, **Script Editor**, **Lang Editor**, and **Project Overview** (`Ctrl+1`–`Ctrl+7` or top tab bar) with shared OpenGL/resource caches, crisp 64×64 HiDPI icons on tabs & major buttons, and an upper-right active file indicator on every tab.
@@ -50,11 +58,11 @@
 ## Quick Start (Prebuilt Release)
 
 ### Linux (`x86_64`)
-1. Download `HPL2_Toolhub_V1.3-linux-x86_64.tar.gz` from the **[GitHub Releases](../../releases)** page.
+1. Download `HPL2_Toolhub_V1.4-linux-x86_64.tar.gz` from the **[GitHub Releases](../../releases)** page.
 2. Extract it anywhere you like:
    ```bash
-   tar -xzf HPL2_Toolhub_V1.3-linux-x86_64.tar.gz
-   cd HPL2_Toolhub_V1.3-linux-x86_64
+   tar -xzf HPL2_Toolhub_V1.4-linux-x86_64.tar.gz
+   cd HPL2_Toolhub_V1.4-linux-x86_64
    ```
 3. Launch Toolhub:
    ```bash
@@ -66,7 +74,7 @@
    ```
 
 ### Windows
-1. Download `HPL2_Toolhub_V1.3-windows-x86.zip` from the **[GitHub Releases](../../releases)** page and extract it anywhere.
+1. Download `HPL2_Toolhub_V1.4-windows-x86.zip` from the **[GitHub Releases](../../releases)** page and extract it anywhere.
 2. Double-click **`run_toolhub.bat`**.
    - It automatically detects Steam, GOG, and Epic installations of *Amnesia: The Dark Descent* — or pops up a Windows folder picker dialog (and saves your choice to `%APPDATA%\HPL2_Toolhub\gamedir.txt`).
    - It automatically loads Amnesia's bundled HPL2 DLLs (`SDL2.dll`, `DevIL.dll`, `Newton.dll`, `OpenAL32.dll`, etc.) directly from your game installation.
@@ -103,9 +111,9 @@ Then launch it:
 
 ### Packaging a Portable Release Archive
 ```bash
-./scripts/package_release.sh V1.3
+./scripts/package_release.sh V1.4
 ```
-Produces `dist/HPL2_Toolhub_V1.3-linux-x86_64.tar.gz` and its `.sha256` checksum.
+Produces `dist/HPL2_Toolhub_V1.4-linux-x86_64.tar.gz` and its `.sha256` checksum.
 
 ---
 

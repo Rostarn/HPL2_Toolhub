@@ -18,6 +18,8 @@
  */
 
 #include "EditorBaseClasses.h"
+#include "EditorAssetPacks.h"
+#include "EditorKeybindings.h"
 
 #include "EditorWindowFactory.h"
 #include "EditorWindow.h"
@@ -93,12 +95,29 @@ cMeshEntity* cEditorEntityLoader::LoadEntFile(int alID, const tString& asName, c
 											  cWorld* apWorld, bool abLoadAnims, bool abLoadParticles, bool abLoadBillboards, bool abLoadSounds, bool abLoadLights)
 {
 	cResources* pRes = mpEditor->GetEngine()->GetResources();
-	tWString sFullPath = pRes->GetFileSearcher()->GetFilePath(asFilename);
+	tWString sDirectPath = cString::To16Char(asFilename);
+	bool bDirectFile = !sDirectPath.empty() && cPlatform::FileExists(sDirectPath);
+	tWString sFullPath = bDirectFile ? sDirectPath : pRes->GetFileSearcher()->GetFilePath(asFilename);
 
 	cMeshEntity* pEntity = NULL;
-	cXmlElement* pXmlEntity = NULL;
 
-	iXmlDocument* pDoc = pRes->LoadXmlDocument(asFilename);
+	iXmlDocument* pDoc = NULL;
+	bool bOwnDoc = false;
+	if(bDirectFile)
+	{
+		pDoc = pRes->GetLowLevel()->CreateXmlDocument();
+		if(pDoc && pDoc->CreateFromFile(sFullPath))
+		{
+			bOwnDoc = true;
+		}
+		else
+		{
+			if(pDoc) { hplDelete(pDoc); }
+			pDoc = NULL;
+		}
+	}
+	if(pDoc == NULL)
+		pDoc = pRes->LoadXmlDocument(asFilename);
 	if(pDoc==NULL)
 		return NULL;
 
@@ -115,7 +134,14 @@ cMeshEntity* cEditorEntityLoader::LoadEntFile(int alID, const tString& asName, c
 									abLoadLights);
 
 	
-	pRes->DestroyXmlDocument(pDoc);
+	if(bOwnDoc)
+	{
+		hplDelete(pDoc);
+	}
+	else
+	{
+		pRes->DestroyXmlDocument(pDoc);
+	}
 
 	return pEntity;
 }
@@ -229,6 +255,7 @@ iEditorBase::iEditorBase(const tWString& asFileCategoryName, const tWString& asF
 iEditorBase::~iEditorBase()
 {
 	mbDestroyingEditor = true;
+	cEditorKeybindings::Get().UnregisterShortcutsForSet(mpSet);
 
 	hplDelete(mpClassDefManager);
 
@@ -1377,6 +1404,9 @@ void iEditorBase::ViewportMouseDown(cEditorWindowViewport* apViewport, int alBut
 	if(mpFocusedViewport!=apViewport || mpCurrentEditMode==NULL)
 		return;
 
+	if(InterceptViewportMouseDown(apViewport, alButtons))
+		return;
+
 	mpCurrentEditMode->OnViewportMouseDown(alButtons);
 }
 
@@ -2090,6 +2120,8 @@ bool iEditorBase::EscapeKeyHandlerCallback(iWidget* apWidget, const cGuiMessageD
 {
 	if(aData.mKeyPress.mKey==eKey_Escape && aData.mKeyPress.mlModifier==0)
 	{
+		if(InterceptEscapeKey())
+			return true;
 		if(mpCurrentEditMode && mpCurrentEditMode->OnEscapePressed())
 			return true;
 		// Never abruptly close Toolhub on Escape (use window X, File -> Exit, or Alt+F4 / Ctrl+Q)
@@ -2299,6 +2331,39 @@ void iEditorBase::ShowLoadFilePicker(tWStringVec& avLoadFilenames, const tWStrin
 			pPicker->AddFilter(lCat, *it);
 		}
 
+	}
+
+	// Add quick external Asset Pack shortcuts (AMFP / Extra Pack) to the Places sidebar!
+	{
+		cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+		auto AddPackPlaces = [&](const tWString& asPackRoot, const tWString& asPrefix)
+		{
+			tWString sNorm = cString::AddSlashAtEndW(cString::ReplaceCharToW(asPackRoot, _W("\\"), _W("/")));
+			struct { const wchar_t* pLabel; const wchar_t* pSub; } kSubs[] = {
+				{ L"Particles",      L"particles" },
+				{ L"Entities",       L"entities" },
+				{ L"Static Objects", L"static_objects" },
+				{ L"Textures",       L"textures" },
+				{ L"Sounds",         L"sounds" },
+				{ L"Billboards",     L"billboards" },
+				{ L"Lights",         L"lights" }
+			};
+			pPicker->AddCustomPlace(asPrefix + _W(" Root"), sNorm);
+			for(size_t i = 0; i < sizeof(kSubs) / sizeof(kSubs[0]); ++i)
+			{
+				tWString sSub = sNorm + kSubs[i].pSub + _W("/");
+				if(cPlatform::FolderExists(sSub))
+					pPicker->AddCustomPlace(asPrefix + _W(" ") + kSubs[i].pLabel, sSub);
+			}
+		};
+		if(packs.IsAmfpActive())
+		{
+			AddPackPlaces(packs.GetAmfpDir(), _W("[AMFP]"));
+			if(packs.HasConvertedEntities())
+				pPicker->AddCustomPlace(_W("[AMFP] Converted Ents"), packs.GetConvertedEntitiesDir());
+		}
+		if(packs.IsCustomPackActive())
+			AddPackPlaces(packs.GetCustomPackDir(), _W("[") + packs.GetCustomPackName() + _W("]"));
 	}
 
 	pPicker->AddOnDestroyCallback(this, kGuiCallback(PopUpCloseCallback));

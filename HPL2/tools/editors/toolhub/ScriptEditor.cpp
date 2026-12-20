@@ -103,10 +103,15 @@ void cScriptEditor::OnUpdate(float afTimeStep)
 
 void cScriptEditor::OnSetEditorActive(bool abX)
 {
-	if(abX && mpScriptWindow)
+	if(mpScriptWindow == NULL) return;
+	if(abX)
 	{
 		mpScriptWindow->RefreshMapObjects();
 		mpScriptWindow->FocusCodeCanvas();
+	}
+	else
+	{
+		mpScriptWindow->StopEventPlayback();
 	}
 }
 

@@ -493,6 +493,13 @@ namespace
 		// ================================================================
 		// 5. FLOW, TIMERS & LOGIC
 		// ================================================================
+		v.push_back(MakeActionDef("StartEventSequence", "Start Event Sequence",
+			"Runs a cutscene, flashback, or scare timeline built in the Event Creator (calls StartEvent_<Name>()).",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("event_name", "Event Sequence", eScriptParam_EventSequence, "NewEvent")
+			}));
+
 		{
 			std::vector<tString> vPins;
 			vPins.push_back("After Delay");
@@ -1635,6 +1642,20 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 		}
 		return;
 	}
+	else if(T == "StartEventSequence")
+	{
+		tString sEv = GetParam(aNode, 0);
+		tString sFn;
+		for(size_t i = 0; i < sEv.size(); ++i)
+		{
+			unsigned char c = (unsigned char)sEv[i];
+			if(std::isalnum(c) || c == '_') sFn.push_back((char)c);
+			else if(c == ' ' || c == '-') sFn.push_back('_');
+		}
+		if(sFn.empty()) sFn = "Event1";
+		if(std::isdigit((unsigned char)sFn[0])) sFn = "Ev_" + sFn;
+		asOutBody += ind + "StartEvent_" + sFn + "();\n";
+	}
 	else if(T == "StartTimer")
 	{
 		asOutBody += ind + "AddTimer(" + EscapeAsString(GetParam(aNode, 0)) + ", "
@@ -1782,6 +1803,7 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 	tString sCallbacks;
 	int lDelayCounter = 0;
 	int lCbCounter = 0;
+	std::set<tString> setUsedTimerFuncs;
 
 	for(size_t i = 0; i < mvNodes.size(); ++i)
 	{
@@ -1918,6 +1940,13 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 			}
 			if(sClean.empty() || (sClean[0] >= '0' && sClean[0] <= '9'))
 				sClean = "OnTimer_" + cString::ToString(++lCbCounter);
+			if(setUsedTimerFuncs.count(sClean) > 0)
+			{
+				tString sBase = sClean;
+				int lDup = 2;
+				do { sClean = sBase + "_" + cString::ToString(lDup++); } while(setUsedTimerFuncs.count(sClean) > 0);
+			}
+			setUsedTimerFuncs.insert(sClean);
 
 			tString sBody;
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);

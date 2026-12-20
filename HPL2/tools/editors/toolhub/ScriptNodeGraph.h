@@ -55,6 +55,7 @@ enum eScriptParamKind
 	eScriptParam_MapPathNode,
 	eScriptParam_LangCategory,
 	eScriptParam_LangEntry,
+	eScriptParam_EventSequence,
 	eScriptParam_Code
 };
 

@@ -18,6 +18,7 @@
  */
 
 #include "EditorWindowSelect.h"
+#include "EditorKeybindings.h"
 #include "EditorEditModeSelect.h"
 #include "EditorWorld.h"
 #include "EntityWrapper.h"
@@ -284,6 +285,8 @@ void cEditorWindowSelect::OnInitLayout()
 			pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
 			mvButtons[i] = pButton;
 			mvShortcuts[i] = mpSet->AddGlobalShortcut(0, vButtonKey[i], pButton, eGuiMessage_ButtonPressed, false, false);
+			static const eEditorKeyAction kvToolActs[3] = { eKeyAct_Tool_Translate, eKeyAct_Tool_Rotate, eKeyAct_Tool_Scale };
+			cEditorKeybindings::Get().RegisterShortcut(kvToolActs[i], mvShortcuts[i]);
 
 			vBtnPos.x += 66;
 		}
@@ -329,6 +332,8 @@ void cEditorWindowSelect::OnInitLayout()
 			pButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
 			mvButtons[i] = pButton;
 			mvShortcuts[i] = mpSet->AddGlobalShortcut(0, vButtonKey[i], pButton, eGuiMessage_ButtonPressed, false, false);
+			static const eEditorKeyAction kvToolActs[3] = { eKeyAct_Tool_Translate, eKeyAct_Tool_Rotate, eKeyAct_Tool_Scale };
+			cEditorKeybindings::Get().RegisterShortcut(kvToolActs[i], mvShortcuts[i]);
 
 			vPos.y += 28;
 		}

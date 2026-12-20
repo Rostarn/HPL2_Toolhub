@@ -18,6 +18,7 @@
  */
 
 #include "EditorWindowViewport.h"
+#include "EditorKeybindings.h"
 
 #include "EditorBaseClasses.h"
 #include "EditorGrid.h"
@@ -170,6 +171,9 @@ void cViewportCallback::OnPostTranslucentDraw(cRendererCallbackFunctions* apFunc
 
 	if(pEditMode)
 		pEditMode->DrawPostGrid(mpViewport, apFunctions, vMousePos);
+
+	if(mpEditor)
+		mpEditor->DrawCustomOverlays(mpViewport, apFunctions);
 }
 
 //--------------------------------------------------------------------
@@ -767,6 +771,7 @@ void cEditorWindowViewport::OnInitLayout()
 		mpMainMenuShowGrid->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuView_ShowGrid));
 		mpShortcutToggleGrid = mpMainMenuShowGrid->AddShortcut(eKeyModifier_None, eKey_G);
 		mpShortcutToggleGrid->SetEnabled(false);
+		cEditorKeybindings::Get().RegisterShortcut(eKeyAct_View_ToggleGrid, mpShortcutToggleGrid, mpMainMenuShowGrid);
 
 
 		mpMainMenuShowAxes = pItem->AddMenuItem(_W("Show Axes"));

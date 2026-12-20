@@ -132,6 +132,8 @@ namespace hpl {
 		cGuiGlobalShortcut(int alKeyModifiers, eKey aKey, iWidget* apWidget, eGuiMessage aMessage, bool abBypassVisiblity, bool abBypassEnabled);
 
 		const cKeyPress& GetKey() { return mKey; }
+		void SetKey(int alKeyModifiers, eKey aKey) { mKey = cKeyPress(aKey, 0, alKeyModifiers); }
+		iWidget* GetWidget() const { return mpWidget; }
 
 		bool IsEnabled() { return mbEnabled; }
 		void SetEnabled(bool abX) { mbEnabled = abX; }

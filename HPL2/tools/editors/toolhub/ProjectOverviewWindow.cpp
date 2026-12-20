@@ -19,6 +19,7 @@
 
 #include "ProjectOverviewWindow.h"
 #include "ToolhubTheme.h"
+#include "../common/EditorAssetPacks.h"
 
 #include "impl/tinyXML/tinyxml.h"
 
@@ -270,6 +271,7 @@ cProjectOverviewWindow::cProjectOverviewWindow(iEditorBase* apEditor)
 	mpBtnOpenFolder = NULL;
 	mpBtnPlayStoryDev = NULL;
 	mpBtnExportZip = NULL;
+	mpBtnBundlePacks = NULL;
 	mpLblStoryPath = NULL;
 
 	mpLeftPanel = NULL;
@@ -431,6 +433,13 @@ void cProjectOverviewWindow::OnInitLayout()
 	mpBtnExportZip->SetToolTip(_W("Package this Custom Story cleanly into a release-ready .zip archive (skips caches & backups)"));
 	mpBtnExportZip->SetToolTipEnabled(true);
 	mpBtnExportZip->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnExportZip_Pressed));
+	fX += 108.0f;
+
+	mpBtnBundlePacks = mpSet->CreateWidgetButton(cVector3f(fX, 7.0f, 1.0f), cVector2f(114.0f, 24.0f), _W("Bundle AMFP"), mpTopBar);
+	SetBtnIcon(mpBtnBundlePacks, "ui_import");
+	mpBtnBundlePacks->SetToolTip(_W("Auto-copy ONLY the AMFP / Extra Pack assets used by your maps into this story folder and update map paths"));
+	mpBtnBundlePacks->SetToolTipEnabled(true);
+	mpBtnBundlePacks->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnBundlePacks_Pressed));
 
 	mpLblStoryPath = mpSet->CreateWidgetLabel(cVector3f(0, 11.0f, 1.0f), cVector2f(220.0f, 18.0f), _W(""), mpTopBar);
 	mpLblStoryPath->SetTextAlign(eFontAlign_Right);
@@ -731,7 +740,7 @@ void cProjectOverviewWindow::UpdateLayout()
 	mpTopBar->SetSize(cVector2f(vTotal.x, kTopBarH));
 	mpTopBarDivider->SetSize(cVector2f(vTotal.x, 1.0f));
 
-	float fPathW = vTotal.x - 1020.0f;
+	float fPathW = vTotal.x - 1140.0f;
 	bool bShowPath = (fPathW >= 110.0f);
 	mpLblStoryPath->SetVisible(bShowPath);
 	if(bShowPath)
@@ -1800,6 +1809,65 @@ kGuiCallbackDeclaredFuncEnd(cProjectOverviewWindow, BtnOpenFolder_Pressed);
 // Amnesia Development Environment Launcher (Windowed + F1 DebugMenu)
 //--------------------------------------------------------------------
 
+bool cProjectOverviewWindow::LaunchMapByFullPath(const tWString& asMapFullPath, tWString* apOutError)
+{
+	if(asMapFullPath.empty() || !cPlatform::FileExists(asMapFullPath))
+	{
+		if(apOutError) *apOutError = _W("Map file not found on disk. Save the map first!");
+		return false;
+	}
+
+	if(mvStories.empty())
+		ScanCustomStories();
+
+	tWString sNormMap = cString::ReplaceCharToW(asMapFullPath, _W("\\"), _W("/"));
+	tWString sLowMap  = cString::ToLowerCaseW(sNormMap);
+	tWString sFileName = cString::GetFileNameW(sNormMap);
+	tWString sMapDir   = cString::ReplaceCharToW(cString::GetFilePathW(sNormMap), _W("\\"), _W("/"));
+
+	// 1. Check if the map belongs to one of the Custom Stories
+	for(size_t i = 0; i < mvStories.size(); ++i)
+	{
+		tWString sStoryRoot = cString::AddSlashAtEndW(cString::ReplaceCharToW(mvStories[i].msRootDir, _W("\\"), _W("/")));
+		tWString sLowRoot = cString::ToLowerCaseW(sStoryRoot);
+		if(sLowMap.find(sLowRoot) == 0)
+		{
+			cProjectStoryInfo launchInfo = mvStories[i];
+			// Exact relative folder from story root to this map's folder (supports root or nested subfolders!)
+			tWString sRelDir = sMapDir.substr((std::min)(sMapDir.size(), sStoryRoot.size()));
+			while(!sRelDir.empty() && sRelDir[0] == L'/') sRelDir.erase(0, 1);
+			launchInfo.msMapsFolder = sRelDir.empty() ? _W(".") : sRelDir;
+
+			bool bOk = LaunchMapInDevMode(launchInfo, sFileName, sNormMap);
+			if(!bOk && apOutError && mpLblStatus)
+				*apOutError = mpLblStatus->GetText();
+			return bOk;
+		}
+	}
+
+	// 2. Fallback: standalone map inside the Amnesia working directory (e.g. maps/...)
+	tWString sGameDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(mpEditor->GetWorkingDir(), _W("\\"), _W("/")));
+	tWString sLowGame = cString::ToLowerCaseW(sGameDir);
+	cProjectStoryInfo standalone;
+	standalone.msFolderName = _W("");
+	standalone.msRootDir = sMapDir;
+	if(sLowMap.find(sLowGame) == 0)
+	{
+		tWString sRelDir = sMapDir.substr((std::min)(sMapDir.size(), sGameDir.size()));
+		while(!sRelDir.empty() && sRelDir[0] == L'/') sRelDir.erase(0, 1);
+		standalone.msMapsFolder = sRelDir.empty() ? _W("maps") : sRelDir;
+	}
+	else
+	{
+		standalone.msMapsFolder = sMapDir;
+	}
+
+	bool bOk = LaunchMapInDevMode(standalone, sFileName, sNormMap);
+	if(!bOk && apOutError && mpLblStatus)
+		*apOutError = mpLblStatus->GetText();
+	return bOk;
+}
+
 bool cProjectOverviewWindow::LaunchMapInDevMode(const cProjectStoryInfo& aStory, const tWString& asMapFileName, const tWString& asMapFullPath)
 {
 	if(asMapFileName.empty() || !cPlatform::FileExists(asMapFullPath))
@@ -1860,12 +1928,43 @@ bool cProjectOverviewWindow::LaunchMapInDevMode(const cProjectStoryInfo& aStory,
 	tWString sConfigDir = sGameDir + _W("config/");
 	CreateFolderRecursive(sConfigDir);
 
-	tString sStoryRel = "custom_stories/" + cString::To8Char(aStory.msFolderName);
-	tString sMapsRel  = cString::ReplaceCharTo(cString::To8Char(aStory.msMapsFolder), "\\", "/");
-	while(!sMapsRel.empty() && sMapsRel[0] == '/') sMapsRel.erase(0, 1);
-	while(!sMapsRel.empty() && sMapsRel[sMapsRel.size() - 1] == '/') sMapsRel.erase(sMapsRel.size() - 1);
-	if(sMapsRel.empty()) sMapsRel = "maps";
-	tString sStartMapFolderRel = sStoryRel + "/" + sMapsRel + "/";
+	tString sStoryRel;
+	tString sMapsRaw  = cString::ReplaceCharTo(cString::To8Char(aStory.msMapsFolder), "\\", "/");
+	bool bIsAbsPosix  = (!sMapsRaw.empty() && sMapsRaw[0] == '/');
+	bool bIsAbsWin    = (sMapsRaw.size() >= 2 && sMapsRaw[1] == ':');
+	tString sMapsRel  = sMapsRaw;
+	if(!bIsAbsPosix)
+	{
+		while(!sMapsRel.empty() && sMapsRel[0] == '/') sMapsRel.erase(0, 1);
+	}
+	while(sMapsRel.size() > 1 && sMapsRel[sMapsRel.size() - 1] == '/') sMapsRel.erase(sMapsRel.size() - 1);
+	tString sStartMapFolderRel;
+	if(!aStory.msFolderName.empty())
+	{
+		sStoryRel = "custom_stories/" + cString::To8Char(aStory.msFolderName);
+		if(sMapsRel == ".")
+			sStartMapFolderRel = sStoryRel + "/";
+		else
+		{
+			if(sMapsRel.empty()) sMapsRel = "maps";
+			sStartMapFolderRel = sStoryRel + "/" + sMapsRel + "/";
+		}
+	}
+	else
+	{
+		if(sMapsRel.empty()) sMapsRel = "maps";
+		sStartMapFolderRel = sMapsRel + "/";
+	}
+
+	// HPL2's LoadResourceDirsFile strips one leading '/' or '\\' before calling AddResourceDir.
+	// Prefixing absolute POSIX paths with an extra '/' ensures "/home/..." stays absolute!
+	auto ToHplResourceDirAttr = [](const tString& asRawPath) -> tString
+	{
+		tString s = cString::ReplaceCharTo(asRawPath, "\\", "/");
+		if(!s.empty() && s[0] == '/') return "/" + s; // becomes "//..." -> stripped once to "/..."
+		if(s.size() >= 2 && s[1] == ':') return s;    // Windows drive letter (X:/...)
+		return "/" + s;                               // Relative path inside game dir
+	};
 
 	{
 		TiXmlDocument docRes;
@@ -1878,10 +1977,52 @@ bool cProjectOverviewWindow::LaunchMapInDevMode(const cProjectStoryInfo& aStory,
 		TiXmlElement* pRoot = docRes.FirstChildElement("Resources");
 		if(pRoot)
 		{
-			TiXmlElement* pStoryDir = new TiXmlElement("Directory");
-			pStoryDir->SetAttribute("Path", ("/" + sStoryRel).c_str());
-			pStoryDir->SetAttribute("AddSubDirs", "true");
-			pRoot->LinkEndChild(pStoryDir);
+			if(!sStoryRel.empty())
+			{
+				TiXmlElement* pStoryDir = new TiXmlElement("Directory");
+				pStoryDir->SetAttribute("Path", ToHplResourceDirAttr(sStoryRel).c_str());
+				pStoryDir->SetAttribute("AddSubDirs", "true");
+				pRoot->LinkEndChild(pStoryDir);
+			}
+			else if(!sMapsRel.empty())
+			{
+				TiXmlElement* pMapDir = new TiXmlElement("Directory");
+				pMapDir->SetAttribute("Path", ToHplResourceDirAttr(sMapsRel).c_str());
+				pMapDir->SetAttribute("AddSubDirs", "true");
+				pRoot->LinkEndChild(pMapDir);
+			}
+
+			// Also mount enabled external Asset Packs (AMFP / Extra Pack) asset subdirs for instant Dev Mode playtesting!
+			static const char* kPackSubDirs[] = { "static_objects", "entities", "textures", "sounds", "particles", "billboards", "lights", "models" };
+			auto AppendPackDirs = [&](const tWString& asPackRoot)
+			{
+				tWString sNorm = cString::AddSlashAtEndW(cString::ReplaceCharToW(asPackRoot, _W("\\"), _W("/")));
+				for(size_t k = 0; k < sizeof(kPackSubDirs) / sizeof(kPackSubDirs[0]); ++k)
+				{
+					tWString sSub = sNorm + cString::To16Char(kPackSubDirs[k]);
+					if(cPlatform::FolderExists(sSub))
+					{
+						TiXmlElement* pExtDir = new TiXmlElement("Directory");
+						pExtDir->SetAttribute("Path", ToHplResourceDirAttr(cString::To8Char(sSub)).c_str());
+						pExtDir->SetAttribute("AddSubDirs", "true");
+						pRoot->LinkEndChild(pExtDir);
+					}
+				}
+			};
+			cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+			if(packs.IsAmfpActive())
+			{
+				AppendPackDirs(packs.GetAmfpDir());
+				tWString sConvEnts = packs.GetConvertedEntitiesDir();
+				if(!sConvEnts.empty() && cPlatform::FolderExists(sConvEnts))
+				{
+					TiXmlElement* pConvDir = new TiXmlElement("Directory");
+					pConvDir->SetAttribute("Path", ToHplResourceDirAttr(cString::To8Char(sConvEnts)).c_str());
+					pConvDir->SetAttribute("AddSubDirs", "true");
+					pRoot->LinkEndChild(pConvDir);
+				}
+			}
+			if(packs.IsCustomPackActive()) AppendPackDirs(packs.GetCustomPackDir());
 		}
 		docRes.SaveFile(cString::To8Char(sConfigDir + _W("toolhub_dev_resources.cfg")).c_str());
 	}
@@ -1898,7 +2039,10 @@ bool cProjectOverviewWindow::LaunchMapInDevMode(const cProjectStoryInfo& aStory,
 			docLang.LinkEndChild(pRoot);
 		}
 
-		tWString sExtraLang = cString::AddSlashAtEndW(aStory.msRootDir) + _W("extra_english.lang");
+		tWString sPrefix = aStory.msExtraLangPrefix.empty() ? _W("extra_") : aStory.msExtraLangPrefix;
+		tWString sExtraLang = cString::AddSlashAtEndW(aStory.msRootDir) + sPrefix + _W("english.lang");
+		if(!cPlatform::FileExists(sExtraLang))
+			sExtraLang = cString::AddSlashAtEndW(aStory.msRootDir) + _W("extra_english.lang");
 		if(cPlatform::FileExists(sExtraLang))
 		{
 			TiXmlDocument docExtra;
@@ -2972,6 +3116,20 @@ void cProjectOverviewWindow::RunDeepStoryValidation()
 		}
 	}
 
+	// Check for any unbundled AMFP / External Pack assets referenced by maps in this story
+	if(mpEditor && mpEditor->GetEngine())
+	{
+		int lUnbundled = cEditorAssetPacks::Get().CountUnbundledExternalAssetsInStory(mpEditor->GetEngine(), st.msRootDir);
+		if(lUnbundled > 0)
+		{
+			cProjectHealthIssue iss;
+			iss.msSummary = _W("[AMFP] ") + cString::ToStringW(lUnbundled)
+						  + _W(" external asset ref(s) not bundled yet — click 'Bundle AMFP' before sharing!");
+			iss.mbIsError = false;
+			mvHealthIssues.push_back(iss);
+		}
+	}
+
 	// Update UI
 	if(mvHealthIssues.empty())
 	{
@@ -3155,6 +3313,36 @@ bool cProjectOverviewWindow::BtnExportZip_Pressed(iWidget* apWidget, const cGuiM
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cProjectOverviewWindow, BtnExportZip_Pressed);
+
+bool cProjectOverviewWindow::BtnBundlePacks_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mlSelectedStory < 0 || mlSelectedStory >= (int)mvStories.size())
+	{
+		SetStatus(_W("Select a Custom Story first"), true);
+		return true;
+	}
+	if(!cEditorAssetPacks::Get().HasAnyActiveExternalPack())
+	{
+		SetStatus(_W("No AMFP or Extra Asset Pack enabled — configure in Settings -> Asset Packs"), true);
+		return true;
+	}
+
+	const cProjectStoryInfo& st = mvStories[mlSelectedStory];
+	sAssetBundleReport report;
+	if(cEditorAssetPacks::Get().BundleExternalAssetsForStory(mpEditor->GetEngine(), st.msRootDir, report))
+	{
+		ScanStoryAssets();
+		PopulateAssetList();
+		UpdateStoryHealth();
+		SetStatus(report.msSummary, false, true);
+	}
+	else
+	{
+		SetStatus(report.msSummary.empty() ? _W("Failed to bundle external assets") : report.msSummary, true);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cProjectOverviewWindow, BtnBundlePacks_Pressed);
 
 bool cProjectOverviewWindow::BtnDeepValidate_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {

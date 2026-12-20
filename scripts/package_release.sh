@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-VERSION="${1:-V1.3}"
+VERSION="${1:-V1.4}"
 PKG_NAME="HPL2_Toolhub_${VERSION}-linux-x86_64"
 DIST_DIR="$ROOT_DIR/dist"
 STAGE_DIR="$DIST_DIR/$PKG_NAME"

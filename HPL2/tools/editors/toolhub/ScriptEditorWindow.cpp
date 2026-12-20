@@ -19,6 +19,8 @@
 
 #include "ScriptEditorWindow.h"
 #include "ScriptNodeWorkspace.h"
+#include "ScriptEventWorkspace.h"
+#include "../common/EntityWrapperArea.h"
 #include "ToolhubTheme.h"
 #include "ToolhubScriptAPI.h"
 
@@ -252,9 +254,10 @@ cScriptEditorWindow::cScriptEditorWindow(iEditorBase* apEditor)
 	mpModeSwitchFrame = NULL;
 	mpLblFilePath = NULL;
 
-	mbNodeMode = false;
-	mfModeSwitchAnim = 1.0f; // 0.0 = Nodes (left), 1.0 = Raw HPS (right)
+	mViewMode = eScriptViewMode_RawHps;
+	mfModeSwitchAnim = 2.0f; // 0.0 = Nodes, 1.0 = Event Creator, 2.0 = Raw HPS
 	mpNodeWorkspace = NULL;
+	mpEventWorkspace = NULL;
 
 	mpFindFrame = NULL;
 	mpLblFind = NULL;
@@ -298,6 +301,11 @@ cScriptEditorWindow::cScriptEditorWindow(iEditorBase* apEditor)
 
 cScriptEditorWindow::~cScriptEditorWindow()
 {
+	if(mpEventWorkspace)
+	{
+		hplDelete(mpEventWorkspace);
+		mpEventWorkspace = NULL;
+	}
 	if(mpNodeWorkspace)
 	{
 		hplDelete(mpNodeWorkspace);
@@ -435,14 +443,14 @@ void cScriptEditorWindow::OnInitLayout()
 	mpBtnFontUp->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFontLarger_Pressed));
 	fX += 38.0f;
 
-	// Distinct vertical divider + animated "Nodes <-> Raw HPS" pill toggle switch
+	// Distinct vertical divider + animated "Nodes | Event Creator | Raw HPS" segmented switch
 	mpToolbarSep = mpSet->CreateWidgetFrame(cVector3f(fX, 6.0f, 1.0f), cVector2f(1.0f, kToolbarHeight - 12.0f), false, mpToolbarFrame);
 	mpToolbarSep->SetDrawBackground(true);
 	fX += 8.0f;
 
-	mpModeSwitchFrame = mpSet->CreateWidgetFrame(cVector3f(fX, fBtnY, 1.0f), cVector2f(158.0f, fBtnH), false, mpToolbarFrame);
+	mpModeSwitchFrame = mpSet->CreateWidgetFrame(cVector3f(fX, fBtnY, 1.0f), cVector2f(234.0f, fBtnH), false, mpToolbarFrame);
 	mpModeSwitchFrame->SetDrawBackground(false);
-	mpModeSwitchFrame->SetToolTip(_W("Switch between Visual Node Scripting and Raw .hps AngelScript"));
+	mpModeSwitchFrame->SetToolTip(_W("Switch between Visual Nodes, Event Creator (Cutscene & Flashback Timeline), and Raw .hps AngelScript"));
 	mpModeSwitchFrame->SetToolTipEnabled(true);
 	mpModeSwitchFrame->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ModeSwitch_OnDraw));
 	mpModeSwitchFrame->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(ModeSwitch_MouseDown));
@@ -614,12 +622,16 @@ void cScriptEditorWindow::OnInitLayout()
 	mpLblCursorInfo->SetDefaultFontColor(cToolhubTheme::kTextPrimary);
 	mpLblCursorInfo->SetTextAlign(eFontAlign_Right);
 
-	// Visual Node Scripting Workspace (toggled via Nodes <-> Raw HPS switch)
+	// Visual Node & Event Creator Workspaces (toggled via Nodes | Event Creator | Raw HPS switch)
 	iFontData* pUiFont = (mpSet && mpSet->GetSkin() && mpSet->GetSkin()->GetFont(eGuiSkinFont_Default))
 						 ? mpSet->GetSkin()->GetFont(eGuiSkinFont_Default)->mpFont : mpCodeFont;
 	mpNodeWorkspace = hplNew(cScriptNodeWorkspace, (this, mpEditor, mpSet, mpBGFrame));
 	mpNodeWorkspace->Init(mpWhiteGfx, pUiFont, mpCodeFont);
 	mpNodeWorkspace->SetOnGraphModifiedCallback(this, kGuiCallback(NodeWorkspace_Modified));
+
+	mpEventWorkspace = hplNew(cScriptEventWorkspace, (this, mpEditor, mpSet, mpBGFrame));
+	mpEventWorkspace->Init(mpWhiteGfx, pUiFont, mpCodeFont);
+	mpEventWorkspace->SetOnProjectModifiedCallback(this, kGuiCallback(EventWorkspace_Modified));
 
 	PopulateApiList();
 	RefreshMapObjects();
@@ -638,10 +650,10 @@ void cScriptEditorWindow::OnUpdate(float afTimeStep)
 		mbCaretVisible = !mbCaretVisible;
 	}
 
-	float fTargetAnim = mbNodeMode ? 0.0f : 1.0f;
+	float fTargetAnim = (float)mViewMode;
 	if(cMath::Abs(mfModeSwitchAnim - fTargetAnim) > 0.001f)
 	{
-		float fStep = cMath::Clamp(afTimeStep * 11.0f, 0.02f, 1.0f);
+		float fStep = cMath::Clamp(afTimeStep * 12.0f, 0.02f, 1.0f);
 		mfModeSwitchAnim += (fTargetAnim - mfModeSwitchAnim) * fStep;
 		if(cMath::Abs(mfModeSwitchAnim - fTargetAnim) < 0.01f)
 			mfModeSwitchAnim = fTargetAnim;
@@ -649,6 +661,8 @@ void cScriptEditorWindow::OnUpdate(float afTimeStep)
 
 	if(mpNodeWorkspace)
 		mpNodeWorkspace->Update(afTimeStep);
+	if(mpEventWorkspace)
+		mpEventWorkspace->Update(afTimeStep);
 }
 
 void cScriptEditorWindow::OnSetActive(bool abX)
@@ -657,6 +671,11 @@ void cScriptEditorWindow::OnSetActive(bool abX)
 	{
 		RefreshMapObjects();
 		FocusCodeCanvas();
+	}
+	else
+	{
+		if(mpEventWorkspace)
+			mpEventWorkspace->StopPlayback();
 	}
 }
 
@@ -674,9 +693,14 @@ void cScriptEditorWindow::OnResizeLayout(const cVector2f& avSize)
 
 void cScriptEditorWindow::FocusCodeCanvas()
 {
-	if(mbNodeMode && mpNodeWorkspace)
+	if(mViewMode == eScriptViewMode_Nodes && mpNodeWorkspace)
 	{
 		mpNodeWorkspace->FocusCanvas();
+		return;
+	}
+	if(mViewMode == eScriptViewMode_EventCreator && mpEventWorkspace)
+	{
+		mpEventWorkspace->FocusTimeline();
 		return;
 	}
 	if(mpSet && mpCodeCanvas)
@@ -710,6 +734,7 @@ void cScriptEditorWindow::ApplyTheme()
 	if(mpLblStatusMsg)    mpLblStatusMsg->SetDefaultFontColor(pal.mTextMuted);
 	if(mpLblCursorInfo)   mpLblCursorInfo->SetDefaultFontColor(pal.mTextPrimary);
 	if(mpNodeWorkspace)   mpNodeWorkspace->ApplyTheme();
+	if(mpEventWorkspace)  mpEventWorkspace->ApplyTheme();
 }
 
 void cScriptEditorWindow::SetCodeFont(const tString& asFontFile)
@@ -733,6 +758,7 @@ void cScriptEditorWindow::SetCodeFont(const tString& asFontFile)
 	{
 		mpCodeFont = pNewFont;
 		if(mpNodeWorkspace) mpNodeWorkspace->SetCodeFont(mpCodeFont);
+		if(mpEventWorkspace) mpEventWorkspace->SetCodeFont(mpCodeFont);
 		UpdateScrollbars();
 	}
 }
@@ -773,12 +799,12 @@ void cScriptEditorWindow::UpdateLayout()
 	mpToolbarFrame->SetSize(cVector2f(vTotal.x, kToolbarHeight));
 	mpToolbarDivider->SetSize(cVector2f(vTotal.x, 1.0f));
 
-	float fButtonsEnd = 878.0f;
+	float fButtonsEnd = 954.0f;
 	float fPathW = vTotal.x - fButtonsEnd - 12.0f;
 	if(fPathW < 80.0f) fPathW = 80.0f;
 	mpLblFilePath->SetPosition(cVector3f(vTotal.x - fPathW - 10.0f, 9.0f, 1.0f));
 	mpLblFilePath->SetSize(cVector2f(fPathW, 18.0f));
-	mpLblFilePath->SetVisible(vTotal.x >= 960.0f);
+	mpLblFilePath->SetVisible(vTotal.x >= 1040.0f);
 
 	// Bottom status bar
 	float fStatusY = vTotal.y - kStatusBarHeight;
@@ -799,17 +825,23 @@ void cScriptEditorWindow::UpdateLayout()
 	float fWorkH = fStatusY - fWorkY;
 	if(fWorkH < 100.0f) fWorkH = 100.0f;
 
-	// Visual Node Mode vs Raw HPS Mode visibility
+	// Visual Nodes / Event Creator / Raw HPS visibility
+	bool bRawHps = (mViewMode == eScriptViewMode_RawHps);
 	if(mpNodeWorkspace)
 	{
 		mpNodeWorkspace->SetBounds(cVector3f(0, fWorkY, 3.0f), cVector2f(vTotal.x, fWorkH));
-		mpNodeWorkspace->SetVisible(mbNodeMode);
+		mpNodeWorkspace->SetVisible(mViewMode == eScriptViewMode_Nodes);
 	}
-	if(mpBtnFind)     mpBtnFind->SetEnabled(!mbNodeMode);
-	if(mpBtnFontDown) mpBtnFontDown->SetEnabled(!mbNodeMode);
-	if(mpBtnFontUp)   mpBtnFontUp->SetEnabled(!mbNodeMode);
+	if(mpEventWorkspace)
+	{
+		mpEventWorkspace->SetBounds(cVector3f(0, fWorkY, 3.0f), cVector2f(vTotal.x, fWorkH));
+		mpEventWorkspace->SetVisible(mViewMode == eScriptViewMode_EventCreator);
+	}
+	if(mpBtnFind)     mpBtnFind->SetEnabled(bRawHps);
+	if(mpBtnFontDown) mpBtnFontDown->SetEnabled(bRawHps);
+	if(mpBtnFontUp)   mpBtnFontUp->SetEnabled(bRawHps);
 
-	if(mbNodeMode)
+	if(!bRawHps)
 	{
 		mpSidebarFrame->SetVisible(false);
 		mpFindFrame->SetVisible(false);
@@ -1014,6 +1046,13 @@ void cScriptEditorWindow::NewFromTemplate(const tWString& asTargetPath, const tW
 		mpNodeWorkspace->GetGraph().Clear();
 		mpNodeWorkspace->RefreshAfterGraphLoad();
 	}
+	if(mpEventWorkspace)
+	{
+		mpEventWorkspace->StopPlayback();
+		mpEventWorkspace->GetProject().Clear();
+		mpEventWorkspace->RefreshAfterProjectLoad();
+	}
+	SyncEventNamesToNodes();
 
 	if(asTargetPath.empty())
 		SetStatus(_W("New AngelScript template ready"), cToolhubTheme::GetActivePalette().mTextMuted);
@@ -1072,29 +1111,45 @@ bool cScriptEditorWindow::LoadFromFile(const tWString& asFilename, const tWStrin
 	mlErrorLine = -1;
 
 	bool bLoadedGraph = false;
+	bool bLoadedEvents = false;
 	if(mpNodeWorkspace)
 	{
 		if(cScriptNodeGraph::HasEmbeddedGraph(sContent) && mpNodeWorkspace->GetGraph().DeserializeFromHpsText(sContent))
-		{
-			mbNodeMode = true;
-			mfModeSwitchAnim = 0.0f;
 			bLoadedGraph = true;
-		}
 		else
-		{
 			mpNodeWorkspace->GetGraph().Clear();
-			mbNodeMode = false;
-			mfModeSwitchAnim = 1.0f;
-		}
 	}
+	if(mpEventWorkspace)
+	{
+		mpEventWorkspace->StopPlayback();
+		if(cScriptEventProject::HasEmbeddedEvents(sContent) && mpEventWorkspace->GetProject().DeserializeFromHpsText(sContent))
+			bLoadedEvents = true;
+		else
+			mpEventWorkspace->GetProject().Clear();
+	}
+
+	if(bLoadedGraph)
+		mViewMode = eScriptViewMode_Nodes;
+	else if(bLoadedEvents)
+		mViewMode = eScriptViewMode_EventCreator;
+	else
+		mViewMode = eScriptViewMode_RawHps;
+	mfModeSwitchAnim = (float)mViewMode;
 
 	UpdateLayout();
 	if(mpNodeWorkspace)
 	{
 		mpNodeWorkspace->RefreshAfterGraphLoad();
-		if(bLoadedGraph)
+		if(mViewMode == eScriptViewMode_Nodes)
 			mpNodeWorkspace->FocusCanvas();
 	}
+	if(mpEventWorkspace)
+	{
+		mpEventWorkspace->RefreshAfterProjectLoad();
+		if(mViewMode == eScriptViewMode_EventCreator)
+			mpEventWorkspace->FocusTimeline();
+	}
+	SyncEventNamesToNodes();
 	UpdateFindMatches();
 	UpdateScrollbars();
 	UpdateHeaderAndStatus();
@@ -1209,6 +1264,9 @@ void cScriptEditorWindow::RefreshMapObjects()
 				cScriptMapObjectEntry entry;
 				entry.msName = sName;
 				entry.msCategory = sCat;
+				entry.mvPosition = pEnt->GetPosition();
+				if(pEnt->GetTypeID() == eEditorEntityType_Area)
+					entry.msSubType = ((cEntityWrapperArea*)pEnt)->GetAreaType();
 				mvAllMapObjects.push_back(entry);
 			}
 		}
@@ -1218,6 +1276,8 @@ void cScriptEditorWindow::RefreshMapObjects()
 	PopulateMapObjectList();
 	if(mpNodeWorkspace)
 		mpNodeWorkspace->SetMapObjects(mvAllMapObjects);
+	if(mpEventWorkspace)
+		mpEventWorkspace->SetMapObjects(mvAllMapObjects);
 }
 
 //--------------------------------------------------------------------
@@ -1563,6 +1623,123 @@ void cScriptEditorWindow::SetDocumentFromText(const tString& asText)
 	mlCursorLine = 0;
 	mlCursorCol = 0;
 	ClearSelection();
+}
+
+bool cScriptEditorWindow::UpsertManagedCodeBlock(const tString& asTag, const tString& asCode,
+												 const tString& asHookFunc, const tString& asHookCallLine)
+{
+	if(asTag.empty() || asCode.empty()) return false;
+
+	PushUndoState();
+	tString sDoc = GetFullDocumentText();
+
+	const tString sBegin = "// >>> TOOLHUB_" + asTag + "_BEGIN";
+	const tString sEnd   = "// <<< TOOLHUB_" + asTag + "_END";
+
+	tString sBlock = sBegin + "\n" + asCode;
+	if(!sBlock.empty() && sBlock[sBlock.size() - 1] != '\n')
+		sBlock += "\n";
+	sBlock += sEnd;
+
+	size_t lB = sDoc.find(sBegin);
+	size_t lE = (lB != tString::npos) ? sDoc.find(sEnd, lB) : tString::npos;
+	if(lB != tString::npos && lE != tString::npos)
+	{
+		sDoc.replace(lB, (lE + sEnd.size()) - lB, sBlock);
+	}
+	else
+	{
+		if(!sDoc.empty() && sDoc[sDoc.size() - 1] != '\n') sDoc += "\n";
+		if(!sDoc.empty()) sDoc += "\n";
+		sDoc += sBlock + "\n";
+	}
+
+	// Optionally inject call line inside OnStart() / OnEnter() with proper brace-depth & comment skipping
+	if(!asHookFunc.empty() && !asHookCallLine.empty())
+	{
+		tString sSig = "void " + asHookFunc + "(";
+		size_t lFnPos = tString::npos;
+		// Scan skipping // and /* */ comments and string literals
+		bool bInStr = false, bInLineCmt = false, bInBlkCmt = false;
+		for(size_t i = 0; i < sDoc.size(); ++i)
+		{
+			char c = sDoc[i];
+			char n = (i + 1 < sDoc.size()) ? sDoc[i + 1] : '\0';
+			if(bInLineCmt) { if(c == '\n') bInLineCmt = false; continue; }
+			if(bInBlkCmt)  { if(c == '*' && n == '/') { bInBlkCmt = false; ++i; } continue; }
+			if(bInStr)     { if(c == '\\') { ++i; } else if(c == '"') { bInStr = false; } continue; }
+			if(c == '/' && n == '/') { bInLineCmt = true; ++i; continue; }
+			if(c == '/' && n == '*') { bInBlkCmt = true; ++i; continue; }
+			if(c == '"') { bInStr = true; continue; }
+			if(i + sSig.size() <= sDoc.size() && sDoc.compare(i, sSig.size(), sSig) == 0)
+			{
+				lFnPos = i;
+				break;
+			}
+		}
+
+		if(lFnPos != tString::npos)
+		{
+			size_t lBrace = tString::npos;
+			size_t lClose = tString::npos;
+			int lDepth = 0;
+			bInStr = bInLineCmt = bInBlkCmt = false;
+			for(size_t i = lFnPos; i < sDoc.size(); ++i)
+			{
+				char c = sDoc[i];
+				char n = (i + 1 < sDoc.size()) ? sDoc[i + 1] : '\0';
+				if(bInLineCmt) { if(c == '\n') bInLineCmt = false; continue; }
+				if(bInBlkCmt)  { if(c == '*' && n == '/') { bInBlkCmt = false; ++i; } continue; }
+				if(bInStr)     { if(c == '\\') { ++i; } else if(c == '"') { bInStr = false; } continue; }
+				if(c == '/' && n == '/') { bInLineCmt = true; ++i; continue; }
+				if(c == '/' && n == '*') { bInBlkCmt = true; ++i; continue; }
+				if(c == '"') { bInStr = true; continue; }
+				if(c == '{')
+				{
+					if(lDepth == 0) lBrace = i;
+					++lDepth;
+				}
+				else if(c == '}' && lDepth > 0)
+				{
+					--lDepth;
+					if(lDepth == 0) { lClose = i; break; }
+				}
+			}
+
+			if(lBrace != tString::npos && lClose != tString::npos)
+			{
+				// Check if call line already exists outside comments in this function body
+				bool bFoundCall = false;
+				bInStr = bInLineCmt = bInBlkCmt = false;
+				for(size_t i = lBrace + 1; i < lClose; ++i)
+				{
+					char c = sDoc[i];
+					char n = (i + 1 < lClose) ? sDoc[i + 1] : '\0';
+					if(bInLineCmt) { if(c == '\n') bInLineCmt = false; continue; }
+					if(bInBlkCmt)  { if(c == '*' && n == '/') { bInBlkCmt = false; ++i; } continue; }
+					if(bInStr)     { if(c == '\\') { ++i; } else if(c == '"') { bInStr = false; } continue; }
+					if(c == '/' && n == '/') { bInLineCmt = true; ++i; continue; }
+					if(c == '/' && n == '*') { bInBlkCmt = true; ++i; continue; }
+					if(c == '"') { bInStr = true; continue; }
+					if(i + asHookCallLine.size() <= lClose && sDoc.compare(i, asHookCallLine.size(), asHookCallLine) == 0)
+					{
+						bFoundCall = true;
+						break;
+					}
+				}
+				if(!bFoundCall)
+					sDoc.insert(lBrace + 1, "\n\t" + asHookCallLine);
+			}
+		}
+	}
+
+	SetDocumentFromText(sDoc);
+	mbModified = true;
+	UpdateScrollbars();
+	UpdateHeaderAndStatus();
+	SetStatus(_W("Synced generated code block [") + cString::To16Char(asTag) + _W("] (Ctrl+S to save)"),
+		cColor(0.24f, 0.80f, 0.46f, 1.0f));
+	return true;
 }
 
 void cScriptEditorWindow::MoveCursorLeft(bool abShift, bool abCtrl)
@@ -2664,6 +2841,10 @@ kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, Canvas_MouseDoubleClick);
 
 bool cScriptEditorWindow::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	iWidget* pFoc = mpSet ? mpSet->GetFocusedWidget() : NULL;
+	if(pFoc && pFoc != apWidget && pFoc->GetType() == eWidgetType_TextBox)
+		return false;
+
 	eKey key = aData.mKeyPress.mKey;
 	int mod = aData.mKeyPress.mlModifier;
 	int unicode = aData.mKeyPress.mlUnicode;
@@ -3277,8 +3458,8 @@ bool cScriptEditorWindow::StatusBar_MouseDown(iWidget* apWidget, const cGuiMessa
 {
 	if(mlErrorLine >= 0 && mlErrorLine < (int)mvLines.size())
 	{
-		if(mbNodeMode)
-			SetNodeMode(false);
+		if(mViewMode != eScriptViewMode_RawHps)
+			SetViewMode(eScriptViewMode_RawHps);
 		mlCursorLine = mlErrorLine;
 		mlCursorCol = cMath::Clamp(mlErrorCol, 0, (int)mvLines[mlCursorLine].size());
 		ClearSelection();
@@ -3330,17 +3511,62 @@ bool cScriptEditorWindow::UnsavedConfirm_Callback(iWidget* apWidget, const cGuiM
 kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, UnsavedConfirm_Callback);
 
 //--------------------------------------------------------------------
-// Visual Node Mode <-> Raw HPS Pill Toggle Switch
+// Visual Nodes | Event Creator | Raw HPS Segmented Mode Switch
 //--------------------------------------------------------------------
 
-void cScriptEditorWindow::SetNodeMode(bool abNodeMode)
+void cScriptEditorWindow::SyncEventNamesToNodes()
 {
-	if(mbNodeMode == abNodeMode) return;
-
-	if(abNodeMode)
+	if(mpNodeWorkspace == NULL) return;
+	std::vector<tString> vNames;
+	if(mpEventWorkspace)
 	{
-		// Switching Raw HPS -> Nodes: sync embedded graph only if metadata changed (preserves undo & camera!)
-		tString sDoc = GetFullDocumentText();
+		const std::vector<cScriptEventSequence>& vSeqs = mpEventWorkspace->GetProject().GetSequences();
+		for(size_t i = 0; i < vSeqs.size(); ++i)
+			vNames.push_back(vSeqs[i].msName);
+	}
+	mpNodeWorkspace->SetEventSequenceNames(vNames);
+}
+
+void cScriptEditorWindow::StopEventPlayback()
+{
+	if(mpEventWorkspace)
+		mpEventWorkspace->StopPlayback();
+}
+
+void cScriptEditorWindow::SetViewMode(eScriptViewMode aMode)
+{
+	if(mViewMode == aMode) return;
+
+	if(mViewMode == eScriptViewMode_EventCreator && mpEventWorkspace)
+		mpEventWorkspace->StopPlayback();
+
+	tString sDoc = GetFullDocumentText();
+
+	auto SyncEventWorkspaceFromDoc = [&]()
+	{
+		if(mpEventWorkspace == NULL) return;
+		if(cScriptEventProject::HasEmbeddedEvents(sDoc))
+		{
+			tString sCurMeta = mpEventWorkspace->GetProject().SerializeMetadataBlock();
+			if(mpEventWorkspace->GetProject().IsEmpty() || sDoc.find(sCurMeta) == tString::npos)
+			{
+				if(mpEventWorkspace->GetProject().DeserializeFromHpsText(sDoc))
+					mpEventWorkspace->RefreshAfterProjectLoad();
+			}
+		}
+		else if(!mpEventWorkspace->GetProject().IsEmpty())
+		{
+			mpEventWorkspace->GetProject().Clear();
+			mpEventWorkspace->RefreshAfterProjectLoad();
+		}
+	};
+
+	if(aMode == eScriptViewMode_Nodes)
+	{
+		// Keep Event Creator in sync too so Raw HPS edits aren't overwritten if user edits Nodes next!
+		SyncEventWorkspaceFromDoc();
+
+		// Sync embedded node graph only if metadata changed in Raw HPS
 		if(mpNodeWorkspace)
 		{
 			if(cScriptNodeGraph::HasEmbeddedGraph(sDoc))
@@ -3354,24 +3580,37 @@ void cScriptEditorWindow::SetNodeMode(bool abNodeMode)
 			}
 			else if(!mpNodeWorkspace->GetGraph().IsEmpty())
 			{
-				// Metadata block was removed in Raw HPS — clear stale graph so it won't resurrect later
 				mpNodeWorkspace->GetGraph().Clear();
 				mpNodeWorkspace->RefreshAfterGraphLoad();
 			}
 		}
-		mbNodeMode = true;
+		SyncEventNamesToNodes();
+		mViewMode = eScriptViewMode_Nodes;
 		SetFindBarVisible(false);
 		UpdateLayout();
 		FocusCodeCanvas();
 		if(mpNodeWorkspace && mpNodeWorkspace->GetGraph().IsEmpty())
-			SetStatus(_W("Node Mode — press Shift+A, drag from left list, or spawn a Preset Chain!"), cToolhubTheme::GetActivePalette().mAccent);
+			SetStatus(_W("Node Mode - press Shift+A, drag from left list, or spawn a Preset Chain!"), cToolhubTheme::GetActivePalette().mAccent);
 		else if(mpNodeWorkspace)
-			SetStatus(_W("Node Mode — ") + cString::ToStringW((int)mpNodeWorkspace->GetGraph().GetNodes().size()) + _W(" nodes loaded"), cToolhubTheme::GetActivePalette().mAccent);
+			SetStatus(_W("Node Mode - ") + cString::ToStringW((int)mpNodeWorkspace->GetGraph().GetNodes().size()) + _W(" nodes loaded"), cToolhubTheme::GetActivePalette().mAccent);
+	}
+	else if(aMode == eScriptViewMode_EventCreator)
+	{
+		// Sync embedded Event Creator data if edited/added in Raw HPS
+		SyncEventWorkspaceFromDoc();
+		mViewMode = eScriptViewMode_EventCreator;
+		SetFindBarVisible(false);
+		UpdateLayout();
+		FocusCodeCanvas();
+		if(mpEventWorkspace && mpEventWorkspace->GetProject().IsEmpty())
+			SetStatus(_W("Event Creator — click + New Event or load a Flashback / Cutscene Template!"), cToolhubTheme::GetActivePalette().mAccent);
+		else if(mpEventWorkspace)
+			SetStatus(_W("Event Creator — ") + cString::ToStringW((int)mpEventWorkspace->GetProject().GetSequences().size()) +
+					  _W(" event sequence(s) ready (Space to play, drag clips to retime)"), cToolhubTheme::GetActivePalette().mAccent);
 	}
 	else
 	{
-		// Switching Nodes -> Raw HPS: NodeWorkspace_Modified already compiled any node edits, so Raw edits stay safe!
-		mbNodeMode = false;
+		mViewMode = eScriptViewMode_RawHps;
 		UpdateLayout();
 		UpdateScrollbars();
 		FocusCodeCanvas();
@@ -3391,53 +3630,58 @@ bool cScriptEditorWindow::ModeSwitch_OnDraw(iWidget* apWidget, const cGuiMessage
 	cVector3f vPos = mpModeSwitchFrame->GetGlobalPosition();
 	cVector2f vSz  = mpModeSwitchFrame->GetSize();
 	float fZ = vPos.z + 0.5f;
-	float t = cMath::Clamp(mfModeSwitchAnim, 0.0f, 1.0f); // 0 = Nodes (left), 1 = Raw HPS (right)
 
-	// Recessed switch housing capsule
+	// Recessed 3-segment switch capsule
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, vPos.y, fZ), vSz, pal.mInputWell);
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, vPos.y, fZ + 0.05f), cVector2f(vSz.x, 1.0f), pal.mBorderStrong);
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, vPos.y + vSz.y - 1.0f, fZ + 0.05f), cVector2f(vSz.x, 1.0f), pal.mBorderStrong);
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, vPos.y, fZ + 0.05f), cVector2f(1.0f, vSz.y), pal.mBorderStrong);
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x + vSz.x - 1.0f, vPos.y, fZ + 0.05f), cVector2f(1.0f, vSz.y), pal.mBorderStrong);
 
-	// Center sliding toggle track
-	const float fTrackW = 36.0f;
-	const float fTrackH = 16.0f;
-	const float fTrackX = vPos.x + 54.0f;
-	const float fTrackY = vPos.y + (vSz.y - fTrackH) * 0.5f;
+	// Segment boundaries (total 234px): [2..64] Nodes | [64..164] Event Creator | [164..232] Raw HPS
+	const float vfSegX[3] = { 2.0f, 64.0f, 164.0f };
+	const float vfSegW[3] = { 62.0f, 100.0f, 68.0f };
 
-	cColor trackNodes = pal.mAccent;
-	cColor trackRaw   = pal.mbLightMode ? cColor(0.68f, 0.72f, 0.78f, 1.0f) : cColor(0.24f, 0.27f, 0.34f, 1.0f);
-	cColor trackCol(
-		trackNodes.r + (trackRaw.r - trackNodes.r) * t,
-		trackNodes.g + (trackRaw.g - trackNodes.g) * t,
-		trackNodes.b + (trackRaw.b - trackNodes.b) * t,
-		1.0f);
+	// Subtle vertical hairlines between segments
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x + 64.0f,  vPos.y + 4.0f, fZ + 0.08f), cVector2f(1.0f, vSz.y - 8.0f), pal.mBorderSubtle);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x + 164.0f, vPos.y + 4.0f, fZ + 0.08f), cVector2f(1.0f, vSz.y - 8.0f), pal.mBorderSubtle);
 
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTrackX + 2.0f, fTrackY, fZ + 0.12f), cVector2f(fTrackW - 4.0f, fTrackH), trackCol);
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTrackX + 1.0f, fTrackY + 1.0f, fZ + 0.12f), cVector2f(fTrackW - 2.0f, fTrackH - 2.0f), trackCol);
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTrackX, fTrackY + 2.0f, fZ + 0.12f), cVector2f(fTrackW, fTrackH - 4.0f), trackCol);
+	// Smoothly interpolated sliding active pill
+	float fAnim = cMath::Clamp(mfModeSwitchAnim, 0.0f, 2.0f);
+	float fPillX, fPillW;
+	if(fAnim <= 1.0f)
+	{
+		fPillX = vfSegX[0] + (vfSegX[1] - vfSegX[0]) * fAnim;
+		fPillW = vfSegW[0] + (vfSegW[1] - vfSegW[0]) * fAnim;
+	}
+	else
+	{
+		float t = fAnim - 1.0f;
+		fPillX = vfSegX[1] + (vfSegX[2] - vfSegX[1]) * t;
+		fPillW = vfSegW[1] + (vfSegW[2] - vfSegW[1]) * t;
+	}
 
-	// Sliding knob
-	const float fKnobW = 14.0f;
-	const float fKnobH = 12.0f;
-	const float fKnobX = fTrackX + 2.0f + (fTrackW - fKnobW - 4.0f) * t;
-	const float fKnobY = fTrackY + (fTrackH - fKnobH) * 0.5f;
-	cColor knobCol(0.96f, 0.97f, 0.99f, 1.0f);
-	cColor knobShadow(0.05f, 0.06f, 0.08f, 0.35f);
+	cColor pillCol = pal.mAccent;
+	pillCol.a = 0.92f;
+	float fPillY = vPos.y + 2.0f;
+	float fPillH = vSz.y - 4.0f;
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x + fPillX + 1.0f, fPillY, fZ + 0.14f), cVector2f(fPillW - 2.0f, fPillH), pillCol);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x + fPillX, fPillY + 1.0f, fZ + 0.14f), cVector2f(fPillW, fPillH - 2.0f), pillCol);
 
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fKnobX + 1.0f, fKnobY + 1.0f, fZ + 0.18f), cVector2f(fKnobW, fKnobH), knobShadow);
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fKnobX + 1.0f, fKnobY, fZ + 0.22f), cVector2f(fKnobW - 2.0f, fKnobH), knobCol);
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fKnobX, fKnobY + 1.0f, fZ + 0.22f), cVector2f(fKnobW, fKnobH - 2.0f), knobCol);
+	// Contrasting active label color based on accent brightness
+	float fAccentLuma = pal.mAccent.r * 0.299f + pal.mAccent.g * 0.587f + pal.mAccent.b * 0.114f;
+	cColor colActive = (fAccentLuma > 0.62f) ? cColor(0.08f, 0.09f, 0.11f, 1.0f) : cColor(0.98f, 0.99f, 1.0f, 1.0f);
 
-	// Left ("Nodes") and Right ("Raw HPS") labels
-	cVector2f vLblSz(12.0f, 12.0f);
+	cVector2f vLblSz(11.5f, 11.5f);
 	float fLblY = vPos.y + (vSz.y - vLblSz.y) * 0.5f - 1.0f;
-	cColor colNodes =  mbNodeMode ? pal.mAccent : pal.mTextMuted;
-	cColor colRaw   = !mbNodeMode ? pal.mAccent : pal.mTextMuted;
 
-	mpSet->DrawFont(_W("Nodes"),   pFont, cVector3f(vPos.x + 27.0f,  fLblY, fZ + 0.25f), vLblSz, colNodes, eFontAlign_Center);
-	mpSet->DrawFont(_W("Raw HPS"), pFont, cVector3f(vPos.x + 124.0f, fLblY, fZ + 0.25f), vLblSz, colRaw,   eFontAlign_Center);
+	cColor colNodes  = (mViewMode == eScriptViewMode_Nodes)        ? colActive : pal.mTextMuted;
+	cColor colEvents = (mViewMode == eScriptViewMode_EventCreator) ? colActive : pal.mTextMuted;
+	cColor colRaw    = (mViewMode == eScriptViewMode_RawHps)       ? colActive : pal.mTextMuted;
+
+	mpSet->DrawFont(_W("Nodes"),         pFont, cVector3f(vPos.x + vfSegX[0] + vfSegW[0] * 0.5f, fLblY, fZ + 0.25f), vLblSz, colNodes,  eFontAlign_Center);
+	mpSet->DrawFont(_W("Event Creator"), pFont, cVector3f(vPos.x + vfSegX[1] + vfSegW[1] * 0.5f, fLblY, fZ + 0.25f), vLblSz, colEvents, eFontAlign_Center);
+	mpSet->DrawFont(_W("Raw HPS"),       pFont, cVector3f(vPos.x + vfSegX[2] + vfSegW[2] * 0.5f, fLblY, fZ + 0.25f), vLblSz, colRaw,    eFontAlign_Center);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, ModeSwitch_OnDraw);
@@ -3448,12 +3692,12 @@ bool cScriptEditorWindow::ModeSwitch_MouseDown(iWidget* apWidget, const cGuiMess
 		return true;
 
 	float fRelX = aData.mvPos.x - mpModeSwitchFrame->GetGlobalPosition().x;
-	if(fRelX < 50.0f)
-		SetNodeMode(true);
-	else if(fRelX > 94.0f)
-		SetNodeMode(false);
+	if(fRelX < 64.0f)
+		SetViewMode(eScriptViewMode_Nodes);
+	else if(fRelX < 164.0f)
+		SetViewMode(eScriptViewMode_EventCreator);
 	else
-		SetNodeMode(!mbNodeMode);
+		SetViewMode(eScriptViewMode_RawHps);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, ModeSwitch_MouseDown);
@@ -3463,6 +3707,10 @@ bool cScriptEditorWindow::NodeWorkspace_Modified(iWidget* apWidget, const cGuiMe
 	if(mpNodeWorkspace == NULL) return true;
 
 	tString sCompiled = mpNodeWorkspace->GetGraph().CompileToHps(mlTabSpaces, true);
+	// Preserve any Event Creator sequences alongside Visual Nodes!
+	if(mpEventWorkspace && !mpEventWorkspace->GetProject().IsEmpty())
+		sCompiled = mpEventWorkspace->GetProject().MergeIntoHpsDocument(sCompiled, mlTabSpaces);
+
 	SetDocumentFromText(sCompiled);
 	mbModified = true;
 	mlErrorLine = -1;
@@ -3475,3 +3723,26 @@ bool cScriptEditorWindow::NodeWorkspace_Modified(iWidget* apWidget, const cGuiMe
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, NodeWorkspace_Modified);
+
+bool cScriptEditorWindow::EventWorkspace_Modified(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpEventWorkspace == NULL) return true;
+
+	tString sCurrentDoc = GetFullDocumentText();
+	tString sMerged = mpEventWorkspace->GetProject().MergeIntoHpsDocument(sCurrentDoc, mlTabSpaces);
+	SetDocumentFromText(sMerged);
+	SyncEventNamesToNodes();
+	mbModified = true;
+	mlErrorLine = -1;
+	UpdateHeaderAndStatus();
+
+	int lSeqs = (int)mpEventWorkspace->GetProject().GetSequences().size();
+	int lTotalClips = 0;
+	for(size_t i = 0; i < mpEventWorkspace->GetProject().GetSequences().size(); ++i)
+		lTotalClips += (int)mpEventWorkspace->GetProject().GetSequences()[i].mvClips.size();
+
+	SetStatus(_W("Event Creator synced to .hps (") + cString::ToStringW(lSeqs) + _W(" event(s), ") +
+			  cString::ToStringW(lTotalClips) + _W(" clip(s)) — Ctrl+S to save, F7 to verify"), kStatusOk);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, EventWorkspace_Modified);

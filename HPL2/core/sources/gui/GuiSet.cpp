@@ -201,6 +201,7 @@ namespace hpl {
 	bool cGuiGlobalShortcut::ProcessKeyPress(const cKeyPress& aKey)
 	{
 		if(IsEnabled()==false ||
+			mKey.mKey == eKey_None ||
 			mKey.mlModifier != aKey.mlModifier ||
 			mKey.mKey != aKey.mKey)
 			return false;
@@ -222,6 +223,9 @@ namespace hpl {
 
 	tString cGuiGlobalShortcut::ToString()
 	{
+		if(mKey.mKey == eKey_None)
+			return "";
+
 		tString sText;
 
 		if(mpWidget)

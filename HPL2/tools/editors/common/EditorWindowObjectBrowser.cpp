@@ -339,17 +339,27 @@ bool iEditorObjectIndexEntryMeshObject::CreateFromFile(const tWString& asFilenam
 	iEditorObjectIndex* pIndex = mpParentDir->GetIndex();
 	
 	cMeshEntity* pMeshEntity = CreateTempEntity(pIndex->GetEditor()->GetTempWorld());
+	if(pMeshEntity == NULL || pMeshEntity->GetMesh() == NULL)
+		return false;
 
 	mlTriangleCount = pMeshEntity->GetMesh()->GetTriangleCount();
 
-	mvBVMin = 999999999.0f;
-	mvBVMax = -999999999.0f;
-	for(int i=0;i<pMeshEntity->GetSubMeshEntityNum();++i)
+	if(pMeshEntity->GetSubMeshEntityNum() > 0)
 	{
-		cSubMeshEntity* pSubMeshEntity = pMeshEntity->GetSubMeshEntity(i);
+		mvBVMin = 999999999.0f;
+		mvBVMax = -999999999.0f;
+		for(int i=0;i<pMeshEntity->GetSubMeshEntityNum();++i)
+		{
+			cSubMeshEntity* pSubMeshEntity = pMeshEntity->GetSubMeshEntity(i);
 
-		cBoundingVolume* pBV = pSubMeshEntity->GetBoundingVolume();
-		cMath::ExpandAABB(mvBVMin, mvBVMax, pBV->GetMin(), pBV->GetMax());
+			cBoundingVolume* pBV = pSubMeshEntity->GetBoundingVolume();
+			cMath::ExpandAABB(mvBVMin, mvBVMax, pBV->GetMin(), pBV->GetMax());
+		}
+	}
+	else
+	{
+		mvBVMin = cVector3f(-0.25f);
+		mvBVMax = cVector3f(0.25f);
 	}
 	
 	return true;
@@ -393,6 +403,8 @@ void iEditorObjectIndexEntryMeshObject::BuildThumbnail()
 	{
 		pEditor->ShowLoadingWindow(_W("Loading"), _W("Creating Thumbnail"));
 		cMeshEntity* pEnt = CreateTempEntity(pEditor->GetTempWorld());
+		if(pEnt == NULL)
+			return;
 
 		pTmbBuilder->BuildThumbnailFromMeshEntity(pEnt, _W(""));
 
@@ -416,6 +428,8 @@ cMeshEntity* iEditorObjectIndexEntryMeshObject::CreateTempEntity(cWorld* apWorld
 		return NULL;
 
 	cMeshEntity* pMeshEntity = apWorld->CreateMeshEntity("TempObject_"+msFileName, pMesh);
+	if(pMeshEntity == NULL)
+		return NULL;
 	pMeshEntity->SetSourceFile(sSourceFile);
 	pMeshEntity->SetActive(false);
 	pMeshEntity->SetVisible(false);
@@ -436,6 +450,8 @@ cEditorWindowObjectBrowser::cEditorWindowObjectBrowser(iEditorEditMode* apEditMo
 	
 	mpPreviewEntity = NULL;
 	mpCurrentIndex = NULL;
+	for(int i = 0; i < 4; ++i) mvSourceFilterBtns[i] = NULL;
+	mSourceFilter = eAssetPackSource_All;
 
 	mpButtonViewMode = NULL;
 	mpSearchBox = NULL;
@@ -488,6 +504,34 @@ void cEditorWindowObjectBrowser::Reset()
 	UpdateObjectInfo();
 }
 
+void cEditorWindowObjectBrowser::RefreshForAssetPacks()
+{
+	// Drop cached in-memory indices so newly converted or newly mounted folders always re-scan cleanly
+	STLMapDeleteAll(mmapObjectIndices);
+	mpCurrentIndex = NULL;
+
+	UpdateSourceFilterButtons();
+	tWString sPrevSet = mpObjectSets ? mpObjectSets->GetText() : _W("");
+	BuildObjectSetList();
+	if(mpObjectSets && mpObjectSets->GetItemNum() > 0)
+	{
+		int lRestore = -1;
+		for(int i = 0; i < mpObjectSets->GetItemNum(); ++i)
+		{
+			if(mpObjectSets->GetItemText(i) == sPrevSet) { lRestore = i; break; }
+		}
+		if(lRestore >= 0)
+			mpObjectSets->SetSelectedItem(lRestore, false, true);
+		else
+			mpObjectSets->SetSelectedItem(0, false, true);
+	}
+	else
+	{
+		mpCurrentIndex = NULL;
+		UpdateObjectList();
+	}
+}
+
 //-------------------------------------------------------------------
 
 void cEditorWindowObjectBrowser::OnSetActive(bool abX)
@@ -534,9 +578,13 @@ bool cEditorWindowObjectBrowser::GetSelectedItemFavKey(tWString& asOutKey, tWStr
 	asOutKey = pObj->GetFileNameRelPath();
 	asOutLabel = cString::To16Char(pObj->GetEntryName());
 
-	// Derive the set folder name directly from the entry's root index
+	// Derive the set full path directly from the entry's root index so Favorites work across TDD & AMFP!
 	iEditorObjectIndex* pIdx = pObj->GetDir() ? pObj->GetDir()->GetIndex() : NULL;
-	if(pIdx && pIdx->GetBaseFolder().empty()==false)
+	if(pIdx && pIdx->GetBaseFolderFullPath().empty()==false)
+	{
+		asOutSet = pIdx->GetBaseFolderFullPath();
+	}
+	else if(pIdx && pIdx->GetBaseFolder().empty()==false)
 	{
 		asOutSet = pIdx->GetBaseFolder();
 	}
@@ -563,6 +611,52 @@ bool cEditorWindowObjectBrowser::ObjectSets_OnChange(iWidget* apWidget, const cG
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorWindowObjectBrowser,ObjectSets_OnChange);
+
+//-------------------------------------------------------------------
+
+bool cEditorWindowObjectBrowser::SourceFilter_OnPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(apWidget == NULL) return true;
+	int lSrc = apWidget->GetUserValue();
+	if(lSrc < 0 || lSrc >= eAssetPackSource_LastEnum) lSrc = 0;
+	mSourceFilter = (eAssetPackSource)lSrc;
+	UpdateSourceFilterButtons();
+
+	BuildObjectSetList();
+	if(mpObjectSets && mpObjectSets->GetItemNum() > 0)
+	{
+		// Jump straight to the first real asset set when picking AMFP/Pack/TDD
+		int lPick = 0;
+		if(mSourceFilter == eAssetPackSource_TDD || mSourceFilter == eAssetPackSource_All)
+		{
+			for(int i = 0; i < mpObjectSets->GetItemNum(); ++i)
+			{
+				if(mmapSetLabelToFullDir.find(mpObjectSets->GetItemText(i)) != mmapSetLabelToFullDir.end())
+				{
+					lPick = i;
+					break;
+				}
+			}
+		}
+		mpObjectSets->SetSelectedItem(lPick, false, true);
+	}
+	else
+	{
+		mpCurrentIndex = NULL;
+		UpdateObjectList();
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowObjectBrowser, SourceFilter_OnPressed);
+
+void cEditorWindowObjectBrowser::UpdateSourceFilterButtons()
+{
+	for(int i = 0; i < 4; ++i)
+	{
+		if(mvSourceFilterBtns[i])
+			mvSourceFilterBtns[i]->SetPressed((int)mSourceFilter == i, false);
+	}
+}
 
 //-------------------------------------------------------------------
 
@@ -1186,35 +1280,62 @@ void cEditorWindowObjectBrowser::OnInitLayout()
 	mpBGFrame->SetSize(cVector2f(200, 740));
 
 	///////////////////////////////////////////////////
-	// Object Selection (category + Grid toggle, live search, tall list / 2x4 thumbnail grid, fav/groups)
+	// Object Selection (Source filter pills, category + Grid toggle, live search, tall list / 2x4 thumbnail grid, fav/groups)
 	mpSelectionGroup = mpSet->CreateWidgetGroup(cVector3f(5, 8, 0.1f), cVector2f(184, 406), GetBaseGroupTitle(), mpBGFrame);
 
-	mpObjectSets = mpSet->CreateWidgetComboBox(cVector3f(8, 12, 0.1f), cVector2f(122, 25), _W(""), mpSelectionGroup);
+	// Asset Source Filter Tabs: All | TDD | AMFP | Pack
+	static const wchar_t* kSrcLabels[4] = { L"All", L"TDD", L"AMFP", L"Pack" };
+	static const wchar_t* kSrcTips[4] = {
+		L"Show assets from TDD + all enabled Asset Packs",
+		L"Show Amnesia: The Dark Descent assets only",
+		L"Show Amnesia: A Machine for Pigs assets (configure in Settings -> Asset Packs)",
+		L"Show Extra Custom Asset Pack (configure in Settings -> Asset Packs)"
+	};
+	const float fPillW = 40.5f;
+	for(int i = 0; i < 4; ++i)
+	{
+		mvSourceFilterBtns[i] = mpSet->CreateWidgetButton(
+			cVector3f(8.0f + i * (fPillW + 2.0f), 10.0f, 0.1f),
+			cVector2f(fPillW, 20.0f),
+			kSrcLabels[i],
+			mpSelectionGroup,
+			true);
+		mvSourceFilterBtns[i]->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+		mvSourceFilterBtns[i]->SetUserValue(i);
+		mvSourceFilterBtns[i]->SetToolTip(kSrcTips[i]);
+		mvSourceFilterBtns[i]->SetToolTipEnabled(true);
+		mvSourceFilterBtns[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SourceFilter_OnPressed));
+	}
+	UpdateSourceFilterButtons();
+
+	mpObjectSets = mpSet->CreateWidgetComboBox(cVector3f(8, 34, 0.1f), cVector2f(128, 24), _W(""), mpSelectionGroup);
+	mpObjectSets->SetDefaultFontSize(11.0f);
 	mpObjectSets->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(ObjectSets_OnChange));
 	mpObjectSets->SetCanEdit(false);
 
-	mpButtonViewMode = mpSet->CreateWidgetButton(cVector3f(133, 12, 0.1f), cVector2f(43, 25), _W("Grid"), mpSelectionGroup, true);
+	mpButtonViewMode = mpSet->CreateWidgetButton(cVector3f(138, 34, 0.1f), cVector2f(38, 24), _W("Grid"), mpSelectionGroup, true);
+	mpButtonViewMode->SetDefaultFontSize(10.5f);
 	mpButtonViewMode->SetToolTipEnabled(true);
 	mpButtonViewMode->SetToolTip(_W("Toggle Thumbnail Grid / List view"));
 	mpButtonViewMode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ViewMode_OnPressed));
 
-	mpSearchBox = mpSet->CreateWidgetTextBox(cVector3f(8, 42, 0.1f), cVector2f(142, 24), _W(""), mpSelectionGroup);
+	mpSearchBox = mpSet->CreateWidgetTextBox(cVector3f(8, 62, 0.1f), cVector2f(142, 24), _W(""), mpSelectionGroup);
 	mpSearchBox->SetDefaultFontSize(11.5f);
 	mpSearchBox->SetToolTipEnabled(true);
 	mpSearchBox->SetToolTip(_W("Type to filter list live"));
 	mpSearchBox->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(Search_OnTextChange));
 
-	mpButtonClearSearch = mpSet->CreateWidgetButton(cVector3f(152, 42, 0.1f), cVector2f(24, 24), _W("X"), mpSelectionGroup);
+	mpButtonClearSearch = mpSet->CreateWidgetButton(cVector3f(152, 62, 0.1f), cVector2f(24, 24), _W("X"), mpSelectionGroup);
 	mpButtonClearSearch->SetToolTipEnabled(true);
 	mpButtonClearSearch->SetToolTip(_W("Clear search"));
 	mpButtonClearSearch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ClearSearch_OnPressed));
 
-	mpObjectList = mpSet->CreateWidgetListBox(cVector3f(8, 71, 0.1f), cVector2f(168, 264), mpSelectionGroup);
+	mpObjectList = mpSet->CreateWidgetListBox(cVector3f(8, 90, 0.1f), cVector2f(168, 245), mpSelectionGroup);
 	mpObjectList->SetDefaultFontSize(11.5f);
 	mpObjectList->SetBackgroundZ(0.001f);
 	mpObjectList->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(ObjectList_OnChangeSelection));
 
-	mpThumbFrame = mpSet->CreateWidgetFrame(cVector3f(8, 71, 0.1f), cVector2f(168, 264), true, mpSelectionGroup, false, true);
+	mpThumbFrame = mpSet->CreateWidgetFrame(cVector3f(8, 90, 0.1f), cVector2f(168, 245), true, mpSelectionGroup, false, true);
 	mpThumbFrame->SetDrawBackground(true);
 	mpThumbFrame->SetBackgroundZ(0.001f);
 	mpThumbFrame->SetBackGroundColor(mpSet->GetSkin()->IsModernDarkTheme() ? cColor(0.082f, 0.094f, 0.125f, 1.0f) : cColor(0.25f, 1.0f));
@@ -1294,26 +1415,46 @@ void cEditorWindowObjectBrowser::BuildObjectSetList()
 	cEditorBrowserFavorites::Get().EnsureLoaded(mpEditor);
 
 	mvDirectories.clear();
+	mmapSetLabelToFullDir.clear();
 	mpObjectSets->ClearItems();
 
-	// 1. Personal Favorites & Custom Groups
-	mpObjectSets->AddItem(gsFavSetLabel);
+	// 1. Personal Favorites, Custom Groups & Extra Categories (shown in All & TDD views)
+	if(mSourceFilter == eAssetPackSource_All || mSourceFilter == eAssetPackSource_TDD)
+	{
+		mpObjectSets->AddItem(gsFavSetLabel);
 
-	tWStringVec vCustomGroups = cEditorBrowserFavorites::Get().GetGroupNames(GetBrowserScopeName());
-	for(size_t i = 0; i < vCustomGroups.size(); ++i)
-		mpObjectSets->AddItem(gsGroupSetPrefix + vCustomGroups[i]);
+		tWStringVec vCustomGroups = cEditorBrowserFavorites::Get().GetGroupNames(GetBrowserScopeName());
+		for(size_t i = 0; i < vCustomGroups.size(); ++i)
+			mpObjectSets->AddItem(gsGroupSetPrefix + vCustomGroups[i]);
 
-	// 2. Editor-specific extra categories (e.g. [Compounds] in Entities browser)
-	AddExtraCategoriesToSetList();
+		AddExtraCategoriesToSetList();
 
-	// 3. Regular asset folders
-	for(int i=0;i<(int)mvBaseDirs.size();++i)
-		BuildObjectSetListHelper(mvBaseDirs[i], 0);
+		// 2. TDD base asset folders
+		for(int i = 0; i < (int)mvBaseDirs.size(); ++i)
+			BuildObjectSetListHelper(mvBaseDirs[i], 0, _W(""));
+	}
+
+	// 3. External Asset Packs (AMFP / Custom Pack)
+	int lDirCat = GetBrowserDirCategory();
+	if(lDirCat >= 0 && (mSourceFilter == eAssetPackSource_All || mSourceFilter == eAssetPackSource_AMFP || mSourceFilter == eAssetPackSource_Extra))
+	{
+		std::vector<sAssetPackDirEntry> vPackDirs;
+		cEditorAssetPacks::Get().GetPackSubDirs(lDirCat, vPackDirs);
+		for(size_t i = 0; i < vPackDirs.size(); ++i)
+		{
+			if(mSourceFilter != eAssetPackSource_All && vPackDirs[i].mSource != mSourceFilter)
+				continue;
+			// Compact prefix so labels never overflow the category dropdown:
+			// All mode: [M] / [M*] / [P]; single-source AMFP mode: "" / "* " for converted!
+			tWString sPrefix = (mSourceFilter == eAssetPackSource_All) ? vPackDirs[i].msTag : vPackDirs[i].msCompactTag;
+			BuildObjectSetListHelper(vPackDirs[i].msDir, 0, sPrefix);
+		}
+	}
 }
 
 //-------------------------------------------------------------------
 
-void cEditorWindowObjectBrowser::BuildObjectSetListHelper(const tWString& asFolder, int alLevel)
+void cEditorWindowObjectBrowser::BuildObjectSetListHelper(const tWString& asFolder, int alLevel, const tWString& asLabelPrefix)
 {
 	tWStringList lstObjectDirs;
 	cPlatform::FindFoldersInDir(lstObjectDirs, asFolder, false);
@@ -1323,11 +1464,12 @@ void cEditorWindowObjectBrowser::BuildObjectSetListHelper(const tWString& asFold
 	{
 		tWString sDir = cString::AddSlashAtEndW(asFolder) + *it;
 
-		tWString sItem;
+		tWString sItem = asLabelPrefix;
 		sItem.append(alLevel, _W('-'));
 		sItem += *it;
 
 		mvDirectories.push_back(sDir);
+		mmapSetLabelToFullDir[sItem] = sDir;
 		mpObjectSets->AddItem(sItem);
 	}
 }
@@ -1459,6 +1601,18 @@ void cEditorWindowObjectBrowser::UpdateObjectList()
 
 	if(mpCurrentIndex==NULL)
 	{
+		if(mSourceFilter == eAssetPackSource_AMFP && !cEditorAssetPacks::Get().IsAmfpActive())
+		{
+			cWidgetItem* pHint = mpObjectList->AddItem(_W("Link AMFP in Settings"));
+			pHint->SetSelectable(false);
+			mvCurrentListedEntries.push_back(NULL);
+		}
+		else if(mSourceFilter == eAssetPackSource_Extra && !cEditorAssetPacks::Get().IsCustomPackActive())
+		{
+			cWidgetItem* pHint = mpObjectList->AddItem(_W("Link Extra Pack in Settings"));
+			pHint->SetSelectable(false);
+			mvCurrentListedEntries.push_back(NULL);
+		}
 		UpdateSelectionGroupTitle(0);
 		RebuildThumbGridLayout();
 		return;
@@ -1559,13 +1713,14 @@ void cEditorWindowObjectBrowser::UpdateObjectInfo()
 
 //-------------------------------------------------------------------
 
-iEditorObjectIndex* cEditorWindowObjectBrowser::CreateIndex(const tWString& asFolder, bool abRefresh)
+iEditorObjectIndex* cEditorWindowObjectBrowser::CreateIndexByFullPath(const tWString& asFullDir, bool abRefresh)
 {
-	if(asFolder.empty())
+	if(asFullDir.empty() || !cPlatform::FolderExists(asFullDir))
 		return NULL;
 
-	std::map<tWString, iEditorObjectIndex*>::iterator it = mmapObjectIndices.find(asFolder);
-	if(it!=mmapObjectIndices.end())
+	tWString sKey = cString::ToLowerCaseW(cString::ReplaceCharToW(cString::AddSlashAtEndW(asFullDir), _W("\\"), _W("/")));
+	std::map<tWString, iEditorObjectIndex*>::iterator it = mmapObjectIndices.find(sKey);
+	if(it != mmapObjectIndices.end())
 	{
 		iEditorObjectIndex* pIndex = it->second;
 		if(abRefresh)
@@ -1575,23 +1730,39 @@ iEditorObjectIndex* cEditorWindowObjectBrowser::CreateIndex(const tWString& asFo
 
 	mpEditor->ShowLoadingWindow(_W("Loading"), _W("Loading"));
 
-	iEditorObjectIndex* pIndex = NULL;
+	iEditorObjectIndex* pIndex = CreateSpecificIndex(mpEditor, asFullDir);
+	if(pIndex)
+	{
+		mmapObjectIndices[sKey] = pIndex;
+		pIndex->Create();
+	}
+	return pIndex;
+}
+
+iEditorObjectIndex* cEditorWindowObjectBrowser::CreateIndex(const tWString& asFolder, bool abRefresh)
+{
+	if(asFolder.empty())
+		return NULL;
+
+	// 1. Mapped set display label -> exact full directory (prevents TDD vs AMFP folder name clashes and CWD collisions!)
+	std::map<tWString, tWString>::const_iterator itMap = mmapSetLabelToFullDir.find(asFolder);
+	if(itMap != mmapSetLabelToFullDir.end())
+		return CreateIndexByFullPath(itMap->second, abRefresh);
+
+	// 2. Direct full directory path (e.g. from Favorites storing GetBaseFolderFullPath() with path separators)
+	bool bHasSep = (asFolder.find(_W("/")) != tWString::npos || asFolder.find(_W("\\")) != tWString::npos);
+	if(bHasSep && cPlatform::FolderExists(asFolder))
+		return CreateIndexByFullPath(asFolder, abRefresh);
+
+	// 3. Fallback search across base dirs
 	for(int i=0;i<(int)mvBaseDirs.size();++i)
 	{
 		tWString sFolder = cString::AddSlashAtEndW(mvBaseDirs[i]) + asFolder;
-		if(cPlatform::FolderExists(sFolder)==false)
-			continue;
-
-		pIndex = CreateSpecificIndex(mpEditor, sFolder);
-		if(pIndex)
-		{
-			mmapObjectIndices[asFolder] = pIndex;
-			pIndex->Create();
-			break;
-		}
+		if(cPlatform::FolderExists(sFolder))
+			return CreateIndexByFullPath(sFolder, abRefresh);
 	}
 
-	return pIndex;
+	return NULL;
 }
 
 //-------------------------------------------------------------------
@@ -1608,6 +1779,9 @@ void cEditorWindowObjectBrowser::AddEntriesInDirToList(iEditorObjectIndexDir* ap
 	{
 		iEditorObjectIndexEntryMeshObject* pEntry = (iEditorObjectIndexEntryMeshObject*)itEntries->second;
 		if(pEntry==NULL) continue;
+
+		if(!ShouldIncludeEntry(pEntry))
+			continue;
 
 		tWString sNameW = cString::To16Char(pEntry->GetEntryName());
 		if(MatchesSearchLower(sNameW, asSearchLower)==false)

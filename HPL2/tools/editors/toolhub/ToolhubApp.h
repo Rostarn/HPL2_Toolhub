@@ -55,6 +55,8 @@ struct cToolhubTabBarWidgets
 	cWidgetFrame* mpBrandSep;
 	cWidgetButton* mvTabButtons[eToolhubTab_LastEnum];
 	cWidgetFrame* mvTabIndicators[eToolhubTab_LastEnum];
+	cWidgetFrame* mvTabGlows[eToolhubTab_LastEnum];
+	cWidgetFrame* mvTabStatusDots[eToolhubTab_LastEnum];
 	cWidgetLabel* mpHintLabel;
 	cWidgetLabel* mpScaleLabel;
 	cWidgetComboBox* mpScaleCombo;
@@ -79,6 +81,8 @@ struct cToolhubTabBarWidgets
 		{
 			mvTabButtons[i] = NULL;
 			mvTabIndicators[i] = NULL;
+			mvTabGlows[i] = NULL;
+			mvTabStatusDots[i] = NULL;
 		}
 	}
 };
@@ -99,6 +103,8 @@ public:
 
 	// Studio preferences & Settings dialog API
 	cEngine* GetEngine() const { return mpEngine; }
+	iEditorBase* GetLevelEditor() const { return mvEditors[eToolhubTab_Level]; }
+	iEditorBase* GetOrInitLevelEditor() { return EnsureBackgroundEditor(eToolhubTab_Level); }
 	void OpenSettingsWindow();
 	void RequestCloseSettings();
 
@@ -141,6 +147,10 @@ public:
 	int GetDevModeHeight() const { return mlDevModeHeight; }
 	void SetDevModeResolution(int alWidth, int alHeight);
 
+	// Asset Packs (AMFP / Custom)
+	void ApplyAssetPacksLive();
+	void SavePreferencesNow() { SaveConfig(); }
+
 	void ResetPreferencesToDefaults();
 
 	// iUpdateable overrides
@@ -164,6 +174,10 @@ public:
 	void FocusEntityInLevelEditor(const tString& asEntityName);
 	tString GetToolhubVersion() const;
 	void GetDevModeResolution(int& alWidth, int& alHeight) const;
+	bool LaunchMapInDevMode(const tWString& asMapFullPath, tWString* apOutError = NULL);
+	tString GetOpenScriptText();
+	bool UpsertScriptManagedBlock(const tString& asTag, const tString& asCode,
+								  const tString& asHookFunc = "", const tString& asHookCallLine = "");
 	cGuiGfxElement* LoadEditorIcon(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0);
 
 	static const float kfTabBarHeight;
@@ -175,6 +189,7 @@ protected:
 	void InitEngine();
 
 	iEditorBase* CreateAndInitEditor(eToolhubTab aTab);
+	iEditorBase* EnsureBackgroundEditor(eToolhubTab aTab);
 	int GetEditorTabIndex(iEditorBase* apEditor) const;
 	void LayoutTabBar(int alTabIdx);
 	void ApplyThemeToTabBar(int alTabIdx);
@@ -184,7 +199,8 @@ protected:
 	void ProcessPendingOpenFile();
 	void ProcessPendingFocusEntity();
 	void CloseSettingsWindowNow();
-	void UpdateTabBarState();
+	void UpdateTabBarState(float afTimeStep = 0.0f);
+	bool HasTabOpenFile(int alTabIdx) const;
 	void ApplyScreenLayoutToAllEditors();
 	void ReloadSharedAssets();
 	int GetUiScaleIndex(float afScale) const;
@@ -255,6 +271,11 @@ protected:
 
 	cToolhubSettingsWindow* mpSettingsWindow;
 	bool mbPendingCloseSettings;
+
+	// Live animated save/dirty status glow state for top tab bar
+	float mfTabGlowTime;
+	bool mvTabWasDirty[eToolhubTab_LastEnum];
+	float mvTabSaveFlash[eToolhubTab_LastEnum];
 };
 
 #endif // HPL2_TOOLHUB_APP_H

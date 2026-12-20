@@ -51,6 +51,7 @@ class cEditorObjectIndexEntryEntity : public iEditorObjectIndexEntryMeshObject
 public:
 	cEditorObjectIndexEntryEntity(cEditorObjectIndexDirEntities* apDir);
 
+	bool CreateFromFile(const tWString& asFilename);
 	cMeshEntity* CreateTempEntity(cWorld* apWorld);
 };
 
@@ -99,6 +100,8 @@ protected:
 
 	tString GetBrowserScopeName() { return "Entities"; }
 	tWString GetBaseGroupTitle() { return _W("Entities"); }
+	int GetBrowserDirCategory() const { return eDir_Entities; }
+	bool ShouldIncludeEntry(iEditorObjectIndexEntryMeshObject* apEntry);
 	void AddExtraCategoriesToSetList();
 	bool IsCustomCategoryActive();
 	void PopulateCustomCategoryList(const tWString& asSearchLower);

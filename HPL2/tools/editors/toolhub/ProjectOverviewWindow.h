@@ -82,6 +82,7 @@ public:
 	void RefreshAll();
 	void SelectStoryByFolder(const tWString& asFolderName);
 	tWString GetActiveStoryFolder() const;
+	bool LaunchMapByFullPath(const tWString& asMapFullPath, tWString* apOutError = NULL);
 
 protected:
 	void OnInit();
@@ -142,6 +143,9 @@ protected:
 
 	bool BtnExportZip_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnExportZip_Pressed);
+
+	bool BtnBundlePacks_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnBundlePacks_Pressed);
 
 	bool BtnDeepValidate_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnDeepValidate_Pressed);
@@ -249,6 +253,7 @@ protected:
 	cWidgetButton* mpBtnOpenFolder;
 	cWidgetButton* mpBtnPlayStoryDev;
 	cWidgetButton* mpBtnExportZip;
+	cWidgetButton* mpBtnBundlePacks;
 	cWidgetLabel* mpLblStoryPath;
 
 	// Widgets - Left Column (Maps & Scripts)

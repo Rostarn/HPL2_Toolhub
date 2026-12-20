@@ -14,6 +14,8 @@ file(GLOB_RECURSE leveleditor_sources
     EditorActionHandler.cpp
     EditorActionMisc.cpp
     EditorActionSelection.cpp
+    EditorAssetPacks.cpp
+    EditorKeybindings.cpp
     EditorAxisAlignedPlane.cpp
     EditorBaseClasses.cpp
     EditorClipPlane.cpp
@@ -113,6 +115,8 @@ file(GLOB_RECURSE leveleditor_sources
     LevelEditorWindowGroup.cpp
     LevelEditorWindowLevelSettings.cpp
     LevelEditorWindowReplaceAsset.cpp
+    LevelEditorWindowMapDoctor.cpp
+    LevelEditorWindowPatrolDesigner.cpp
     LevelEditorWorld.cpp
     )
 
@@ -139,6 +143,8 @@ file(GLOB_RECURSE modeleditor_sources
     EditorActionSelection.cpp
     EditorActionsBodies.cpp
     EditorActionsSubMesh.cpp
+    EditorAssetPacks.cpp
+    EditorKeybindings.cpp
     EditorAxisAlignedPlane.cpp
     EditorBaseClasses.cpp
     EditorClipPlane.cpp
@@ -257,6 +263,8 @@ file(GLOB_RECURSE particleeditor_sources
     EditorActionHandler.cpp
     EditorActionMisc.cpp
     EditorActionSelection.cpp
+    EditorAssetPacks.cpp
+    EditorKeybindings.cpp
     EditorAxisAlignedPlane.cpp
     EditorBaseClasses.cpp
     EditorClipPlane.cpp
@@ -330,6 +338,8 @@ file(GLOB_RECURSE materialeditor_sources
     EditorActionHandler.cpp
     EditorActionMisc.cpp
     EditorActionSelection.cpp
+    EditorAssetPacks.cpp
+    EditorKeybindings.cpp
     EditorAxisAlignedPlane.cpp
     EditorBaseClasses.cpp
     EditorClipPlane.cpp
@@ -399,6 +409,8 @@ set(toolhub_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubSettingsWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptNodeGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptNodeWorkspace.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEventTimeline.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEventWorkspace.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditorWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectOverviewWindow.cpp
@@ -417,6 +429,7 @@ endif()
 AddToolTarget(HPL2_Toolhub
     ${toolhub_sources}
 )
+target_include_directories(HPL2_Toolhub PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../dependencies/include)
 
 # vim: noet ts=4:
 

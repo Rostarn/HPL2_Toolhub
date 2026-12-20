@@ -20,6 +20,7 @@
 #include "EditorWindowTextureBrowser.h"
 #include "EditorWindowFactory.h"
 #include "EditorWindowLoaderStatus.h"
+#include "EditorAssetPacks.h"
 
 #include "EditorThumbnailBuilder.h"
 
@@ -490,6 +491,10 @@ cEditorWindowTextureBrowser::cEditorWindowTextureBrowser(iEditorBase* apEditor,
 	mpCallbackObject = apCallbackObject;
 	mpCallback = apCallback;
 	mlstFilters = alstFilters;
+	mpBtnJumpTdd = NULL;
+	mpBtnJumpAmfp = NULL;
+	mpBtnJumpPack = NULL;
+	msInitialStartDir = asTextureFilename.empty() ? asStartDir : cString::GetFilePathW(asTextureFilename);
 }
 
 //----------------------------------------------------------------------------------------
@@ -577,8 +582,39 @@ void cEditorWindowTextureBrowser::OnInitLayout()
 	iEditorWindowPopUp::OnInitLayout();
 	mpWindow->SetText(_W("Texture Browser"));
 	
-	mpComboBoxCurrentDirectory = mpSet->CreateWidgetComboBox(cVector3f(5,30,10), cVector2f(200,25), _W(""), mpWindow);
+	mpComboBoxCurrentDirectory = mpSet->CreateWidgetComboBox(cVector3f(5,30,10), cVector2f(220,25), _W(""), mpWindow);
 	mpComboBoxCurrentDirectory->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(CurrentDirectory_OnSelectionChange));
+
+	// Quick Asset Pack source jump buttons (TDD / AMFP / Extra Pack)
+	cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+	if(packs.HasAnyActiveExternalPack())
+	{
+		float fJX = 236.0f;
+		mpBtnJumpTdd = mpSet->CreateWidgetButton(cVector3f(fJX, 30, 10), cVector2f(78, 25), _W("TDD"), mpWindow);
+		mpBtnJumpTdd->SetUserValue(0);
+		mpBtnJumpTdd->SetToolTip(_W("Jump to Amnesia: TDD folder for this asset type"));
+		mpBtnJumpTdd->SetToolTipEnabled(true);
+		mpBtnJumpTdd->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SourceJump_OnPressed));
+		fJX += 84.0f;
+
+		if(packs.IsAmfpActive())
+		{
+			mpBtnJumpAmfp = mpSet->CreateWidgetButton(cVector3f(fJX, 30, 10), cVector2f(96, 25), _W("[AMFP]"), mpWindow);
+			mpBtnJumpAmfp->SetUserValue(1);
+			mpBtnJumpAmfp->SetToolTip(_W("Jump straight to A Machine for Pigs matching folder (decals / billboards / lights / textures)"));
+			mpBtnJumpAmfp->SetToolTipEnabled(true);
+			mpBtnJumpAmfp->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SourceJump_OnPressed));
+			fJX += 102.0f;
+		}
+		if(packs.IsCustomPackActive())
+		{
+			mpBtnJumpPack = mpSet->CreateWidgetButton(cVector3f(fJX, 30, 10), cVector2f(96, 25), _W("[") + packs.GetCustomPackName() + _W("]"), mpWindow);
+			mpBtnJumpPack->SetUserValue(2);
+			mpBtnJumpPack->SetToolTip(_W("Jump straight to Extra Asset Pack matching folder"));
+			mpBtnJumpPack->SetToolTipEnabled(true);
+			mpBtnJumpPack->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SourceJump_OnPressed));
+		}
+	}
 
 	mpListDirectories = mpSet->CreateWidgetListBox(cVector3f(10,60,10),cVector2f(150,425), mpWindow);
 	mpListDirectories->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(DirectoryList_OnSelectionDblClick));
@@ -756,6 +792,54 @@ bool cEditorWindowTextureBrowser::DirectoryList_OnSelectionDblClick(iWidget* apW
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorWindowTextureBrowser, DirectoryList_OnSelectionDblClick);
+
+//----------------------------------------------------------------------------------------
+
+bool cEditorWindowTextureBrowser::SourceJump_OnPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(apWidget == NULL) return true;
+	int lSrc = apWidget->GetUserValue();
+
+	// Pick matching subfolder (decals / billboards / lights / textures) based on what the browser opened in!
+	tWString sCurLow = cString::ToLowerCaseW(cString::ReplaceCharToW(msInitialStartDir, _W("\\"), _W("/")));
+	tWString sSub = _W("textures/");
+	if(sCurLow.find(_W("/decals")) != tWString::npos)
+		sSub = _W("textures/decals/");
+	else if(sCurLow.find(_W("/billboards")) != tWString::npos)
+		sSub = _W("billboards/");
+	else if(sCurLow.find(_W("/lights")) != tWString::npos)
+		sSub = _W("lights/");
+
+	cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+	tWString sTarget;
+	if(lSrc == 0)
+	{
+		sTarget = cString::AddSlashAtEndW(cString::ReplaceCharToW(packs.GetTddWorkingDir(), _W("\\"), _W("/"))) + sSub;
+		if(!cPlatform::FolderExists(sTarget)) sTarget = msInitialStartDir;
+	}
+	else if(lSrc == 1 && packs.IsAmfpActive())
+	{
+		tWString sAmfp = cString::AddSlashAtEndW(cString::ReplaceCharToW(packs.GetAmfpDir(), _W("\\"), _W("/")));
+		sTarget = sAmfp + sSub;
+		if(!cPlatform::FolderExists(sTarget)) sTarget = sAmfp + _W("textures/");
+		if(!cPlatform::FolderExists(sTarget)) sTarget = sAmfp;
+	}
+	else if(lSrc == 2 && packs.IsCustomPackActive())
+	{
+		tWString sPack = cString::AddSlashAtEndW(cString::ReplaceCharToW(packs.GetCustomPackDir(), _W("\\"), _W("/")));
+		sTarget = sPack + sSub;
+		if(!cPlatform::FolderExists(sTarget)) sTarget = sPack + _W("textures/");
+		if(!cPlatform::FolderExists(sTarget)) sTarget = sPack;
+	}
+
+	if(!sTarget.empty() && cPlatform::FolderExists(sTarget))
+	{
+		NavigateTo(sTarget);
+		UpdateCurrentDirectory();
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowTextureBrowser, SourceJump_OnPressed);
 
 //----------------------------------------------------------------------------------------
 

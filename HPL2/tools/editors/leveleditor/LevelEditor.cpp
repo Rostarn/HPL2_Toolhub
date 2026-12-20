@@ -47,6 +47,7 @@ using namespace hpl;
 #include "../common/EditorWindowTextureBrowser.h"
 #include "../common/EditorWindowOptions.h"
 #include "../common/EditorWindowLowerToolbar.h"
+#include "../common/EditorKeybindings.h"
 #include "../common/EditorWindowEditModeSidebar.h"
 
 
@@ -65,6 +66,9 @@ using namespace hpl;
 #include "LevelEditorWindowGroup.h"
 #include "LevelEditorWindowLevelSettings.h"
 #include "LevelEditorWindowReplaceAsset.h"
+#include "../common/EditorWindowObjectBrowser.h"
+#include "LevelEditorWindowMapDoctor.h"
+#include "LevelEditorWindowPatrolDesigner.h"
 #include "LevelEditorWorld.h"
 #include "LevelEditorActions.h"
 
@@ -131,8 +135,13 @@ cLevelEditor::cLevelEditor() : iEditorBase(_W("Maps"), _W("*.map"))
 {
 	mpMainMenuSnapToFloor = NULL;
 	mpMainMenuReplaceAsset = NULL;
+	mpMainMenuMapDoctor = NULL;
+	mpMainMenuPatrolDesigner = NULL;
 	mpMainMenuSoundDesigner = NULL;
 	mpMainMenuFullbright = NULL;
+	mpMainMenuPlayDev = NULL;
+	mpWindowMapDoctor = NULL;
+	mpWindowPatrolDesigner = NULL;
 }
 
 cLevelEditor::~cLevelEditor()
@@ -170,6 +179,12 @@ void cLevelEditor::AppSpecificReset()
 	cLevelEditorGroup group(this,0,"None");
 	group.SetVisibility(true);
 	mmapGroups.insert(pair<unsigned int, cLevelEditorGroup>(0,group));
+
+	// Clear Map Doctor & Patrol Designer state so stale routes/entity IDs never leak across map loads
+	if(mpWindowMapDoctor)
+		mpWindowMapDoctor->Reset();
+	if(mpWindowPatrolDesigner)
+		mpWindowPatrolDesigner->Reset();
 }
 
 //--------------------------------------------------------------------
@@ -240,6 +255,74 @@ void cLevelEditor::ShowReplaceAssetWindow()
 	pWindow->Init();
 	pWindow->SetActive(true);
 	AddWindow(pWindow);
+}
+
+//--------------------------------------------------------------------
+
+void cLevelEditor::ShowMapDoctorWindow()
+{
+	if(mpWindowMapDoctor == NULL)
+	{
+		mpWindowMapDoctor = hplNew(cLevelEditorWindowMapDoctor, (this));
+		mpWindowMapDoctor->Init();
+		AddWindow(mpWindowMapDoctor);
+	}
+	mpWindowMapDoctor->SetActive(true);
+}
+
+//--------------------------------------------------------------------
+
+void cLevelEditor::ShowPatrolDesignerWindow()
+{
+	if(mpWindowPatrolDesigner == NULL)
+	{
+		mpWindowPatrolDesigner = hplNew(cLevelEditorWindowPatrolDesigner, (this));
+		mpWindowPatrolDesigner->Init();
+		AddWindow(mpWindowPatrolDesigner);
+	}
+	mpWindowPatrolDesigner->SetActive(true);
+}
+
+//--------------------------------------------------------------------
+
+bool cLevelEditor::InterceptViewportMouseDown(cEditorWindowViewport* apViewport, int alButtons)
+{
+	if(mpWindowPatrolDesigner && mpWindowPatrolDesigner->IsPlacingWaypoints())
+		return mpWindowPatrolDesigner->HandleViewportMouseDown(apViewport, alButtons);
+	return false;
+}
+
+//--------------------------------------------------------------------
+
+bool cLevelEditor::InterceptEscapeKey()
+{
+	if(mpWindowPatrolDesigner && mpWindowPatrolDesigner->IsPlacingWaypoints())
+	{
+		mpWindowPatrolDesigner->StopPlacingWaypoints();
+		return true;
+	}
+	return false;
+}
+
+//--------------------------------------------------------------------
+
+void cLevelEditor::DrawCustomOverlays(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions)
+{
+	if(mpWindowPatrolDesigner && mpWindowPatrolDesigner->ShouldDrawOverlay())
+		mpWindowPatrolDesigner->DrawViewportOverlay(apViewport, apFunctions);
+}
+
+//--------------------------------------------------------------------
+
+void cLevelEditor::OnAssetPacksChanged()
+{
+	iEditorEditMode* pStaticMode = GetEditMode("Static Objects");
+	if(pStaticMode && pStaticMode->GetEditorWindow())
+		static_cast<cEditorWindowObjectBrowser*>(pStaticMode->GetEditorWindow())->RefreshForAssetPacks();
+
+	iEditorEditMode* pEntMode = GetEditMode("Entities");
+	if(pEntMode && pEntMode->GetEditorWindow())
+		static_cast<cEditorWindowObjectBrowser*>(pEntMode->GetEditorWindow())->RefreshForAssetPacks();
 }
 
 //--------------------------------------------------------------------
@@ -328,6 +411,26 @@ bool cLevelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 	}
 	///////////////////////////////////////////////
 	// Menu Item "File.Exit"
+	else if(apWidget==mpMainMenuPlayDev)
+	{
+		if(GetToolhubHost() == NULL) return true;
+		const tWString& sMapPath = GetSaveFilename();
+		if(sMapPath.empty() || !cPlatform::FileExists(sMapPath))
+		{
+			ShowMessageBox(_W("Play in Dev Mode"),
+				_W("Please save your map first (Ctrl+S) before launching Dev Mode!"),
+				_W("OK"), _W(""), NULL, NULL);
+			return true;
+		}
+		if(HasUnsavedChanges())
+			Save();
+		tWString sErr;
+		if(!GetToolhubHost()->LaunchMapInDevMode(GetSaveFilename(), &sErr))
+		{
+			if(sErr.empty()) sErr = _W("Could not launch Amnesia Dev Mode for this map.");
+			ShowMessageBox(_W("Dev Mode Launch Failed"), sErr, _W("OK"), _W(""), NULL, NULL);
+		}
+	}
 	else if(apWidget==mpMainMenuExit)
 	{
 		Command_Exit();
@@ -343,6 +446,18 @@ bool cLevelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 	else if(apWidget==mpMainMenuReplaceAsset)
 	{
 		ShowReplaceAssetWindow();
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Edit.Map Doctor"
+	else if(apWidget==mpMainMenuMapDoctor)
+	{
+		ShowMapDoctorWindow();
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Edit.Patrol Path Designer"
+	else if(apWidget==mpMainMenuPatrolDesigner)
+	{
+		ShowPatrolDesignerWindow();
 	}
 	///////////////////////////////////////////////
 	// Menu Item "Edit.Sound Designer"
@@ -610,6 +725,11 @@ void cLevelEditor::OnInitLayout()
 	vHandlePos += cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
 	pHandle = mpLowerToolbar->AddClipPlaneControls();
 	pHandle->SetPosition(vHandlePos);
+	if(iWidget* pDevHandle = mpLowerToolbar->AddDevPlayControls())
+	{
+		vHandlePos += cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
+		pDevHandle->SetPosition(vHandlePos);
+	}
 
 	////////////////////////////////////
 	// Search Window
@@ -867,7 +987,7 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	// Save
 	mpMainMenuSave = pItem->AddMenuItem(_W("Save"));
 	mpMainMenuSave->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
-	mpMainMenuSave->AddShortcut(eKeyModifier_Ctrl, eKey_S);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_Save, mpMainMenuSave->AddShortcut(eKeyModifier_Ctrl, eKey_S), mpMainMenuSave);
 
 	// Save As
 	mpMainMenuSaveAs = pItem->AddMenuItem(_W("Save as"));
@@ -888,6 +1008,13 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	mpMainMenuExport = pItem->AddMenuItem(_W("Export selection"));
 	mpMainMenuExport->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 
+	if(GetToolhubHost())
+	{
+		pItem->AddSeparator();
+		mpMainMenuPlayDev = pItem->AddMenuItem(_W("Test Map in Dev Mode (F5)"));
+		mpMainMenuPlayDev->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	}
+
 	pItem->AddSeparator();
 
 	// Quit
@@ -906,11 +1033,11 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	// Undo
 	mpMainMenuUndo =  pItem->AddMenuItem(_W("Undo"));
 	mpMainMenuUndo->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_UndoRedo));
-	mpMainMenuUndo->AddShortcut(eKeyModifier_Ctrl, eKey_Z);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_Undo, mpMainMenuUndo->AddShortcut(eKeyModifier_Ctrl, eKey_Z), mpMainMenuUndo);
 	// Redo
 	mpMainMenuRedo = pItem->AddMenuItem(_W("Redo"));
 	mpMainMenuRedo->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_UndoRedo));
-	mpMainMenuRedo->AddShortcut(eKeyModifier_Ctrl, eKey_Y);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_Redo, mpMainMenuRedo->AddShortcut(eKeyModifier_Ctrl, eKey_Y), mpMainMenuRedo);
 
 	pItem->AddSeparator();
 
@@ -918,30 +1045,38 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	mpMainMenuDelete = pItem->AddMenuItem(_W("Delete"));
 	mpMainMenuDelete->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 	mpMainMenuDelete->AddShortcut(eKeyModifier_None, eKey_BackSpace);
-	mpMainMenuDelete->AddShortcut(eKeyModifier_None, eKey_Delete);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_Delete, mpMainMenuDelete->AddShortcut(eKeyModifier_None, eKey_Delete), mpMainMenuDelete);
 	// Duplicate
 	mpMainMenuClone = pItem->AddMenuItem(_W("Duplicate"));
 	mpMainMenuClone->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
-	mpMainMenuClone->AddShortcut(eKeyModifier_Ctrl, eKey_D);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_Clone, mpMainMenuClone->AddShortcut(eKeyModifier_Ctrl, eKey_D), mpMainMenuClone);
 	// Create/Destroy compound
 	mpMainMenuCompound = pItem->AddMenuItem(_W("Create/Destroy Compound object"));
 	mpMainMenuCompound->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
-	mpMainMenuCompound->AddShortcut(eKeyModifier_None, eKey_B);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_Compound, mpMainMenuCompound->AddShortcut(eKeyModifier_None, eKey_B), mpMainMenuCompound);
 	// Snap to Floor / Surface
 	mpMainMenuSnapToFloor = pItem->AddMenuItem(_W("Snap to Floor / Surface"));
 	mpMainMenuSnapToFloor->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
-	mpMainMenuSnapToFloor->AddShortcut(eKeyModifier_None, eKey_End);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_SnapToFloor, mpMainMenuSnapToFloor->AddShortcut(eKeyModifier_None, eKey_End), mpMainMenuSnapToFloor);
 
 	pItem->AddSeparator();
 
 	// Search
 	mpMainMenuSearch = pItem->AddMenuItem(_W("Find objects"));
 	mpMainMenuSearch->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
-	mpMainMenuSearch->AddShortcut(eKeyModifier_Ctrl, eKey_F);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_Search, mpMainMenuSearch->AddShortcut(eKeyModifier_Ctrl, eKey_F), mpMainMenuSearch);
 
 	// Find & Replace Asset
 	mpMainMenuReplaceAsset = pItem->AddMenuItem(_W("Find & Replace Asset..."));
 	mpMainMenuReplaceAsset->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	// Map Doctor (Health & Bug Checker)
+	mpMainMenuMapDoctor = pItem->AddMenuItem(_W("Map Doctor (Health Check)..."));
+	mpMainMenuMapDoctor->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	// Enemy Patrol Path Designer
+	mpMainMenuPatrolDesigner = pItem->AddMenuItem(_W("Patrol Path Designer..."));
+	mpMainMenuPatrolDesigner->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 
 	// Groups
 	mpMainMenuGroup = pItem->AddMenuItem(_W("Browse groups"));

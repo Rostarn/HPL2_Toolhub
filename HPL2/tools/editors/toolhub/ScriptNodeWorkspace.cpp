@@ -19,6 +19,7 @@
 
 #include "ScriptNodeWorkspace.h"
 #include "ToolhubTheme.h"
+#include "../common/EditorKeybindings.h"
 #include "ToolhubApp.h"
 #include "LangEditor.h"
 #include "LangEditorWindow.h"
@@ -314,6 +315,13 @@ void cScriptNodeWorkspace::PushUndo()
 void cScriptNodeWorkspace::Undo()
 {
 	if(mvUndoStack.empty()) return;
+	mbDraggingNode = false;
+	mbDraggingGroup = false;
+	mbWiring = false;
+	mbBoxSelecting = false;
+	mbPanning = false;
+	if(mpSet && mpSet->GetAttentionWidget() == mpCanvasFrame)
+		mpSet->SetAttentionWidget(NULL);
 	mvRedoStack.push_back(mGraph.SerializeMetadataBlock());
 	tString sPrev = mvUndoStack.back();
 	mvUndoStack.pop_back();
@@ -337,6 +345,13 @@ void cScriptNodeWorkspace::Undo()
 void cScriptNodeWorkspace::Redo()
 {
 	if(mvRedoStack.empty()) return;
+	mbDraggingNode = false;
+	mbDraggingGroup = false;
+	mbWiring = false;
+	mbBoxSelecting = false;
+	mbPanning = false;
+	if(mpSet && mpSet->GetAttentionWidget() == mpCanvasFrame)
+		mpSet->SetAttentionWidget(NULL);
 	mvUndoStack.push_back(mGraph.SerializeMetadataBlock());
 	tString sNext = mvRedoStack.back();
 	mvRedoStack.pop_back();
@@ -2021,6 +2036,13 @@ void cScriptNodeWorkspace::SetMapObjects(const std::vector<cScriptMapObjectEntry
 		RebuildInspector();
 }
 
+void cScriptNodeWorkspace::SetEventSequenceNames(const std::vector<tString>& avNames)
+{
+	mvEventSequenceNames = avNames;
+	if(mlSelectedNodeId >= 0)
+		RebuildInspector();
+}
+
 void cScriptNodeWorkspace::RebuildMapObjectList()
 {
 	if(mpLstMapObjs == NULL) return;
@@ -2110,6 +2132,14 @@ void cScriptNodeWorkspace::PopulatePickerCombo(cWidgetComboBox* apCombo, eScript
 {
 	if(apCombo == NULL) return;
 	apCombo->ClearItems();
+	if(aKind == eScriptParam_EventSequence)
+	{
+		apCombo->AddItem(_W("-- Pick Event Sequence --"));
+		for(size_t i = 0; i < mvEventSequenceNames.size(); ++i)
+			apCombo->AddItem(cString::To16Char(mvEventSequenceNames[i]));
+		apCombo->SetSelectedItem(0, false, false);
+		return;
+	}
 	apCombo->AddItem(_W("-- Pick from Map/Lang --"));
 
 	if(aKind == eScriptParam_LangCategory || aKind == eScriptParam_LangEntry)
@@ -2367,7 +2397,8 @@ void cScriptNodeWorkspace::RebuildInspector()
 			bool bNeedsPicker = (pd.mKind == eScriptParam_MapAny || pd.mKind == eScriptParam_MapArea ||
 								 pd.mKind == eScriptParam_MapEntity || pd.mKind == eScriptParam_MapLight ||
 								 pd.mKind == eScriptParam_MapSound || pd.mKind == eScriptParam_MapPathNode ||
-								 pd.mKind == eScriptParam_LangCategory || pd.mKind == eScriptParam_LangEntry);
+								 pd.mKind == eScriptParam_LangCategory || pd.mKind == eScriptParam_LangEntry ||
+								 pd.mKind == eScriptParam_EventSequence);
 			if(bNeedsPicker)
 			{
 				if(sFirstMapEntity.empty() && !sCurVal.empty() && sCurVal != "Player" &&
@@ -2564,6 +2595,8 @@ void cScriptNodeWorkspace::AddSelectedCatalogNode()
 	cScriptNode* pNew = mGraph.AddNode(sTypeId, vSpawn.x, vSpawn.y);
 	if(pNew)
 	{
+		if(pNew->msTypeId == "StartEventSequence" && !mvEventSequenceNames.empty() && !pNew->mvParamValues.empty())
+			pNew->mvParamValues[0] = mvEventSequenceNames[0];
 		if(lAutoWireFromId >= 0)
 			mGraph.Connect(lAutoWireFromId, 0, pNew->mlId);
 		SelectSingleNode(pNew->mlId);
@@ -2811,6 +2844,8 @@ bool cScriptNodeWorkspace::PaletteList_MouseUp(iWidget* apWidget, const cGuiMess
 			PushUndo();
 			if(cScriptNode* pNew = mGraph.AddNode(msPaletteDragTypeId, fSnapX, fSnapY))
 			{
+				if(pNew->msTypeId == "StartEventSequence" && !mvEventSequenceNames.empty() && !pNew->mvParamValues.empty())
+					pNew->mvParamValues[0] = mvEventSequenceNames[0];
 				if(lDropGroupId >= 0)
 				{
 					mGraph.AddNodeToGroup(lDropGroupId, pNew->mlId);
@@ -3529,12 +3564,18 @@ kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, Canvas_MouseUp);
 
 bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	eKey key = aData.mKeyPress.mKey;
-	int mod = aData.mKeyPress.mlModifier;
+	iWidget* pFoc = mpSet ? mpSet->GetFocusedWidget() : NULL;
+	if(pFoc && pFoc != apWidget && pFoc->GetType() == eWidgetType_TextBox)
+		return false;
+
+	const cKeyPress& kp = aData.mKeyPress;
+	eKey key = kp.mKey;
+	int mod = kp.mlModifier;
 	bool bCtrl = (mod & eKeyModifier_Ctrl) != 0;
 	bool bShift = (mod & eKeyModifier_Shift) != 0;
+	const cEditorKeybindings& kb = cEditorKeybindings::Get();
 
-	if(key == eKey_Delete || key == eKey_BackSpace)
+	if(kb.Matches(eKeyAct_Node_Delete, kp) || key == eKey_BackSpace)
 	{
 		DeleteSelectedNode();
 		return true;
@@ -3544,12 +3585,12 @@ bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageD
 		UngroupSelected();
 		return true;
 	}
-	if(bCtrl && key == eKey_G)
+	if(kb.Matches(eKeyAct_Node_Group, kp))
 	{
 		GroupSelectedNodes();
 		return true;
 	}
-	if(bShift && !bCtrl && key == eKey_A)
+	if(kb.Matches(eKeyAct_Node_QuickAdd, kp))
 	{
 		cVector2f vLocal = mvLastCanvasMouseLocal;
 		if(mpCanvasFrame)
@@ -3562,23 +3603,35 @@ bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageD
 		OpenQuickAddPopup(vLocal, CanvasToWorld(vLocal), true);
 		return true;
 	}
+	if(kb.Matches(eKeyAct_Node_Reroute, kp))
+	{
+		cVector2f vWorld = CanvasToWorld(mvLastCanvasMouseLocal);
+		float fRx = floorf((vWorld.x - 14.0f) / 10.0f + 0.5f) * 10.0f;
+		float fRy = floorf((vWorld.y - 14.0f) / 10.0f + 0.5f) * 10.0f;
+		PushUndo();
+		if(cScriptNode* pDot = mGraph.AddNode("Reroute", fRx, fRy))
+		{
+			SelectSingleNode(pDot->mlId);
+			NotifyGraphModified();
+		}
+		return true;
+	}
 	if(bCtrl && key == eKey_A)
 	{
 		SelectAllNodes();
 		return true;
 	}
-	if(bCtrl && key == eKey_D)
+	if(kb.Matches(eKeyAct_Node_Duplicate, kp))
 	{
 		DuplicateSelectedNode();
 		return true;
 	}
-	if(bCtrl && key == eKey_Z)
+	if(kb.Matches(eKeyAct_Node_Undo, kp))
 	{
-		if(bShift) Redo();
-		else Undo();
+		Undo();
 		return true;
 	}
-	if(bCtrl && key == eKey_Y)
+	if(kb.Matches(eKeyAct_Node_Redo, kp) || (bCtrl && bShift && key == eKey_Z))
 	{
 		Redo();
 		return true;
@@ -3593,7 +3646,7 @@ bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageD
 		if(mpOwner) mpOwner->CheckScript();
 		return true;
 	}
-	if(key == eKey_F)
+	if(kb.Matches(eKeyAct_Node_Fit, kp))
 	{
 		FitView();
 		return true;
@@ -3938,6 +3991,8 @@ void cScriptNodeWorkspace::SpawnSelectedQuickAddNode()
 	cScriptNode* pNew = mGraph.AddNode(sTypeId, fSX, fSY);
 	if(pNew)
 	{
+		if(pNew->msTypeId == "StartEventSequence" && !mvEventSequenceNames.empty() && !pNew->mvParamValues.empty())
+			pNew->mvParamValues[0] = mvEventSequenceNames[0];
 		if(bDoAutoWire && lWireNode >= 0)
 		{
 			if(!bAutoWireRev)

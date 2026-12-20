@@ -42,6 +42,8 @@ class iEditorWorld;
 
 class cEditorWindowEntitySearch;
 class cLevelEditorWindowGroup;
+class cLevelEditorWindowMapDoctor;
+class cLevelEditorWindowPatrolDesigner;
 
 class iEditorWindowLowerToolbar;
 class iEditorWindowEditModeSidebar;
@@ -128,6 +130,13 @@ public:
 
 	bool SupportsReplaceAsset() const { return true; }
 	void ShowReplaceAssetWindow();
+	void ShowMapDoctorWindow();
+	void ShowPatrolDesignerWindow();
+	void OnAssetPacksChanged();
+
+	bool InterceptViewportMouseDown(cEditorWindowViewport* apViewport, int alButtons);
+	bool InterceptEscapeKey();
+	void DrawCustomOverlays(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions);
 
 protected:
 	///////////////////////////
@@ -189,6 +198,7 @@ protected:
 	cWidgetMenuItem* mpMainMenuRecent;
 	cWidgetMenuItem* mpMainMenuImport;
 	cWidgetMenuItem* mpMainMenuExport;
+	cWidgetMenuItem* mpMainMenuPlayDev;
 	cWidgetMenuItem* mpMainMenuExit;
 
 	// Edit menu
@@ -200,6 +210,8 @@ protected:
 	cWidgetMenuItem* mpMainMenuSnapToFloor;
 	cWidgetMenuItem* mpMainMenuSearch;
 	cWidgetMenuItem* mpMainMenuReplaceAsset;
+	cWidgetMenuItem* mpMainMenuMapDoctor;
+	cWidgetMenuItem* mpMainMenuPatrolDesigner;
 	cWidgetMenuItem* mpMainMenuGroup;
 	cWidgetMenuItem* mpMainMenuLevelSettings;
 	cWidgetMenuItem* mpMainMenuSoundDesigner;
@@ -215,6 +227,8 @@ protected:
 	cEditorWindowTextureBrowser* mpWindowTextureBrowser;
 
 	cLevelEditorWindowGroup* mpWindowGroup;
+	cLevelEditorWindowMapDoctor* mpWindowMapDoctor;
+	cLevelEditorWindowPatrolDesigner* mpWindowPatrolDesigner;
 
 
 	////////////////////////////////

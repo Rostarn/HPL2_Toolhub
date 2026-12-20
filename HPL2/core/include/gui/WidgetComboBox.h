@@ -70,6 +70,15 @@ namespace hpl {
 		bool SliderLostFocus(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(SliderLostFocus);
 
+		bool TextChange(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(TextChange);
+
+		bool TextBoxEnter(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(TextBoxEnter);
+
+		bool TextLostFocus(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(TextLostFocus);
+
 		/////////////////////////
 		// Implemented functions
 		void OnLoadGraphics();

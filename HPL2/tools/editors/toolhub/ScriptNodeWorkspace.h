@@ -64,6 +64,7 @@ public:
 	const cScriptNodeGraph& GetGraph() const { return mGraph; }
 
 	void SetMapObjects(const std::vector<cScriptMapObjectEntry>& avObjects);
+	void SetEventSequenceNames(const std::vector<tString>& avNames);
 	void RefreshAfterGraphLoad();
 	void FitView();
 	void FocusCanvas();
@@ -374,6 +375,7 @@ protected:
 	std::vector<tString> mvFilteredNodeTypes;
 	std::vector<cScriptMapObjectEntry> mvAllMapObjects;
 	std::vector<cScriptMapObjectEntry> mvFilteredMapObjects;
+	std::vector<tString> mvEventSequenceNames;
 
 	// Root container
 	cWidgetFrame* mpRootFrame;

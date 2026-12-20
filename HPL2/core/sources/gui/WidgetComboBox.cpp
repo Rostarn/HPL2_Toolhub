@@ -18,6 +18,7 @@
  */
 
 #include "gui/WidgetComboBox.h"
+#include "graphics/FontData.h"
 
 #include "system/LowLevelSystem.h"
 
@@ -289,11 +290,52 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	bool cWidgetComboBox::TextChange(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		if(mbTextChanged) return false;
+		if(mpText && mpText->GetCanEdit())
+		{
+			msText = mpText->GetText();
+			if(mlSelectedItem >= 0 && mlSelectedItem < GetItemNum() && mvItems[mlSelectedItem]->GetText() != msText)
+				mlSelectedItem = -1;
+			ProcessMessage(eGuiMessage_TextChange, aData);
+		}
+		return false;
+	}
+	kGuiCallbackDeclaredFuncEnd(cWidgetComboBox,TextChange)
+
+	bool cWidgetComboBox::TextBoxEnter(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		if(mpText && mpText->GetCanEdit())
+		{
+			msText = mpText->GetText();
+			return ProcessMessage(eGuiMessage_TextBoxEnter, aData);
+		}
+		return false;
+	}
+	kGuiCallbackDeclaredFuncEnd(cWidgetComboBox,TextBoxEnter)
+
+	bool cWidgetComboBox::TextLostFocus(iWidget* apWidget, const cGuiMessageData& aData)
+	{
+		if(mpText && mpText->GetCanEdit())
+		{
+			msText = mpText->GetText();
+			ProcessMessage(eGuiMessage_LostFocus, aData);
+		}
+		return false;
+	}
+	kGuiCallbackDeclaredFuncEnd(cWidgetComboBox,TextLostFocus)
+
+	//-----------------------------------------------------------------------
+
 	void cWidgetComboBox::OnInit()
 	{
 		mpText = mpSet->CreateWidgetTextBox(0,mvSize,_W(""),this);
 		mpText->SetText(msText);
 		mpText->SetCanEdit(false);
+		mpText->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(TextChange));
+		mpText->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(TextBoxEnter));
+		mpText->AddCallback(eGuiMessage_LostFocus, this, kGuiCallback(TextLostFocus));
 		
 		mpButton = mpSet->CreateWidgetButton(0,0,_W(""),this);
 		mpButton->SetImage(mpSkin->GetGfx(eGuiSkinGfx_ComboBoxButtonIcon), false);
@@ -339,7 +381,7 @@ namespace hpl {
 
 	void cWidgetComboBox::OnChangeText()
 	{
-		if(mpText) mpText->SetText(msText);
+		if(mpText && mpText->GetText() != msText) mpText->SetText(msText);
 	}
 
 	//-----------------------------------------------------------------------
@@ -417,19 +459,34 @@ namespace hpl {
 		float fRowW = mvSize.x - (bModern ? 4.0f : 0.0f) - (mpSlider->IsVisible() ? mpSlider->GetSize().x : 0.0f);
 		if(fRowW < 10.0f) fRowW = mvSize.x;
 
+		float fMaxTextW = fRowW - 4.0f;
+		auto FitDropdownText = [&](const tWString& asText) -> tWString
+		{
+			if(mpDefaultFontType == NULL || fMaxTextW <= 12.0f) return asText;
+			if(mpDefaultFontType->GetLength(mvDefaultFontSize, asText.c_str()) <= fMaxTextW)
+				return asText;
+			const tWString sEllip = _W("..");
+			float fEllipW = mpDefaultFontType->GetLength(mvDefaultFontSize, sEllip.c_str());
+			tWString sCut = asText;
+			while(!sCut.empty() && mpDefaultFontType->GetLength(mvDefaultFontSize, sCut.c_str()) + fEllipW > fMaxTextW)
+				sCut.erase(sCut.size() - 1);
+			return sCut + sEllip;
+		};
+
 		for(int i=mlFirstItem; i<(int)mvItems.size(); ++i)
 		{
 			if(i-mlFirstItem >= mlMaxItems) break;
 
+			tWString sRowText = FitDropdownText(mvItems[i]->GetText());
 			if(i == mlMouseOverSelection)
 			{
 				mpSet->DrawGfx(mpGfxSelection,
 								bModern ? (vPos + cVector3f(-1, -1, -0.1f)) : (vPos - cVector3f(3,0,0.1f)),
 								cVector2f(fRowW, mvDefaultFontSize.y + (bModern ? 2.0f : 0.0f)));
-				DrawDefaultTextHighlight(mvItems[i]->GetText(),vPos,eFontAlign_Left);
+				DrawDefaultTextHighlight(sRowText,vPos,eFontAlign_Left);
 			}
 			else
-				DrawDefaultText(mvItems[i]->GetText(),vPos,eFontAlign_Left);
+				DrawDefaultText(sRowText,vPos,eFontAlign_Left);
 			vPos.y += mvDefaultFontSize.y +2;
 		}
 

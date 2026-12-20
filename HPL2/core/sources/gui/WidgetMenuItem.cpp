@@ -122,6 +122,23 @@ namespace hpl {
 
 	//----------------------------------------------------------------
 
+	void cWidgetMenuItem::RefreshShortcutText()
+	{
+		msShortcutText = _W("");
+		for(size_t i = 0; i < mvShortcuts.size(); ++i)
+		{
+			if(mvShortcuts[i] == NULL) continue;
+			tString sPart = mvShortcuts[i]->ToString();
+			if(sPart.empty()) continue;
+			if(!msShortcutText.empty()) msShortcutText += _W(",");
+			msShortcutText += cString::To16Char(sPart);
+		}
+		if(GetParentMenu())
+			GetParentMenu()->UpdateMenuWidth(GetTextLength());
+	}
+
+	//----------------------------------------------------------------
+
 	float cWidgetMenuItem::GetTextLength()
 	{
 		const cVector2f& vFontSize = mpDefaultFont->mvSize;

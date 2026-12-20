@@ -21,6 +21,7 @@
 
 #include "EditorBaseClasses.h"
 #include "EditorThumbnailBuilder.h"
+#include "EditorAssetPacks.h"
 
 #include <algorithm>
 
@@ -61,7 +62,20 @@ iEditorObjectIndex::iEditorObjectIndex(iEditorBase* apEditor,
 
 	msBaseFolder = cString::SubW(msBaseFolderFullPath, lLastSlashPos+1);
 	
-	msFilename = mpEditor->GetTempDir() + msBaseFolder + _W(".") + msIndexExt;
+	// Namespace cache file by asset pack so TDD's enemy.enp, AMFP's, and converted AMFP's never collide!
+	tWString sCachePrefix = _W("");
+	cEditorAssetPacks& packs = cEditorAssetPacks::Get();
+	tWString sConvRoot = packs.GetConvertedRootDir();
+	tWString sNormBase = cString::ReplaceCharToW(msBaseFolderFullPath, _W("\\"), _W("/"));
+	if(!sConvRoot.empty() && cString::ToLowerCaseW(sNormBase).find(cString::ToLowerCaseW(sConvRoot)) == 0)
+		sCachePrefix = _W("amfp_conv_");
+	else
+	{
+		eAssetPackSource packSrc = packs.ClassifyPath(msBaseFolderFullPath);
+		if(packSrc == eAssetPackSource_AMFP) sCachePrefix = _W("amfp_");
+		else if(packSrc == eAssetPackSource_Extra) sCachePrefix = _W("pack_");
+	}
+	msFilename = mpEditor->GetTempDir() + sCachePrefix + msBaseFolder + _W(".") + msIndexExt;
 
 	mbUpdated = false;
 	mbRefreshThumbnails = false;
@@ -414,7 +428,7 @@ bool iEditorObjectIndexDir::Refresh(cXmlElement* apElement, bool abAddSubDirs)
 			for(;itDirs!=lstDirs.end();++itDirs)
 			{
 				iEditorObjectIndexDir* pDir = mpIndex->CreateDir();
-				if(pDir->CreateFromDir(this, *itDirs, false))
+				if(pDir->CreateFromDir(this, *itDirs, abAddSubDirs))
 				{
 					mmapSubDirs.insert(std::pair<tWString, iEditorObjectIndexDir*>(*itDirs, pDir));
 				}

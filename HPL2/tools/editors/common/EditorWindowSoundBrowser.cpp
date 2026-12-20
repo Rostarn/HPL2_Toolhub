@@ -19,6 +19,7 @@
  */
 
 #include "EditorWindowSoundBrowser.h"
+#include "EditorAssetPacks.h"
 #include "EditorWorld.h"
 
 #include <algorithm>
@@ -345,6 +346,28 @@ void cEditorWindowSoundBrowser::PopulatePlacesList()
 			if(sPretty[0] >= _W('a') && sPretty[0] <= _W('z'))
 				sPretty[0] = (wchar_t)(sPretty[0] - _W('a') + _W('A'));
 			AddPlace(_W("  ") + sPretty, sSoundsRoot + vSorted[i]);
+		}
+	}
+
+	// External Asset Packs (AMFP / Custom Pack) sound folders!
+	std::vector<sAssetPackDirEntry> vPackSounds;
+	cEditorAssetPacks::Get().GetPackSubDirs(eDir_Sounds, vPackSounds);
+	for(size_t p = 0; p < vPackSounds.size(); ++p)
+	{
+		const sAssetPackDirEntry& pack = vPackSounds[p];
+		AddPlace(pack.msTag + _W("All Sounds"), pack.msDir);
+
+		tWStringList lstPackCats;
+		cPlatform::FindFoldersInDir(lstPackCats, pack.msDir, false, false);
+		std::vector<tWString> vSorted(lstPackCats.begin(), lstPackCats.end());
+		std::sort(vSorted.begin(), vSorted.end());
+		for(size_t i = 0; i < vSorted.size(); ++i)
+		{
+			if(vSorted[i].empty() || vSorted[i][0] == _W('.')) continue;
+			tWString sPretty = vSorted[i];
+			if(sPretty[0] >= _W('a') && sPretty[0] <= _W('z'))
+				sPretty[0] = (wchar_t)(sPretty[0] - _W('a') + _W('A'));
+			AddPlace(_W("  ") + pack.msTag + sPretty, pack.msDir + vSorted[i]);
 		}
 	}
 

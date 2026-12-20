@@ -18,6 +18,7 @@
  */
 
 #include "EditorWindowLowerToolbar.h"
+#include "EditorKeybindings.h"
 
 #include "EditorBaseClasses.h"
 #include "EditorInput.h"
@@ -64,6 +65,9 @@ iEditorWindowLowerToolbar::iEditorWindowLowerToolbar(iEditorBase* apEditor) : iE
 
 	mpHandleCamera = NULL;
 	mpBCameraLockToGrid = NULL;
+
+	mpHandleDevPlay = NULL;
+	mpBPlayDev = NULL;
 
 	mpGClipPlanes = NULL;
 
@@ -186,7 +190,7 @@ iWidget* iEditorWindowLowerToolbar::AddLightingControls()
 	mpBFullbright->SetToolTipEnabled(true);
 	mpBFullbright->SetToggleable(true);
 	mpBFullbright->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
-	mpSet->AddGlobalShortcut(0, eKey_F8, mpBFullbright, eGuiMessage_ButtonPressed);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_Fullbright, mpSet->AddGlobalShortcut(0, eKey_F8, mpBFullbright, eGuiMessage_ButtonPressed));
 
 	return mpHandleLighting;
 }
@@ -204,7 +208,7 @@ iWidget* iEditorWindowLowerToolbar::AddViewportControls()
 	mpBEnlargeViewport->SetToolTip(_W("Enlarge current viewport (Space)"));
 	mpBEnlargeViewport->SetToolTipEnabled(true);
 
-	mpSet->AddGlobalShortcut(0, eKey_Space, mpBEnlargeViewport, eGuiMessage_ButtonPressed);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_View_Enlarge, mpSet->AddGlobalShortcut(0, eKey_Space, mpBEnlargeViewport, eGuiMessage_ButtonPressed));
 	
 	return mpHandleViewportControls;
 }
@@ -235,9 +239,28 @@ iWidget* iEditorWindowLowerToolbar::AddCameraControls()
 	mpBCameraFocusOnSelection->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
 	mpBCameraFocusOnSelection->SetToolTip(_W("Focus on selection (F)"));
 	mpBCameraFocusOnSelection->SetToolTipEnabled(true);
-	mpSet->AddGlobalShortcut(0, eKey_F, mpBCameraFocusOnSelection, eGuiMessage_ButtonPressed);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_View_Focus, mpSet->AddGlobalShortcut(0, eKey_F, mpBCameraFocusOnSelection, eGuiMessage_ButtonPressed));
 
 	return mpHandleCamera;
+}
+
+iWidget* iEditorWindowLowerToolbar::AddDevPlayControls()
+{
+	if(mpEditor == NULL || mpEditor->GetToolhubHost() == NULL)
+		return NULL;
+
+	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	mpHandleDevPlay = mpSet->CreateWidgetDummy(0, mpBGFrame);
+
+	mpBPlayDev = mpSet->CreateWidgetButton(cVector3f(0, bModern ? 2.0f : 0.0f, 0.1f),
+		bModern ? cVector2f(68, 42) : cVector2f(58, 40), _W("Play Dev"), mpHandleDevPlay);
+	mpBPlayDev->SetDefaultFontSize(cVector2f(11.0f));
+	mpBPlayDev->SetToolTip(_W("Save & launch current map directly in Amnesia Dev Mode (F5)"));
+	mpBPlayDev->SetToolTipEnabled(true);
+	mpBPlayDev->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_PlayDev, mpSet->AddGlobalShortcut(0, eKey_F5, mpBPlayDev, eGuiMessage_ButtonPressed));
+
+	return mpHandleDevPlay;
 }
 
 iWidget* iEditorWindowLowerToolbar::AddClipPlaneControls()
@@ -263,8 +286,8 @@ iWidget* iEditorWindowLowerToolbar::AddClipPlaneControls()
 	mpBClipNormalSwitch->SetToolTipEnabled(true);
 
 	mpInpClipPlaneHeight = CreateInputNumber(cVector3f(bModern ? 108.0f : 130.0f, 6, 0.1f), _W("Height"), "", mpGClipPlanes, bModern ? 52 : 50, 0.25f);
-	mpSet->AddGlobalShortcut(0, eKey_O, mpInpClipPlaneHeight->GetInputWidget(), eGuiMessage_TextBoxValueUp);
-	mpSet->AddGlobalShortcut(0, eKey_L, mpInpClipPlaneHeight->GetInputWidget(), eGuiMessage_TextBoxValueDown);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Clip_Raise, mpSet->AddGlobalShortcut(0, eKey_O, mpInpClipPlaneHeight->GetInputWidget(), eGuiMessage_TextBoxValueUp));
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Clip_Lower, mpSet->AddGlobalShortcut(0, eKey_L, mpInpClipPlaneHeight->GetInputWidget(), eGuiMessage_TextBoxValueDown));
 
 	mpBClipPlaneCullSide = mpSet->CreateWidgetButton(cVector3f(bModern ? 164.0f : 185.0f, bModern ? 12.0f : 5.0f, 0.1f), bModern ? cVector2f(32, 26) : cVector2f(25, 25), _W(""), mpGClipPlanes);
 	mpBClipPlaneCullSide->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
@@ -496,6 +519,31 @@ bool iEditorWindowLowerToolbar::InputCallback(iWidget* apWidget, const cGuiMessa
 	// Fullbright Builder Mode button
 	else if(apWidget==mpBFullbright)
 		mpEditor->GetEditorWorld()->SetFullbrightMode(mpBFullbright->IsPressed());
+	///////////////////////////
+	// Quick Launch Map in Dev Mode (F5)
+	else if(apWidget==mpBPlayDev)
+	{
+		if(mpEditor->GetToolhubHost() == NULL)
+			return true;
+
+		const tWString& sMapPath = mpEditor->GetSaveFilename();
+		if(sMapPath.empty() || !cPlatform::FileExists(sMapPath))
+		{
+			mpEditor->ShowMessageBox(_W("Play in Dev Mode"),
+				_W("Please save your map first (Ctrl+S) before launching Dev Mode!"),
+				_W("OK"), _W(""), NULL, NULL);
+			return true;
+		}
+		if(mpEditor->HasUnsavedChanges())
+			mpEditor->Save();
+
+		tWString sErr;
+		if(!mpEditor->GetToolhubHost()->LaunchMapInDevMode(mpEditor->GetSaveFilename(), &sErr))
+		{
+			if(sErr.empty()) sErr = _W("Could not launch Amnesia Dev Mode for this map.");
+			mpEditor->ShowMessageBox(_W("Dev Mode Launch Failed"), sErr, _W("OK"), _W(""), NULL, NULL);
+		}
+	}
 	///////////////////////////
 	// Camera lock to grid button
 	else if(apWidget==mpBCameraLockToGrid)

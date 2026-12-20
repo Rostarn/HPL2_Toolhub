@@ -94,6 +94,19 @@ namespace hpl {
 
 		pAnimation = static_cast<cAnimation*>(this->FindLoadedResource(asNewName,sPath));
 
+		// Fallback to .anm when an entity references a .dae_anim whose source COLLADA file was stripped (e.g. AMFP)
+		if(pAnimation==NULL && sPath==_W(""))
+		{
+			tString sExt = cString::ToLowerCase(cString::GetFileExt(asNewName));
+			if(sExt == "dae_anim" || sExt == "dae")
+			{
+				tString sAnmName = cString::SetFileExt(asNewName, "anm");
+				pAnimation = static_cast<cAnimation*>(this->FindLoadedResource(sAnmName, sPath));
+				if(pAnimation == NULL && sPath != _W(""))
+					asNewName = sAnmName;
+			}
+		}
+
 		if(pAnimation==NULL && sPath!=_W(""))
 		{
 			cMeshLoaderHandler *pMeshLoadHandler = mpResources->GetMeshLoaderHandler();

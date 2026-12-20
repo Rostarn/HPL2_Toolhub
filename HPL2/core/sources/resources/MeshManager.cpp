@@ -98,22 +98,20 @@ namespace hpl {
 
 		pMesh = static_cast<cMesh*>(FindLoadedResource(asNewName,sPath));
 
-		//An extra hackish check to load msh or anim
-		//TODO: When the model is loaded, then it 
-		/*if(pMesh==NULL && sPath==_W(""))
+		// Fallback to .msh when an entity references a .dae whose source COLLADA file was stripped (e.g. AMFP enemies!)
+		if(pMesh==NULL && sPath==_W(""))
 		{
-			tString sExt = cString::GetFileExt(asNewName);
-			tString sNewExt="";
-			if(sExt=="dae") sNewExt = "msh";
-			if(sExt=="dae_anim") sNewExt = "anim";
-			
-			if(sNewExt != "")
+			tString sExt = cString::ToLowerCase(cString::GetFileExt(asNewName));
+			if(sExt == "dae")
 			{
-				FindLoadedResource(cString::SetFileExt(asNewName, sNewExt), sPath);
-
-				if(sPath!=_W("")) sPath = cString::SetFileExtW(sPath, cString::To16Char(sExt));
+				tString sMshName = cString::SetFileExt(asNewName, "msh");
+				pMesh = static_cast<cMesh*>(FindLoadedResource(sMshName, sPath));
+				if(pMesh == NULL && sPath != _W(""))
+				{
+					asNewName = sMshName;
+				}
 			}
-		}*/
+		}
 
 		if(pMesh==NULL && sPath!=_W(""))
 		{
