@@ -47,6 +47,9 @@
 #ifdef WIN32
 #include <windows.h>
 #include <direct.h>
+#ifdef LoadBitmap
+#undef LoadBitmap
+#endif
 #else
 #include <unistd.h>
 #include <limits.h>
