@@ -1,5 +1,37 @@
 # Changelog
 
+## HPL2_Toolhub V1.3 (`v1.3.0`) — Visual Node Scripting, Sound Designer, Particle & Material Overhaul, Dev Launch & Level QoL
+
+Massive studio expansion introducing **Visual Node Scripting**, a **Visual `.snt` Sound Designer**, **1-Click Dev Environment Launch**, a **Particle & Material Editor Overhaul**, **Level Editor Power Tools** (Snap-to-Floor, Batch Lights, Find & Replace Asset, Atmosphere Mood Presets, Fullbright Builder Mode), **5 new Studio Themes** (including Bumblebee!), and official **HPL2 Toolhub app icons & desktop launchers**.
+
+### Visual Node Scripting (`Script Editor -> Nodes <-> Code`)
+- **Construct/Blender-Style Node Workspace** — Switch cleanly between visual **Nodes** and raw **Code** via an animated pill toggle in the Script Editor. Drag events/actions straight from the palette or press **`Shift+A`** for a searchable Quick-Add popup.
+- **Full Graph Authoring** — Multi-output branching from any Event/Flow node, box selection + **Group Frames** (`Ctrl+G` with custom titles), **Reroute Dots**, resizable **Sticky Notes**, middle-mouse panning, smooth rounded nodes with category icons, **`Locate in 3D`** (jumps Level Editor camera right to any referenced entity!), and live `.hps` AngelScript generation.
+
+### Sound Workflow & Visual `.snt` Sound Designer
+- **Visual `.snt` Sound Designer** — Create or edit Amnesia `.snt` XML files visually without editing raw XML: manage multiple Main `.ogg`/`.wav` variations plus optional Start/Stop clips, live DAW Volume Fader & real-time clip audition, Min/Max Distance, 3D/Loop/Stream/Fade/Occlusion/Random/Interval/Priority, and **5 quick audio presets**. Reachable from Sound Browser, Sound Placement panel, Selected Sound Inspector, and `Edit -> Sound Designer (.snt)...`.
+- **Upgraded Sound Browser & DAW Volume Faders** — Fixed legacy Sound Browser icon use-after-free crash and Linux relative-path bug; added interactive color-coded **DAW Volume Faders** with live volume adjustment during audition, `.snt` default tick markers, smart default syncing when unchecking `Use .snt File Defaults`, and Cyan/Amber 3D falloff radius spheres.
+
+### Level Editor Power Tools & Atmosphere
+- **Snap to Floor / Surface (`End` Key)** — Drops selected object(s) flush onto surfaces directly below using mesh-accurate downward raycasts and bounding-box bottoms in one undoable action.
+- **Multi-Edit & Batch Light Tweak** — Selecting 2+ objects opens a rich Multi-Edit inspector with **Snap to Floor**, **Find & Replace Asset**, **Active ON/OFF**, and (when lights are selected) 1-click **Brightness (`-20%`..`+20%`)**, **Radius (`-20%`..`+20%`)**, **Warmer / Cooler** color temp tint, **Shared Color Picker**, and **Shadows ON/OFF** (all undoable).
+- **Find & Replace Asset (`Edit -> Find & Replace Asset...`)** — Lists every unique `.dae` Static Object or `.ent` Entity in the map with instance counts and swaps across **Entire Map** or **Selected Objects Only** while preserving transforms and properties in one undoable action.
+- **Atmosphere & Mood Presets + Fullbright Builder Mode (`F8`)** — 6 curated Amnesia mood presets (*Mansion Candlelight, Damp Cellar, Foggy Courtyard, Deep Cistern, Shadow Nightmare, Clear Neutral*) in `Level Settings` that set Global Fog, Skybox tint, and optionally update/create an Ambient `BoxLight`. Plus a 1-click **`Fullbright`** toggle (`F8`) in the lower toolbar that brightens the viewport and temporarily hides dense fog while building without modifying `.map` data.
+- **Interactive Lamp -> PointLight Placement & Sync** — Floating button above selected lamps to create/connect a PointLight, interactive drag-height placement (`Ctrl+Scroll` to scale radius, click to confirm), and synchronized Lamp/Light editing in a dedicated Light tab.
+- **Grid Snap Presets & Modern File Picker** — Quick `0.05` / `0.25` / `0.50` / `1.0` snap buttons right next to Snap Separation, plus a facelifted Open/Save file picker with type/paste path navigation and fixed Places sidebar.
+
+### Particle Editor, Material Editor & Cross-Tab Bridges
+- **Particle Editor Overhaul** — Interactive multi-stop **Color Gradient Editor**, emitter templates, live emission preview controls, and cleaner inspector spacing.
+- **Material Editor Upgrade & Cross-Tab Bridges** — Enhanced live material preview controls plus one-click **"Edit in Model Editor"**, **"Edit Material"**, and **"Edit Particle"** bridges directly from Level Editor inspectors.
+- **1-Click Dev Environment Launch, Deep Story Validator & ZIP Packager** — Launch your active map straight into Amnesia's windowed Development Environment with Debug Menu (with configurable resolution in Settings), run deep Custom Story validation (missing assets, script/lang cross-checks), and package a clean distributable `.zip` from Project Overview.
+
+### Performance, App Icon & 5 New Studio Themes (16 Total)
+- **Decoupled FPS Limiter & VSync** — Limit GPU frame rate (`30` / `60` / `90` / `120` / `144` / `Unlimited`) in Settings without adding mouse input latency.
+- **5 Brand-New Studio Themes** — **Bumblebee (Black & Yellow)**, **Synthwave Outrun (Neon Cyber)**, **Copper Steampunk (Bronze)**, **Deep Abyssal (Oceanic)**, and **Sakura Blossom (Light)** (now 16 built-in themes + Custom Theme builder & `.ththeme` import/export).
+- **Official HPL2 Toolhub App Icon & Launchers** — Custom high-res lantern/gear studio icon embedded into the Windows `.exe`, Linux window icon (`SDL_SetWindowIcon`), `./run_toolhub.sh --install-desktop`, and `Create_Desktop_Shortcut.bat`.
+
+---
+
 ## HPL2_Toolhub V1.2 (`v1.2.0`) — Visual Lang Editor, Project Overview & Studio Polish
 
 Major expansion turning **HPL2 Toolhub** into a **7-tab unified studio** with a dedicated zero-`[br]` `.lang` editor, full Custom Story Project Overview hub, upgraded Doorframe Auto-Placer, crisp HiDPI icons across all tabs & major buttons, and a comprehensive cross-platform stability & performance sweep.

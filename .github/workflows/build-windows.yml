@@ -6,7 +6,7 @@ on:
       version:
         description: "Release version label (e.g. V1)"
         required: false
-        default: "V1.2"
+        default: "V1.3"
   push:
     tags:
       - "v*"
@@ -41,7 +41,7 @@ jobs:
             $ref = "${{ github.ref_name }}"
             if ($ref -match '^v(\d+\.\d+)\.0$') { $ver = "V$($Matches[1])" }
             elseif ($ref -match '^v(.+)$') { $ver = "V$($Matches[1])" }
-            else { $ver = "V1.2" }
+            else { $ver = "V1.3" }
           }
           $pkgName = "HPL2_Toolhub_${ver}-windows-x86"
           $distDir = Join-Path (Get-Location) "dist"
@@ -55,6 +55,7 @@ jobs:
           if ($dumpbin) { & $dumpbin.FullName /DEPENDENTS $exe.FullName }
           Copy-Item "assets" -Destination $stageDir -Recurse
           Copy-Item "run_toolhub.bat" -Destination $stageDir
+          Copy-Item "Create_Desktop_Shortcut.bat" -Destination $stageDir
           Copy-Item "README.md" -Destination $stageDir
           Copy-Item "CHANGELOG.md" -Destination $stageDir
           Copy-Item "LICENSE" -Destination $stageDir

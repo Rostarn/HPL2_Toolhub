@@ -26,6 +26,7 @@
 #include "EditorWindowTextureBrowser.h"
 #include "EditorWindowMaterialEditor.h"
 #include "EditorWindowSoundBrowser.h"
+#include "EditorWindowSoundDesigner.h"
 #include "EditorWindowLowerToolbar.h"
 #include "EditorWindowEditModeSidebar.h"
 
@@ -862,7 +863,7 @@ void iEditorBase::SetWindowCaptionSafe(const tString& asCaption)
 
 	if(mbToolhubManaged)
 	{
-		tString sVer = mpToolhubHost ? mpToolhubHost->GetToolhubVersion() : "1.2";
+		tString sVer = mpToolhubHost ? mpToolhubHost->GetToolhubVersion() : "1.3";
 		mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption("HPL2 Toolhub v" + sVer + " - " + asCaption);
 	}
 	else
@@ -1646,6 +1647,8 @@ void iEditorBase::Update(float afTimeStep)
 		tEditorWindowListIt it = mlstWindowsToDestroy.begin();
 		for(;it!=mlstWindowsToDestroy.end();++it)
 		{
+			if(*it == (iEditorWindow*)mpMaterialEditor)
+				mpMaterialEditor = NULL;
 			RemoveWindow(*it);
 			cEditorWindowFactory::DestroyEditorWindow(*it);
 		}
@@ -1731,6 +1734,19 @@ cEditorWindowSoundBrowser* iEditorBase::ShowSoundBrowser(const tWString& asStart
 	AddWindow(pBrowser);
 
 	return pBrowser;
+}
+
+//----------------------------------------------------------------------------
+
+cEditorWindowSoundDesigner* iEditorBase::ShowSoundDesigner(const tWString& asInitialSntFile, void* apOnSavedObj, tGuiCallbackFunc apOnSavedCb)
+{
+	cEditorWindowSoundDesigner* pDesigner = hplNew(cEditorWindowSoundDesigner,(this, asInitialSntFile, apOnSavedObj, apOnSavedCb));
+
+	pDesigner->Init();
+	pDesigner->SetActive(true);
+	AddWindow(pDesigner);
+
+	return pDesigner;
 }
 
 //----------------------------------------------------------------------------
@@ -2073,9 +2089,14 @@ void iEditorBase::AppGotInputFocus()
 bool iEditorBase::EscapeKeyHandlerCallback(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	if(aData.mKeyPress.mKey==eKey_Escape && aData.mKeyPress.mlModifier==0)
-		Command_Exit();
+	{
+		if(mpCurrentEditMode && mpCurrentEditMode->OnEscapePressed())
+			return true;
+		// Never abruptly close Toolhub on Escape (use window X, File -> Exit, or Alt+F4 / Ctrl+Q)
+		return true;
+	}
 
-	return true;
+	return false;
 }
 kGuiCallbackDeclaredFuncEnd(iEditorBase, EscapeKeyHandlerCallback);
 

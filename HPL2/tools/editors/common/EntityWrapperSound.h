@@ -108,6 +108,7 @@ public:
 
 	void SetSoundEntityFile(const tString& asFile);
 	const tString& GetSoundEntityFile() { return msSoundEntityFile; }
+	cSoundEntityData* GetSoundEntityData() { return mpSoundEntityData; }
 
 	void SetUseDefault(bool abX) { mbUseDefault = abX; }
 	bool GetUseDefault() { return mbUseDefault; }

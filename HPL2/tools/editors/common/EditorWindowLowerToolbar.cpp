@@ -39,14 +39,20 @@
 
 //---------------------------------------------------------------
 
+namespace
+{
+	static const float kfSnapPresets[iEditorWindowLowerToolbar::kGridSnapPresetCount] = { 0.05f, 0.25f, 0.50f, 1.0f };
+	static const wchar_t* kwSnapPresetLabels[iEditorWindowLowerToolbar::kGridSnapPresetCount] = { L"0.05", L"0.25", L"0.50", L"1.0" };
+}
+
 iEditorWindowLowerToolbar::iEditorWindowLowerToolbar(iEditorBase* apEditor) : iEditorWindow(apEditor, "Lower Toolbar" )
 {	
 	mpGridControlsGroup = NULL;
 	mpBPlaneSwitch = NULL;
 	mpBSnap = NULL;
-	mpGridControlsGroup = NULL;
 	mpInpPlaneHeight = NULL;
 	mpInpSnapSep = NULL;
+	for(int i=0; i<kGridSnapPresetCount; ++i) mvBSnapPresets[i] = NULL;
 	
 	mpHandleViewportControls = NULL;
 	mpBEnlargeViewport = NULL;
@@ -54,6 +60,7 @@ iEditorWindowLowerToolbar::iEditorWindowLowerToolbar(iEditorBase* apEditor) : iE
 	mpHandleLighting =NULL;
 	mpBGlobalAmbientLight = NULL;
 	mpBGlobalPointLight = NULL;
+	mpBFullbright = NULL;
 
 	mpHandleCamera = NULL;
 	mpBCameraLockToGrid = NULL;
@@ -100,7 +107,7 @@ iWidget* iEditorWindowLowerToolbar::AddGridControls()
 	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
 
 	// Grid Controls group
-	mpGridControlsGroup = mpSet->CreateWidgetGroup(0, cVector2f(bModern ? 194.0f : 200.0f, bModern ? 44.0f : 43.0f), _W("Grid Controls"), mpBGFrame);
+	mpGridControlsGroup = mpSet->CreateWidgetGroup(0, cVector2f(bModern ? 266.0f : 272.0f, bModern ? 44.0f : 43.0f), _W("Grid Controls"), mpBGFrame);
 	mpGridControlsGroup->SetDefaultFontSize(iEditorInput::GetFontSize());
 
 	// Plane switch
@@ -121,7 +128,25 @@ iWidget* iEditorWindowLowerToolbar::AddGridControls()
 
 	// Height and sep.
 	mpInpPlaneHeight = CreateInputNumber(cVector3f(bModern ? 68.0f : 65.0f, 6, 0.1f), _W("Height"), "", mpGridControlsGroup, bModern ? 54 : 50, 0.25f);
-	mpInpSnapSep = CreateInputNumber(cVector3f(bModern ? 126.0f : 120.0f, 6, 0.1f), _W("Snap sep."), "", mpGridControlsGroup, bModern ? 60 : 50, 0.25f); 
+	mpInpSnapSep = CreateInputNumber(cVector3f(bModern ? 126.0f : 120.0f, 6, 0.1f), _W("Snap sep."), "", mpGridControlsGroup, bModern ? 60 : 50, 0.25f);
+
+	// Quick grid snap preset buttons (2x2 compact cluster right next to Snap sep.)
+	float fPresetBaseX = bModern ? 190.0f : 182.0f;
+	float fPresetBtnW = 34.0f;
+	float fPresetBtnH = 17.0f;
+	for(int i=0; i<kGridSnapPresetCount; ++i)
+	{
+		int lCol = i % 2;
+		int lRow = i / 2;
+		float fBX = fPresetBaseX + lCol * (fPresetBtnW + 2.0f);
+		float fBY = (lRow == 0) ? 6.0f : 24.0f;
+		mvBSnapPresets[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fBY, 0.1f), cVector2f(fPresetBtnW, fPresetBtnH), kwSnapPresetLabels[i], mpGridControlsGroup, true);
+		mvBSnapPresets[i]->SetDefaultFontSize(cVector2f(10.5f));
+		mvBSnapPresets[i]->SetUserValue(i);
+		mvBSnapPresets[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+		mvBSnapPresets[i]->SetToolTip(tWString(_W("Set grid snap separation to ")) + kwSnapPresetLabels[i]);
+		mvBSnapPresets[i]->SetToolTipEnabled(true);
+	}
 
 	return mpGridControlsGroup;
 }
@@ -137,11 +162,14 @@ iWidget* iEditorWindowLowerToolbar::AddLightingControls()
 		mpBGlobalAmbientLight->SetDefaultFontSize(cVector2f(11.5f));
 		mpBGlobalPointLight = mpSet->CreateWidgetButton(cVector3f(0, 24, 0.1f), cVector2f(58, 20), _W("Point"), mpHandleLighting);
 		mpBGlobalPointLight->SetDefaultFontSize(cVector2f(11.5f));
+		mpBFullbright = mpSet->CreateWidgetButton(cVector3f(62, 2, 0.1f), cVector2f(66, 42), _W("Fullbright"), mpHandleLighting);
+		mpBFullbright->SetDefaultFontSize(cVector2f(11.0f));
 	}
 	else
 	{
 		mpBGlobalAmbientLight = mpSet->CreateWidgetButton(cVector3f(0, 0, 0.1f), 19, _W("A"), mpHandleLighting);
 		mpBGlobalPointLight = mpSet->CreateWidgetButton(cVector3f(0, 21, 0.1f), 19, _W("P"), mpHandleLighting);
+		mpBFullbright = mpSet->CreateWidgetButton(cVector3f(21, 0, 0.1f), cVector2f(22, 40), _W("FB"), mpHandleLighting);
 	}
 
 	mpBGlobalAmbientLight->SetToolTip(_W("Toggle global ambient light"));
@@ -153,6 +181,12 @@ iWidget* iEditorWindowLowerToolbar::AddLightingControls()
 	mpBGlobalPointLight->SetToolTipEnabled(true);
 	mpBGlobalPointLight->SetToggleable(true);
 	mpBGlobalPointLight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+
+	mpBFullbright->SetToolTip(_W("Fullbright Builder Mode (F8): bright neutral light + hide fog while building (not saved to .map)"));
+	mpBFullbright->SetToolTipEnabled(true);
+	mpBFullbright->SetToggleable(true);
+	mpBFullbright->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	mpSet->AddGlobalShortcut(0, eKey_F8, mpBFullbright, eGuiMessage_ButtonPressed);
 
 	return mpHandleLighting;
 }
@@ -283,12 +317,23 @@ void iEditorWindowLowerToolbar::OnUpdate(float afTimeStep)
 		mpInpPlaneHeight->SetValue(fHeight, false);
 		mpInpSnapSep->SetValue(fSnapSeparation, false);
 		mpBSnap->SetPressed(pGrid->GetSnapToGrid(), false);
+
+		for(int i=0; i<kGridSnapPresetCount; ++i)
+		{
+			if(mvBSnapPresets[i])
+			{
+				bool bMatch = cMath::Abs(fSnapSeparation - kfSnapPresets[i]) < 0.001f;
+				mvBSnapPresets[i]->SetPressed(bMatch, false);
+			}
+		}
 	}
 
 	if(mpHandleLighting)
 	{
 		mpBGlobalAmbientLight->SetPressed(pWorld->GetGlobalAmbientLightEnabled(), false);
 		mpBGlobalPointLight->SetPressed(pWorld->GetGlobalPointLightEnabled(), false);
+		if(mpBFullbright)
+			mpBFullbright->SetPressed(pWorld->GetFullbrightMode(), false);
 	}
 
 	if(mpHandleViewportControls)
@@ -423,6 +468,22 @@ bool iEditorWindowLowerToolbar::InputCallback(iWidget* apWidget, const cGuiMessa
 	// Grid snap button
 	else if(apWidget==mpBSnap)
 		pGrid->SetSnapToGrid(mpBSnap->IsPressed());
+	else if(apWidget==mvBSnapPresets[0] || apWidget==mvBSnapPresets[1] ||
+			apWidget==mvBSnapPresets[2] || apWidget==mvBSnapPresets[3])
+	{
+		int lIdx = apWidget->GetUserValue();
+		if(lIdx >= 0 && lIdx < kGridSnapPresetCount)
+		{
+			pAction = hplNew(cEditorActionGridChangeSnapSeparation, (pGrid, kfSnapPresets[lIdx]));
+			// Keep toggle state synced cleanly even if already at this value
+			for(int i=0; i<kGridSnapPresetCount; ++i)
+			{
+				if(mvBSnapPresets[i])
+					mvBSnapPresets[i]->SetPressed(i == lIdx, false);
+			}
+			if(mpSet) mpSet->SetFocusedWidget(NULL);
+		}
+	}
 	///////////////////////////
 	// Ambient light button
 	else if(apWidget==mpBGlobalAmbientLight)
@@ -431,6 +492,10 @@ bool iEditorWindowLowerToolbar::InputCallback(iWidget* apWidget, const cGuiMessa
 	// Point light button
 	else if(apWidget==mpBGlobalPointLight)
 		mpEditor->GetEditorWorld()->SetGlobalPointLightEnabled(mpBGlobalPointLight->IsPressed());
+	///////////////////////////
+	// Fullbright Builder Mode button
+	else if(apWidget==mpBFullbright)
+		mpEditor->GetEditorWorld()->SetFullbrightMode(mpBFullbright->IsPressed());
 	///////////////////////////
 	// Camera lock to grid button
 	else if(apWidget==mpBCameraLockToGrid)

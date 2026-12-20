@@ -44,6 +44,8 @@ public:
 
 	void SetFocusedClipPlane(int alX);
 	int GetFocusedClipPlane();
+
+	static const int kGridSnapPresetCount = 4;
 protected:
 	////////////////////////////////
 	// Own functions
@@ -67,6 +69,7 @@ protected:
 	cWidgetButton*	mpBPlaneSwitch;
 	cWidgetButton*	mpBSnap;
 	cEditorInputNumber* mpInpSnapSep;
+	cWidgetButton*	mvBSnapPresets[kGridSnapPresetCount];
 	cEditorInputNumber* mpInpPlaneHeight;
 
 	// Viewport controls
@@ -77,6 +80,7 @@ protected:
 	cWidgetDummy* mpHandleLighting;
 	cWidgetButton* mpBGlobalAmbientLight;
 	cWidgetButton* mpBGlobalPointLight;
+	cWidgetButton* mpBFullbright;
 
 	// Camera controls
 	cWidgetDummy* mpHandleCamera;

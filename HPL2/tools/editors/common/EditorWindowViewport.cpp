@@ -581,6 +581,16 @@ bool cEditorWindowViewport::OnViewportMouseDown(const cGuiMessageData& aData)
 {
 	if((aData.mlVal&eGuiMouseButton_WheelUp) || (aData.mlVal&eGuiMouseButton_WheelDown))
 	{
+		int lWheelDelta = (aData.mlVal & eGuiMouseButton_WheelUp) ? 1 : -1;
+		iKeyboard* pKB = (mpEditor && mpEditor->GetEngine()) ? mpEditor->GetEngine()->GetInput()->GetKeyboard() : NULL;
+		bool bCtrl  = pKB && (pKB->KeyIsDown(eKey_LeftCtrl) || pKB->KeyIsDown(eKey_RightCtrl));
+		bool bShift = pKB && (pKB->KeyIsDown(eKey_LeftShift) || pKB->KeyIsDown(eKey_RightShift));
+		if(mpEditor && mpEditor->GetCurrentEditMode() &&
+		   mpEditor->GetCurrentEditMode()->OnViewportMouseWheel(lWheelDelta, bCtrl, bShift))
+		{
+			return true;
+		}
+
 		cVector2f vZoom = 0;
 		if(aData.mlVal & eGuiMouseButton_WheelUp)
 			vZoom=-1;

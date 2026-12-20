@@ -30,9 +30,12 @@ namespace hpl {
 
 	class cWidgetWindow;
 	class cWidgetMultiPropertyListBox;
+	class cWidgetListBox;
 	class cWidgetButton;
 	class cWidgetTextBox;
 	class cWidgetComboBox;
+	class cWidgetLabel;
+	class cWidgetFrame;
 
 	//---------------------------------------------------------------
 
@@ -53,6 +56,8 @@ namespace hpl {
 	protected:
 		/////////////////////////////
 		// Own functions
+		void OnCloseSpecific();
+
 		bool Button_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(Button_Pressed);
 
@@ -61,6 +66,15 @@ namespace hpl {
 
 		bool Directory_OnSelectionChange(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(Directory_OnSelectionChange);
+
+		bool PathInput_OnEnter(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(PathInput_OnEnter);
+
+		bool Places_OnSelectionChange(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(Places_OnSelectionChange);
+
+		bool SearchInput_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
+		kGuiCallbackDeclarationEnd(SearchInput_OnChange);
 
 		bool FileList_OnSelectionDblClick(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(FileList_OnSelectionDblClick);
@@ -71,6 +85,10 @@ namespace hpl {
 		bool FilterList_OnSelectionChange(iWidget* apWidget, const cGuiMessageData& aData);
 		kGuiCallbackDeclarationEnd(FilterList_OnSelectionChange);
 
+		tWString CleanUserPathInput(const tWString& asRaw) const;
+		bool TryNavigatePathInput(const tWString& asRawInput, bool abAllowAutoTriggerFile);
+		void PopulatePlacesList();
+		void SetStatusMessage(const tWString& asMsg, bool abIsError = false);
 
 		void BuildSaveFileName();
 		void BuildLoadFileList();
@@ -81,9 +99,6 @@ namespace hpl {
 
 		void ClosePopUp(bool abPickedFile);
 
-
-
-
 		//////////////////////////////
 		// Data
 		tWString msStartFilename;
@@ -92,14 +107,23 @@ namespace hpl {
 		tWStringVec* mpLoadFileListDest;
 
 		eFilePickerType mPickerType;
+		bool mbCallbackInvoked;
+		bool mbUpdatingPlaces;
 
 		cGuiGfxElement* mvGfxFileTypeIcons[6];
 		cGuiGfxElement* mpGfxUpButton;
 
 		cWidgetComboBox* mpCurrentDirectory;
+		cWidgetTextBox* mpPathInput;
+		cWidgetButton* mpBtnGo;
+		cWidgetListBox* mpPlacesList;
+		tWStringVec mvPlaceTargets;
+		cWidgetTextBox* mpSearchInput;
+		cWidgetButton* mpBtnClearSearch;
 		cWidgetMultiPropertyListBox* mpFileList;
 		cWidgetTextBox* mpCurrentFileName;
 		cWidgetComboBox* mpFilterList;
+		cWidgetLabel* mpStatusLabel;
 		cWidgetButton* mvButtons[3];
 		
 		void* mpCallbackObject;

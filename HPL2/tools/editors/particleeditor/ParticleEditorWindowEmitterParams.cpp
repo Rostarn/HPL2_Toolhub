@@ -23,6 +23,86 @@
 
 #include "../common/EditorInput.h"
 #include "ParticleEditorWorld.h"
+#include "../toolhub/ToolhubTheme.h"
+#include <cstdio>
+
+namespace
+{
+	static float EvalRelSizeAt(cEntityWrapperParticleEmitter* apEm, float t)
+	{
+		if(apEm == NULL) return 1.0f;
+		float fStart = apEm->GetStartRelSize();
+		float fMid   = apEm->GetMiddleRelSize();
+		float fEnd   = apEm->GetEndRelSize();
+		float fM0    = cMath::Clamp(apEm->GetMiddleRelSizeTime(), 0.0f, 1.0f);
+		float fMLen  = cMath::Clamp(apEm->GetMiddleRelSizeLength(), 0.0f, 1.0f - fM0);
+		float fM1    = fM0 + fMLen;
+
+		if(t <= fM0)
+		{
+			float u = (fM0 > 0.0001f) ? (t / fM0) : 1.0f;
+			return fStart + (fMid - fStart) * u;
+		}
+		if(t <= fM1)
+		{
+			return fMid;
+		}
+		float fRem = 1.0f - fM1;
+		float u = (fRem > 0.0001f) ? ((t - fM1) / fRem) : 1.0f;
+		return fMid + (fEnd - fMid) * u;
+	}
+
+	static cColor EvalRelColorAt(cEntityWrapperParticleEmitter* apEm, float t)
+	{
+		if(apEm == NULL) return cColor(1, 1);
+		const cColor& cMin = apEm->GetMinStartColor();
+		const cColor& cMax = apEm->GetMaxStartColor();
+		cColor cBase((cMin.r + cMax.r) * 0.5f, (cMin.g + cMax.g) * 0.5f,
+					 (cMin.b + cMax.b) * 0.5f, (cMin.a + cMax.a) * 0.5f);
+
+		const cColor& cStart = apEm->GetStartRelColor();
+		const cColor& cMid   = apEm->GetMiddleRelColor();
+		const cColor& cEnd   = apEm->GetEndRelColor();
+		float fM0   = cMath::Clamp(apEm->GetMiddleRelColorTime(), 0.0f, 1.0f);
+		float fMLen = cMath::Clamp(apEm->GetMiddleRelColorLength(), 0.0f, 1.0f - fM0);
+		float fM1   = fM0 + fMLen;
+
+		cColor cRel;
+		if(t <= fM0)
+		{
+			float u = (fM0 > 0.0001f) ? (t / fM0) : 1.0f;
+			cRel = cColor(cStart.r + (cMid.r - cStart.r) * u,
+						  cStart.g + (cMid.g - cStart.g) * u,
+						  cStart.b + (cMid.b - cStart.b) * u,
+						  cStart.a + (cMid.a - cStart.a) * u);
+		}
+		else if(t <= fM1)
+		{
+			cRel = cMid;
+		}
+		else
+		{
+			float fRem = 1.0f - fM1;
+			float u = (fRem > 0.0001f) ? ((t - fM1) / fRem) : 1.0f;
+			cRel = cColor(cMid.r + (cEnd.r - cMid.r) * u,
+						  cMid.g + (cEnd.g - cMid.g) * u,
+						  cMid.b + (cEnd.b - cMid.b) * u,
+						  cMid.a + (cEnd.a - cMid.a) * u);
+		}
+
+		cColor cOut(cMath::Clamp(cBase.r * cRel.r, 0.0f, 1.0f),
+					cMath::Clamp(cBase.g * cRel.g, 0.0f, 1.0f),
+					cMath::Clamp(cBase.b * cRel.b, 0.0f, 1.0f),
+					cMath::Clamp(cBase.a * cRel.a, 0.0f, 1.0f));
+		if(apEm->GetMultiplyRGBWithAlpha())
+		{
+			cOut.r *= cOut.a;
+			cOut.g *= cOut.a;
+			cOut.b *= cOut.a;
+		}
+		return cOut;
+	}
+}
 
 
 //-------------------------------------------------------------
@@ -36,12 +116,23 @@
 cParticleEditorWindowEmitterParams::cParticleEditorWindowEmitterParams(iEditorBase* apEditor) : iEditorWindow(apEditor, "Emitter Parameters window")
 {
 	mpEmitter = NULL;
+	mpSizeCurveFrame = NULL;
+	mpColorGradFrame = NULL;
+	mpWhiteGfx = NULL;
+	mpCircleGfx = NULL;
 }
 
 //-------------------------------------------------------------
 
 cParticleEditorWindowEmitterParams::~cParticleEditorWindowEmitterParams()
 {
+	if(mpSet && mpSet->GetGui())
+	{
+		if(mpWhiteGfx) mpSet->GetGui()->DestroyGfx(mpWhiteGfx);
+		if(mpCircleGfx) mpSet->GetGui()->DestroyGfx(mpCircleGfx);
+	}
+	mpWhiteGfx = NULL;
+	mpCircleGfx = NULL;
 }
 
 //-------------------------------------------------------------
@@ -64,7 +155,7 @@ void cParticleEditorWindowEmitterParams::SetCurrentEmitter(cEntityWrapperParticl
 
 void cParticleEditorWindowEmitterParams::UpdateLayoutForScreenSize()
 {
-	float fTopY = mpEditor->GetTopOffset() + 124.0f;
+	float fTopY = mpEditor->GetTopOffset() + 128.0f;
 	float fAvailH = mpSet->GetVirtualSize().y - fTopY - 4.0f;
 	if(fAvailH < 240.0f) fAvailH = 240.0f;
 	SetPosition(cVector3f(0, fTopY, 0.1f));
@@ -94,11 +185,15 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 	lstLabelXYZ.push_back(_W("Y:"));
 	lstLabelXYZ.push_back(_W("Z:"));
 
-	float fTopY = mpEditor->GetTopOffset() + 124;
+	float fTopY = mpEditor->GetTopOffset() + 128;
 	float fAvailH = mpSet->GetVirtualSize().y - fTopY - 4;
 	if(fAvailH < 240.0f) fAvailH = 240.0f;
 	SetSize(cVector2f(512, fAvailH));
 	SetPosition(cVector3f(0, fTopY, 0.1f));
+
+	mpWhiteGfx = mpSet->GetGui()->CreateGfxFilledRect(cColor(1, 1), eGuiMaterial_Alpha);
+	if(mpEditor && mpEditor->GetEngine())
+		mpCircleGfx = cToolhubTheme::LoadHiDpiIcon(mpEditor->GetEngine(), "ui_shape_circle", cVector2f(10.0f, 10.0f));
 
 	mpTFCategories = mpSet->CreateWidgetTabFrame(cVector3f(5,5,0.1f), GetSize()-cVector2f(10,10), _W(""), mpBGFrame, false, true);
 
@@ -130,6 +225,7 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 		mpInpWarmUpTime = CreateInputNumber(vPos, _W("Warmup time(s)"), "InputWarmupTime", pGroup);
 		vPos.y += mpInpWarmUpTime->GetSize().y + 2;
 		mpInpWarmUpStepsPerSec = CreateInputNumber(vPos, _W("Warmup Steps/Sec"), "InputWarmupSteps", pGroup);
+		mpInpWarmUpStepsPerSec->SetLowerBound(true, 1.0f);
 
 		pGroup = mpSet->CreateWidgetGroup(cVector3f(224, 35, 0.1f), cVector2f(252, 152), _W("Pause"), pTab);
 		vPos = cVector3f(10,12,0.1f);
@@ -257,6 +353,12 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 		mpInpMiddleRelSizeLength = CreateInputNumber(cVector3f(236, vPos.y, 0.1f), _W("Middle Relative length:"), "InputMidRelLen", pGroup);
 		vPos.y += mpInpMiddleRelSize->GetSize().y + 6;
 		mpInpEndRelSize = CreateInputNumber(vPos, _W("End Relative Size:"), "InputEndRelSize", pGroup);
+
+		// Live Size-over-Lifetime curve preview
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 414, 0.1f), cVector2f(466, 114), _W("Size Over Lifetime Preview (0% -> 100%)"), pTab);
+		mpSizeCurveFrame = mpSet->CreateWidgetFrame(cVector3f(8, 16, 0.2f), cVector2f(450, 90), true, pGroup);
+		mpSizeCurveFrame->SetDrawBackground(true);
+		mpSizeCurveFrame->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(SizeCurve_OnDraw));
 	}
 
 
@@ -283,6 +385,12 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 		mpInpMiddleRelColLength->UpdateLayout();
 		vPos.y += mpInpMiddleRelColLength->GetSize().y + 12;
 		mpInpEndRelCol = CreateInputColorFrame(vPos, _W("End Relative Color"), "InputEndRelCol", pGroup);
+
+		// Live Color & Alpha Gradient over lifetime preview
+		pGroup = mpSet->CreateWidgetGroup(cVector3f(10, 298, 0.1f), cVector2f(466, 108), _W("Color & Alpha Over Lifetime (0% -> 100%)"), pTab);
+		mpColorGradFrame = mpSet->CreateWidgetFrame(cVector3f(8, 16, 0.2f), cVector2f(450, 84), true, pGroup);
+		mpColorGradFrame->SetDrawBackground(true);
+		mpColorGradFrame->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ColorGrad_OnDraw));
 	}
 
 	//////////////////////////////////////////////////////
@@ -366,13 +474,161 @@ void cParticleEditorWindowEmitterParams::OnInitLayout()
 		vPos.x += pInp->GetSize().x + 24;
 		mpInpBounceAmount = CreateInputVec2(vPos, _W("Bounce Amount"), "InputBounce", pGroup, 50, lstLabelMinMax);	
 	}
-
-	//////////////////////////////////////////////////////
-	// Tab Beam Specific
-	pTab = mpTFCategories->AddTab(_W("Beam Specific"));
-	{
-	}
 }
+
+//-------------------------------------------------------------
+
+bool cParticleEditorWindowEmitterParams::SizeCurve_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpWhiteGfx == NULL || mpSizeCurveFrame == NULL) return true;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	cVector3f vPos = mpSizeCurveFrame->GetGlobalPosition();
+	cVector2f vSz  = mpSizeCurveFrame->GetSize();
+	float fZ = vPos.z + 0.15f;
+
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, vPos.y, fZ), vSz, pal.mCodeBG);
+
+	if(mpEmitter == NULL) return true;
+
+	float fPadL = 10.0f, fPadR = 10.0f, fPadT = 10.0f, fPadB = 18.0f;
+	float fPlotX = vPos.x + fPadL;
+	float fPlotY = vPos.y + fPadT;
+	float fPlotW = cMath::Max(20.0f, vSz.x - fPadL - fPadR);
+	float fPlotH = cMath::Max(20.0f, vSz.y - fPadT - fPadB);
+
+	// Vertical grid lines at 0%, 25%, 50%, 75%, 100%
+	for(int g = 0; g <= 4; ++g)
+	{
+		float gx = fPlotX + fPlotW * ((float)g / 4.0f);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(gx, fPlotY, fZ + 0.02f), cVector2f(1.0f, fPlotH), cColor(1, 1, 1, 0.08f));
+	}
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fPlotX, fPlotY + fPlotH, fZ + 0.02f), cVector2f(fPlotW, 1.0f), cColor(1, 1, 1, 0.18f));
+
+	float fMaxVal = cMath::Max(1.0f, cMath::Max(mpEmitter->GetStartRelSize(),
+					cMath::Max(mpEmitter->GetMiddleRelSize(), mpEmitter->GetEndRelSize()))) * 1.15f;
+
+	// Reference 1.0x line
+	float fOneY = fPlotY + fPlotH - (1.0f / fMaxVal) * fPlotH;
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fPlotX, fOneY, fZ + 0.03f), cVector2f(fPlotW, 1.0f), cColor(1, 1, 1, 0.16f));
+
+	// Draw filled translucent curve + crisp bright curve line
+	const int kCols = 72;
+	float fColW = fPlotW / (float)kCols;
+	cColor colFill(pal.mAccent.r, pal.mAccent.g, pal.mAccent.b, 0.24f);
+	cColor colLine = pal.mAccentBright;
+	cGuiGfxElement* pDot = mpCircleGfx ? mpCircleGfx : mpWhiteGfx;
+
+	for(int i = 0; i < kCols; ++i)
+	{
+		float t = ((float)i + 0.5f) / (float)kCols;
+		float v = cMath::Clamp(EvalRelSizeAt(mpEmitter, t), 0.0f, fMaxVal);
+		float h = (v / fMaxVal) * fPlotH;
+		float cx = fPlotX + (float)i * fColW;
+		float cy = fPlotY + fPlotH - h;
+		if(h > 0.5f)
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(cx, cy, fZ + 0.04f), cVector2f(fColW + 0.5f, h), colFill);
+		mpSet->DrawGfx(pDot, cVector3f(cx + fColW * 0.5f - 1.5f, cy - 1.5f, fZ + 0.06f), cVector2f(3.0f, 3.0f), colLine);
+	}
+
+	// Highlight keyframe knots (Start, Mid Start, Mid End, End)
+	float fM0 = cMath::Clamp(mpEmitter->GetMiddleRelSizeTime(), 0.0f, 1.0f);
+	float fM1 = cMath::Clamp(fM0 + mpEmitter->GetMiddleRelSizeLength(), fM0, 1.0f);
+	float fKeys[4] = { 0.0f, fM0, fM1, 1.0f };
+	for(int k = 0; k < 4; ++k)
+	{
+		float v = cMath::Clamp(EvalRelSizeAt(mpEmitter, fKeys[k]), 0.0f, fMaxVal);
+		float kx = fPlotX + fKeys[k] * fPlotW;
+		float ky = fPlotY + fPlotH - (v / fMaxVal) * fPlotH;
+		mpSet->DrawGfx(pDot, cVector3f(kx - 4.0f, ky - 4.0f, fZ + 0.08f), cVector2f(8.0f, 8.0f), cColor(1, 1, 1, 0.96f));
+		mpSet->DrawGfx(pDot, cVector3f(kx - 2.5f, ky - 2.5f, fZ + 0.09f), cVector2f(5.0f, 5.0f), pal.mAccent);
+	}
+
+	iFontData* pFont = (mpSet->GetSkin() && mpSet->GetSkin()->GetFont(eGuiSkinFont_Default))
+					 ? mpSet->GetSkin()->GetFont(eGuiSkinFont_Default)->mpFont : NULL;
+	if(pFont)
+	{
+		mpSet->DrawFont(_W("0%"), pFont, cVector3f(fPlotX, fPlotY + fPlotH + 3.0f, fZ + 0.1f), cVector2f(10, 10), pal.mTextMuted, eFontAlign_Left);
+		mpSet->DrawFont(_W("50%"), pFont, cVector3f(fPlotX + fPlotW * 0.5f, fPlotY + fPlotH + 3.0f, fZ + 0.1f), cVector2f(10, 10), pal.mTextMuted, eFontAlign_Center);
+		mpSet->DrawFont(_W("100%"), pFont, cVector3f(fPlotX + fPlotW, fPlotY + fPlotH + 3.0f, fZ + 0.1f), cVector2f(10, 10), pal.mTextMuted, eFontAlign_Right);
+		char buf[48];
+		snprintf(buf, sizeof(buf), "Peak: %.2fx", fMaxVal / 1.15f);
+		mpSet->DrawFont(cString::To16Char(buf), pFont, cVector3f(fPlotX + fPlotW - 2.0f, fPlotY + 1.0f, fZ + 0.1f), cVector2f(10, 10), pal.mAccentBright, eFontAlign_Right);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cParticleEditorWindowEmitterParams, SizeCurve_OnDraw);
+
+//-------------------------------------------------------------
+
+bool cParticleEditorWindowEmitterParams::ColorGrad_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpWhiteGfx == NULL || mpColorGradFrame == NULL) return true;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	cVector3f vPos = mpColorGradFrame->GetGlobalPosition();
+	cVector2f vSz  = mpColorGradFrame->GetSize();
+	float fZ = vPos.z + 0.15f;
+
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, vPos.y, fZ), vSz, pal.mCodeBG);
+	if(mpEmitter == NULL) return true;
+
+	float fPadX = 8.0f, fPadT = 8.0f, fPadB = 18.0f;
+	float fBarX = vPos.x + fPadX;
+	float fBarY = vPos.y + fPadT;
+	float fBarW = cMath::Max(20.0f, vSz.x - fPadX * 2.0f);
+	float fBarH = cMath::Max(20.0f, vSz.y - fPadT - fPadB);
+	float fAlphaH = fBarH * 0.66f;
+	float fRgbH   = fBarH - fAlphaH;
+
+	// Checkerboard behind RGBA preview band so transparency is crystal clear
+	const float kChk = 8.0f;
+	int lCols = (int)(fBarW / kChk) + 1;
+	int lRows = (int)(fAlphaH / kChk) + 1;
+	for(int r = 0; r < lRows; ++r)
+	{
+		for(int c = 0; c < lCols; ++c)
+		{
+			float cx = fBarX + c * kChk;
+			float cy = fBarY + r * kChk;
+			float cw = cMath::Min(kChk, (fBarX + fBarW) - cx);
+			float ch = cMath::Min(kChk, (fBarY + fAlphaH) - cy);
+			if(cw <= 0 || ch <= 0) continue;
+			bool bLight = ((r + c) % 2) == 0;
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(cx, cy, fZ + 0.02f), cVector2f(cw, ch),
+				bLight ? cColor(0.30f, 0.32f, 0.36f, 1.0f) : cColor(0.16f, 0.18f, 0.21f, 1.0f));
+		}
+	}
+
+	// Draw 72 smooth gradient slices (top = RGBA over checkerboard, bottom = pure RGB)
+	const int kSteps = 72;
+	float fStepW = fBarW / (float)kSteps;
+	for(int i = 0; i < kSteps; ++i)
+	{
+		float t = ((float)i + 0.5f) / (float)kSteps;
+		cColor col = EvalRelColorAt(mpEmitter, t);
+		float sx = fBarX + (float)i * fStepW;
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(sx, fBarY, fZ + 0.04f), cVector2f(fStepW + 0.5f, fAlphaH), col);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(sx, fBarY + fAlphaH, fZ + 0.04f), cVector2f(fStepW + 0.5f, fRgbH),
+			cColor(col.r, col.g, col.b, 1.0f));
+	}
+
+	// Subtle divider & Middle Start/End vertical markers
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fBarX, fBarY + fAlphaH, fZ + 0.06f), cVector2f(fBarW, 1.0f), cColor(0, 0, 0, 0.45f));
+	float fM0 = cMath::Clamp(mpEmitter->GetMiddleRelColorTime(), 0.0f, 1.0f);
+	float fM1 = cMath::Clamp(fM0 + mpEmitter->GetMiddleRelColorLength(), fM0, 1.0f);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fBarX + fM0 * fBarW, fBarY, fZ + 0.07f), cVector2f(1.5f, fBarH), cColor(1, 1, 1, 0.72f));
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fBarX + fM1 * fBarW, fBarY, fZ + 0.07f), cVector2f(1.5f, fBarH), cColor(1, 1, 1, 0.72f));
+
+	iFontData* pFont = (mpSet->GetSkin() && mpSet->GetSkin()->GetFont(eGuiSkinFont_Default))
+					 ? mpSet->GetSkin()->GetFont(eGuiSkinFont_Default)->mpFont : NULL;
+	if(pFont)
+	{
+		mpSet->DrawFont(_W("0% (Start)"), pFont, cVector3f(fBarX, fBarY + fBarH + 3.0f, fZ + 0.1f), cVector2f(10, 10), pal.mTextMuted, eFontAlign_Left);
+		mpSet->DrawFont(_W("Top: RGBA  |  Bottom: RGB"), pFont, cVector3f(fBarX + fBarW * 0.5f, fBarY + fBarH + 3.0f, fZ + 0.1f), cVector2f(10, 10), pal.mTextMuted, eFontAlign_Center);
+		mpSet->DrawFont(_W("100% (End)"), pFont, cVector3f(fBarX + fBarW, fBarY + fBarH + 3.0f, fZ + 0.1f), cVector2f(10, 10), pal.mTextMuted, eFontAlign_Right);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cParticleEditorWindowEmitterParams, ColorGrad_OnDraw);
 
 //-------------------------------------------------------------
 
@@ -795,6 +1051,7 @@ bool cParticleEditorWindowEmitterParams::WindowSpecificInputCallback(iEditorInpu
 	mpEditor->SetLayoutNeedsUpdate(true);
 	///////////////////////////////////////////////////////
 	// Update particle system after setting values
+	mpEditor->GetEditorWorld()->IncModifications();
 	((cParticleEditorWorld*)mpEditor->GetEditorWorld())->UpdateParticleSystem();
 
 	return true;

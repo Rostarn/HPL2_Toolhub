@@ -54,6 +54,9 @@ protected:
 	bool RotateDoor_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(RotateDoor_OnPressed);
 
+	bool EditMaterial_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(EditMaterial_OnPressed);
+
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
 	void OnUpdate(float afTimeStep);
@@ -66,6 +69,7 @@ protected:
 	cEditorInputFile* mpInpMeshFile;
 	cEditorInputBool* mpInpCastShadows;
 	cEditorInputBool* mpInpCollides;
+	cWidgetButton* mpBEditMaterial;
 
 	// Doorframe auto-place door controls (only created for matching doorframe meshes)
 	cWidgetGroup* mpGDoorPlacer;

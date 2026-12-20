@@ -546,7 +546,10 @@ namespace hpl {
 				if(sPathPiece==_W(".") || sPathPiece==_W(""))
 					;
 				else if(sPathPiece==_W(".."))
-					mvCurrentDirFullPath.pop_back();
+				{
+					if(!mvCurrentDirFullPath.empty())
+						mvCurrentDirFullPath.pop_back();
+				}
 				else
 					mvCurrentDirFullPath.push_back(sPathPiece);
 			}

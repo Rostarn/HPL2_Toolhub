@@ -605,6 +605,190 @@ def icon_ui_wand():
     return img
 
 
+# ------------------------------------------------------------------
+# Visual Node Scripting Icons & Smooth White SDF Shape Masks
+# ------------------------------------------------------------------
+
+def icon_ui_node_event():
+    """Crisp lightning bolt badge for Events & Triggers nodes."""
+    img, d = new_canvas()
+    bolt = [(154, 22), (62, 138), (122, 138), (96, 234), (196, 112), (136, 112)]
+    d.polygon(bolt, fill=AMBER, outline=DARK_OUT, width=14)
+    inner = [(146, 44), (86, 124), (132, 124), (114, 196), (174, 124), (128, 124)]
+    d.polygon(inner, fill=WHITE)
+    return img
+
+
+def icon_ui_node_entity():
+    """Arched door & key handle badge for Doors, Keys & Entities nodes."""
+    img, d = new_canvas()
+    # Door frame
+    d.rounded_rectangle([54, 28, 202, 228], radius=22, fill=SKY, outline=DARK_OUT, width=12)
+    # Recessed panels
+    d.rounded_rectangle([76, 52, 180, 116], radius=10, fill=COBALT_DK, outline=DARK_OUT, width=8)
+    d.rounded_rectangle([76, 134, 180, 204], radius=10, fill=COBALT_DK, outline=DARK_OUT, width=8)
+    # Glowing brass doorknob
+    d.ellipse([156, 118, 186, 148], fill=AMBER, outline=DARK_OUT, width=8)
+    return img
+
+
+def icon_ui_node_audio():
+    """Speaker cone with radiant sound waves for Audio, Lights & Scares."""
+    img, d = new_canvas()
+    # Speaker body
+    d.rounded_rectangle([28, 92, 82, 164], radius=12, fill=WHITE, outline=DARK_OUT, width=11)
+    cone = [(74, 92), (144, 42), (144, 214), (74, 164)]
+    d.polygon(cone, fill=SILVER, outline=DARK_OUT, width=11)
+    # Sound waves
+    d.arc([124, 72, 198, 184], start=-52, end=52, fill=AMBER, width=16)
+    d.arc([148, 42, 234, 214], start=-56, end=56, fill=WHITE, width=15)
+    return img
+
+
+def icon_ui_node_message():
+    """Speech scroll / note card for Messages, Quests & Notes."""
+    img, d = new_canvas()
+    d.rounded_rectangle([32, 36, 224, 184], radius=28, fill=WHITE, outline=DARK_OUT, width=12)
+    # Chat tail
+    tail = [(74, 178), (54, 228), (122, 178)]
+    d.polygon(tail, fill=WHITE, outline=DARK_OUT, width=11)
+    d.rectangle([72, 162, 128, 184], fill=WHITE)
+    # Text lines inside bubble
+    d.rounded_rectangle([64, 72, 192, 92], radius=8, fill=EMERALD_DK)
+    d.rounded_rectangle([64, 110, 172, 130], radius=8, fill=EMERALD)
+    d.rounded_rectangle([64, 144, 132, 160], radius=8, fill=SLATE)
+    return img
+
+
+def icon_ui_node_flow():
+    """Branching node graph symbol for Flow, Timers & Logic."""
+    img, d = new_canvas()
+    # Connecting branches
+    d.line([(68, 128), (128, 128)], fill=DARK_OUT, width=26)
+    d.line([(128, 128), (188, 68)], fill=DARK_OUT, width=26)
+    d.line([(128, 128), (188, 188)], fill=DARK_OUT, width=26)
+    d.line([(68, 128), (128, 128)], fill=WHITE, width=13)
+    d.line([(128, 128), (188, 68)], fill=CYAN, width=13)
+    d.line([(128, 128), (188, 188)], fill=AMBER, width=13)
+    # Nodes
+    d.ellipse([28, 92, 100, 164], fill=WHITE, outline=DARK_OUT, width=11)
+    d.ellipse([156, 32, 228, 104], fill=EMERALD, outline=DARK_OUT, width=11)
+    d.ellipse([156, 152, 228, 224], fill=AMBER, outline=DARK_OUT, width=11)
+    return img
+
+
+def icon_ui_node_enemy():
+    """Ominous glowing monster eye for Enemies & AI."""
+    img, d = new_canvas()
+    # Outer eye silhouette
+    d.ellipse([22, 62, 234, 194], fill=WHITE, outline=DARK_OUT, width=14)
+    # Iris
+    d.ellipse([78, 76, 178, 180], fill=ORANGE, outline=DARK_OUT, width=10)
+    # Slit pupil
+    d.ellipse([114, 90, 142, 166], fill=DARK_OUT)
+    # Specular glint
+    d.ellipse([96, 94, 118, 116], fill=WHITE)
+    return img
+
+
+def icon_ui_node_group():
+    """Blender-style grouped frame box wrapping two mini nodes."""
+    img, d = new_canvas()
+    # Outer group frame
+    d.rounded_rectangle([24, 28, 232, 228], radius=24, fill=DARK_FILL, outline=DARK_OUT, width=11)
+    # Header bar
+    d.rounded_rectangle([24, 28, 232, 82], radius=20, fill=COBALT, outline=DARK_OUT, width=10)
+    d.rectangle([34, 62, 222, 84], fill=COBALT)
+    d.line([(32, 82), (224, 82)], fill=DARK_OUT, width=8)
+    # Title bar pill
+    d.rounded_rectangle([48, 46, 146, 66], radius=8, fill=WHITE)
+    # Two mini nodes inside
+    d.rounded_rectangle([44, 104, 126, 156], radius=12, fill=EMERALD, outline=DARK_OUT, width=8)
+    d.rounded_rectangle([130, 152, 212, 206], radius=12, fill=AMBER, outline=DARK_OUT, width=8)
+    d.line([(122, 130), (144, 174)], fill=WHITE, width=9)
+    return img
+
+
+def icon_ui_node_ungroup():
+    """Ungrouped frame splitting apart cleanly."""
+    img, d = new_canvas()
+    # Dashed outer corner brackets
+    w = 14
+    d.line([(28, 78), (28, 32), (78, 32)], fill=SLATE, width=w)
+    d.line([(178, 32), (228, 32), (228, 78)], fill=SLATE, width=w)
+    d.line([(28, 178), (28, 224), (78, 224)], fill=SLATE, width=w)
+    d.line([(178, 224), (228, 224), (228, 178)], fill=SLATE, width=w)
+    # Two separated nodes
+    d.rounded_rectangle([46, 58, 136, 122], radius=14, fill=SKY, outline=DARK_OUT, width=10)
+    d.rounded_rectangle([120, 136, 210, 200], radius=14, fill=ROSE, outline=DARK_OUT, width=10)
+    return img
+
+
+def icon_ui_node_fit():
+    """Viewfinder corners for Fit View."""
+    img, d = new_canvas()
+    # Outer dark outline + white brackets
+    for col, w in [(DARK_OUT, 28), (SKY, 14)]:
+        d.line([(36, 94), (36, 36), (94, 36)], fill=col, width=w)
+        d.line([(162, 36), (220, 36), (220, 94)], fill=col, width=w)
+        d.line([(36, 162), (36, 220), (94, 220)], fill=col, width=w)
+        d.line([(162, 220), (220, 220), (220, 162)], fill=col, width=w)
+    d.rounded_rectangle([88, 96, 168, 160], radius=14, fill=WHITE, outline=DARK_OUT, width=10)
+    return img
+
+
+def _make_white_sdf(fn):
+    """Build a pure-white RGB (255,255,255,alpha) SDF mask so OpenGL linear filtering never dark-fringes."""
+    img = Image.new("RGBA", (S, S), (255, 255, 255, 0))
+    px = img.load()
+    for y in range(S):
+        fy = y + 0.5
+        for x in range(S):
+            fx = x + 0.5
+            a = fn(fx, fy)
+            if a <= 0.0:
+                continue
+            if a >= 1.0:
+                px[x, y] = (255, 255, 255, 255)
+            else:
+                px[x, y] = (255, 255, 255, int(a * 255.0 + 0.5))
+    return img
+
+
+def shape_circle():
+    r = S * 0.46
+    cx = cy = S * 0.5
+    return _make_white_sdf(lambda x, y: max(0.0, min(1.0, (r - math.hypot(x - cx, y - cy)) * 0.5 + 0.5)))
+
+
+def shape_ring():
+    ro = S * 0.47
+    ri = S * 0.33
+    cx = cy = S * 0.5
+    def f(x, y):
+        d = math.hypot(x - cx, y - cy)
+        a_out = max(0.0, min(1.0, (ro - d) * 0.5 + 0.5))
+        a_in  = max(0.0, min(1.0, (d - ri) * 0.5 + 0.5))
+        return a_out * a_in
+    return _make_white_sdf(f)
+
+
+def _shape_corner(cx, cy):
+    r = float(S)
+    return _make_white_sdf(lambda x, y: max(0.0, min(1.0, (r - math.hypot(x - cx, y - cy)) * 0.5 + 0.5)))
+
+
+def _shape_border_corner(cx, cy, stroke_frac=0.18):
+    ro = float(S)
+    ri = float(S) * (1.0 - stroke_frac)
+    def f(x, y):
+        d = math.hypot(x - cx, y - cy)
+        a_out = max(0.0, min(1.0, (ro - d) * 0.5 + 0.5))
+        a_in  = max(0.0, min(1.0, (d - ri) * 0.5 + 0.5))
+        return a_out * a_in
+    return _make_white_sdf(f)
+
+
 ICONS = {
     "ui_tab_level": icon_ui_tab_level,
     "ui_tab_model": icon_ui_tab_model,
@@ -639,6 +823,25 @@ ICONS = {
     "ui_tab_lang": icon_ui_tab_lang,
     "ui_page_break": icon_ui_page_break,
     "ui_wand": icon_ui_wand,
+    "ui_node_event": icon_ui_node_event,
+    "ui_node_entity": icon_ui_node_entity,
+    "ui_node_audio": icon_ui_node_audio,
+    "ui_node_message": icon_ui_node_message,
+    "ui_node_flow": icon_ui_node_flow,
+    "ui_node_enemy": icon_ui_node_enemy,
+    "ui_node_group": icon_ui_node_group,
+    "ui_node_ungroup": icon_ui_node_ungroup,
+    "ui_node_fit": icon_ui_node_fit,
+    "ui_shape_circle": shape_circle,
+    "ui_shape_ring": shape_ring,
+    "ui_shape_corner_tl": lambda: _shape_corner(S, S),
+    "ui_shape_corner_tr": lambda: _shape_corner(0.0, S),
+    "ui_shape_corner_bl": lambda: _shape_corner(S, 0.0),
+    "ui_shape_corner_br": lambda: _shape_corner(0.0, 0.0),
+    "ui_shape_border_tl": lambda: _shape_border_corner(S, S),
+    "ui_shape_border_tr": lambda: _shape_border_corner(0.0, S),
+    "ui_shape_border_bl": lambda: _shape_border_corner(S, 0.0),
+    "ui_shape_border_br": lambda: _shape_border_corner(0.0, 0.0),
 }
 
 

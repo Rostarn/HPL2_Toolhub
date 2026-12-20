@@ -825,7 +825,8 @@ namespace hpl {
 	bool cWidgetTextBox::OnGotFocus(const cGuiMessageData& aData)
 	{
 		mbGotFocusRecently = true;
-		//SetSelectedText();
+		if(mlMarkerCharPos < 0)
+			SetMarkerPos((int)msText.size());
 
 		return true;
 	}
@@ -924,6 +925,20 @@ namespace hpl {
 				tWString sExtra = cPlatform::LoadTextFromClipboard();
 				if(sExtra.empty())
 					return true;
+
+				// Strip line breaks so pasting into single-line text boxes stays clean
+				{
+					tWString sClean;
+					sClean.reserve(sExtra.size());
+					for(size_t i=0; i<sExtra.size(); ++i)
+					{
+						if(sExtra[i] != _W('\r') && sExtra[i] != _W('\n'))
+							sClean += sExtra[i];
+					}
+					sExtra = sClean;
+					if(sExtra.empty())
+						return true;
+				}
 
 				//Make sure extra does not contain illegal character
 				if(WidgetConsiderSomeCharsIllegal())

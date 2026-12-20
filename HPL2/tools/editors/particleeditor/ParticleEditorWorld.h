@@ -21,6 +21,7 @@
 #define HPLEDITOR_PARTICLE_EDITOR_WORLD_H
 
 #include "../common/EditorWorld.h"
+#include <set>
 
 class cEntityWrapperParticleEmitter;
 
@@ -51,6 +52,37 @@ public:
 	void SetEmittersUpdated(bool abX) { mbEmittersUpdated = abX; }
 
 	void UpdateParticleSystem();
+	void RestartParticleSystem();
+	void StepSimulation(float afTimeStep);
+
+	// Playback & Environment
+	void SetPaused(bool abX);
+	bool GetPaused() const { return mbPaused; }
+
+	void SetSimSpeed(float afSpeed);
+	float GetSimSpeed() const { return mfSimSpeed; }
+
+	void SetShowPreviewLight(bool abX);
+	bool GetShowPreviewLight() const { return mbShowPreviewLight; }
+
+	void SetOrbitMotion(bool abX);
+	bool GetOrbitMotion() const { return mbOrbitMotion; }
+
+	int GetActiveParticleCount() const;
+
+	// Emitter Mute / Solo (preview-only — real file Save always saves every emitter)
+	void SetEmitterMuted(int alID, bool abMuted);
+	bool IsEmitterMuted(int alID) const;
+	void SetSoloEmitter(int alID);
+	int GetSoloEmitterID() const { return mlSoloEmitterID; }
+	bool IsEmitterPreviewVisible(int alID) const;
+	void ClearMuteSolo();
+
+	// Built-in Amnesia VFX Presets
+	static int GetPresetCount();
+	static const wchar_t* GetPresetName(int alIdx);
+	void LoadPreset(int alPresetIdx);
+	tString FindBestParticleMaterial(const char* const* appKeywords, int alKeywordCount) const;
 
 	void SetShowWalls(bool abX);
 	void SetShowFloor(bool abX);
@@ -61,6 +93,7 @@ public:
 	cColor GetBGColor();
 protected:
 	bool CheckDataIsValid();
+	bool SavePreviewToXml(iXmlDocument* apXmlDoc);
 
 	void OnEditorUpdate();
 
@@ -69,6 +102,18 @@ protected:
 	iPhysicsWorld* mpPhysicsWorld;
 	iXmlDocument* mpTestData;
 	cParticleSystem* mpTestPS;
+
+	bool mbPaused;
+	float mfSimSpeed;
+	bool mbShowPreviewLight;
+	bool mbOrbitMotion;
+	float mfOrbitAngle;
+
+	cLightPoint* mpPreviewLight;
+	cLightBox* mpAmbientLight;
+
+	std::set<int> msetMutedEmitterIDs;
+	int mlSoloEmitterID;
 
 	cColor mBGCol;
 

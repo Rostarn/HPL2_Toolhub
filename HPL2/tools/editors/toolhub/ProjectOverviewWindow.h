@@ -60,6 +60,14 @@ struct cProjectAssetEntry
 	tString msExt;
 };
 
+struct cProjectHealthIssue
+{
+	tWString msSummary;
+	tWString msTargetFile;
+	tString msFocusEntity;
+	bool mbIsError;
+};
+
 //--------------------------------------------------------------------
 
 class cProjectOverviewWindow : public iEditorWindow
@@ -105,6 +113,9 @@ protected:
 	bool WriteExtraLangDescription(const tWString& asStoryDir, const tWString& asDesc);
 	bool InspectMapXml(const tWString& asMapPath, int& alEntities, int& alStatics, int& alLights, int& alAreas, tStringVec& avStartAreas);
 	int CountFileLines(const tWString& asPath);
+	bool LaunchMapInDevMode(const cProjectStoryInfo& aStory, const tWString& asMapFileName, const tWString& asMapFullPath);
+	void RunDeepStoryValidation();
+	bool ExportStoryToZip(const cProjectStoryInfo& aStory, const tWString& asZipOutPath, int& alOutFileCount, unsigned long long& alOutBytes);
 
 	// New Story modal dialog
 	void OpenNewStoryDialog();
@@ -125,6 +136,21 @@ protected:
 
 	bool BtnOpenFolder_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnOpenFolder_Pressed);
+
+	bool BtnPlayStoryDev_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnPlayStoryDev_Pressed);
+
+	bool BtnExportZip_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnExportZip_Pressed);
+
+	bool BtnDeepValidate_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnDeepValidate_Pressed);
+
+	bool HealthIssueList_DoubleClick(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(HealthIssueList_DoubleClick);
+
+	bool BtnPlayMapDev_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnPlayMapDev_Pressed);
 
 	// Callbacks - Left Column (Maps & Scripts)
 	bool MapSearch_Changed(iWidget* apWidget, const cGuiMessageData& aData);
@@ -210,6 +236,7 @@ protected:
 
 	std::vector<cProjectAssetEntry> mvAssets;
 	std::vector<int> mvFilteredAssetIndices;
+	std::vector<cProjectHealthIssue> mvHealthIssues;
 
 	// Widgets - Top Action Bar
 	cWidgetFrame* mpTopBar;
@@ -220,6 +247,8 @@ protected:
 	cWidgetButton* mpBtnRefresh;
 	cWidgetButton* mpBtnCleanCache;
 	cWidgetButton* mpBtnOpenFolder;
+	cWidgetButton* mpBtnPlayStoryDev;
+	cWidgetButton* mpBtnExportZip;
 	cWidgetLabel* mpLblStoryPath;
 
 	// Widgets - Left Column (Maps & Scripts)
@@ -231,6 +260,7 @@ protected:
 	cWidgetButton* mpBtnCreateMap;
 	cWidgetTextBox* mpTxtMapSearch;
 	cWidgetListBox* mpLstMaps;
+	cWidgetButton* mpBtnPlayMapDev;
 	cWidgetButton* mpBtnOpenMap;
 	cWidgetButton* mpBtnEditHps;
 	cWidgetButton* mpBtnSetStartMap;
@@ -264,7 +294,9 @@ protected:
 	cWidgetButton* mpBtnEditLang;
 	cWidgetFrame* mpHealthFrame;
 	cWidgetLabel* mpLblHealthTitle;
+	cWidgetButton* mpBtnDeepValidate;
 	cWidgetLabel* mpLblHealthBody;
+	cWidgetListBox* mpLstHealthIssues;
 
 	// Widgets - Right Column (Story Assets)
 	cWidgetFrame* mpRightPanel;

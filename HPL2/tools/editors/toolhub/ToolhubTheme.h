@@ -38,8 +38,13 @@ enum eToolhubTheme
 	eToolhubTheme_RoseQuartz,
 	eToolhubTheme_BrushedSteel,
 	eToolhubTheme_LiminalMonochrome,
+	eToolhubTheme_Bumblebee,
+	eToolhubTheme_SynthwaveOutrun,
+	eToolhubTheme_CopperSteampunk,
+	eToolhubTheme_DeepAbyssal,
 	eToolhubTheme_StudioLight,
 	eToolhubTheme_WarmParchment,
+	eToolhubTheme_SakuraBlossom,
 	eToolhubTheme_Custom,
 
 	eToolhubTheme_LastEnum

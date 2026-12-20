@@ -44,6 +44,7 @@ class iEditorWindowEditModeSidebar;
 class cEditorWindowTextureBrowser;
 class cEditorWindowMaterialEditor;
 class cEditorWindowSoundBrowser;
+class cEditorWindowSoundDesigner;
 
 class cEditorUserClassDefinitionManager;
 
@@ -175,7 +176,9 @@ public:
 	virtual void OnEditorFileChanged(iEditorBase* apEditor, const tWString& asFilename) {}
 	virtual iEditorBase* GetToolhubEditor(int alTabIdx) { return NULL; }
 	virtual void OpenFileInToolhub(const tWString& asFilename) {}
-	virtual tString GetToolhubVersion() const { return "1.2"; }
+	virtual void FocusEntityInLevelEditor(const tString& asEntityName) {}
+	virtual tString GetToolhubVersion() const { return "1.3"; }
+	virtual void GetDevModeResolution(int& alWidth, int& alHeight) const { alWidth = 1280; alHeight = 720; }
 	virtual cGuiGfxElement* LoadEditorIcon(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0) { return NULL; }
 };
 
@@ -280,6 +283,13 @@ public:
 
 	cEditorWindowSoundBrowser* ShowSoundBrowser(const tWString& asStartDir, tWString& asDestFilename, 
 												void *apCallbackObject, tGuiCallbackFunc apCallback);
+
+	cEditorWindowSoundDesigner* ShowSoundDesigner(const tWString& asInitialSntFile = _W(""),
+												  void* apOnSavedObj = NULL,
+												  tGuiCallbackFunc apOnSavedCb = NULL);
+
+	virtual bool SupportsReplaceAsset() const { return false; }
+	virtual void ShowReplaceAssetWindow() {}
 
 	virtual iEditorWindowLowerToolbar* CreateLowerToolbar();
 	virtual iEditorWindowLowerToolbar* CreateSpecificLowerToolbar();
@@ -608,6 +618,9 @@ protected:
 	tWString msFileCategoryString;
 
 	tWString msSaveFilename;
+public:
+	const tWString& GetSaveFilename() const { return msSaveFilename; }
+protected:
 	tWStringVec mvLoadFilenames;
 
 	tWStringList mlstRecentFiles;

@@ -67,6 +67,8 @@ public:
 
 	virtual void OnViewportMouseDown(int alButtons){}
 	virtual void OnViewportMouseUp(int alButtons){}
+	virtual bool OnViewportMouseWheel(int alDelta, bool abCtrl, bool abShift){ return false; }
+	virtual bool OnEscapePressed(){ return false; }
 
 	virtual void OnEditorUpdate(float afTimeStep){}
 

@@ -121,6 +121,8 @@ namespace hpl {
 
         void SetWindowCaption(const tString &asName);
 
+        void SetWindowIcon(cBitmap* apBitmap);
+
         bool GetWindowMouseFocus();
         
         bool GetWindowInputFocus();

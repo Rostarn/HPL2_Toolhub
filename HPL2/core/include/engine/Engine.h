@@ -152,6 +152,9 @@ namespace hpl {
 		void SetLimitFPS(bool abX){ mbLimitFPS = abX;}
 		bool GetLimitFPS(){ return mbLimitFPS;}
 
+		void SetMaxFPS(int alMaxFPS){ mlMaxFPS = alMaxFPS > 0 ? alMaxFPS : 0; }
+		int GetMaxFPS() const { return mlMaxFPS; }
+
 		void SetWaitIfAppOutOfFocus(bool abX){ mbWaitIfAppOutOfFocus =abX;}
 		bool GetWaitIfAppOutOfFocus(){ return mbWaitIfAppOutOfFocus;}
 
@@ -207,8 +210,10 @@ namespace hpl {
 		cFPSCounter* mpFPSCounter;
 		
 		iTimer *mpFrameTimer;
+		iTimer *mpFrameCapTimer;
 		
 		bool mbLimitFPS;
+		int mlMaxFPS;
 
 		tScriptVarMap m_mapLocalVars;
 		tScriptVarMap m_mapGlobalVars;

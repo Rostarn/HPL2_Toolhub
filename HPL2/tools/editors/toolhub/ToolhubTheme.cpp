@@ -315,7 +315,56 @@ namespace
 			gBuiltInPalettes[eToolhubTheme_LiminalMonochrome] = p;
 		}
 
-		// 9: Studio Light (Crisp modern light mode + cobalt blue)
+		// 9: Bumblebee (Pitch jet-black carbon + high-voltage honey yellow!)
+		{
+			cToolhubThemePalette p = DerivePaletteFromSixSlots(
+				"bumblebee", L"Bumblebee (Black & Yellow)",
+				cColor(0.055f, 0.055f, 0.063f, 1.0f),
+				cColor(0.094f, 0.094f, 0.106f, 1.0f),
+				cColor(0.137f, 0.133f, 0.149f, 1.0f),
+				cColor(0.957f, 0.776f, 0.075f, 1.0f),
+				cColor(0.980f, 0.965f, 0.894f, 1.0f),
+				cColor(0.047f, 0.047f, 0.055f, 1.0f));
+			p.mButtonDownTop  = cColor(0.765f, 0.580f, 0.039f, 1.0f);
+			p.mButtonDownBot  = cColor(0.612f, 0.451f, 0.024f, 1.0f);
+			p.mAccentBright   = cColor(1.000f, 0.867f, 0.220f, 1.0f);
+			p.mBorderSubtle   = cColor(0.220f, 0.200f, 0.110f, 1.0f);
+			p.mBorderStrong   = cColor(0.450f, 0.376f, 0.090f, 1.0f);
+			p.mCodeSelection  = cColor(0.957f, 0.776f, 0.075f, 0.30f);
+			gBuiltInPalettes[eToolhubTheme_Bumblebee] = p;
+		}
+
+		// 10: Synthwave Outrun (80s ultraviolet midnight + electric laser cyan)
+		gBuiltInPalettes[eToolhubTheme_SynthwaveOutrun] = DerivePaletteFromSixSlots(
+			"synthwave_outrun", L"Synthwave Outrun (Neon Cyber)",
+			cColor(0.067f, 0.035f, 0.129f, 1.0f),
+			cColor(0.102f, 0.059f, 0.200f, 1.0f),
+			cColor(0.149f, 0.090f, 0.290f, 1.0f),
+			cColor(0.000f, 0.820f, 0.965f, 1.0f),
+			cColor(0.941f, 0.918f, 1.000f, 1.0f),
+			cColor(0.051f, 0.027f, 0.102f, 1.0f));
+
+		// 11: Copper Steampunk (Roasted mahogany & iron + gleaming burnished copper)
+		gBuiltInPalettes[eToolhubTheme_CopperSteampunk] = DerivePaletteFromSixSlots(
+			"copper_steampunk", L"Copper Steampunk (Bronze)",
+			cColor(0.086f, 0.059f, 0.047f, 1.0f),
+			cColor(0.133f, 0.090f, 0.071f, 1.0f),
+			cColor(0.184f, 0.125f, 0.098f, 1.0f),
+			cColor(0.851f, 0.420f, 0.153f, 1.0f),
+			cColor(0.969f, 0.902f, 0.831f, 1.0f),
+			cColor(0.071f, 0.047f, 0.035f, 1.0f));
+
+		// 12: Deep Abyssal (Oceanic trench navy + bioluminescent aqua)
+		gBuiltInPalettes[eToolhubTheme_DeepAbyssal] = DerivePaletteFromSixSlots(
+			"deep_abyssal", L"Deep Abyssal (Oceanic)",
+			cColor(0.020f, 0.067f, 0.110f, 1.0f),
+			cColor(0.039f, 0.114f, 0.180f, 1.0f),
+			cColor(0.063f, 0.169f, 0.259f, 1.0f),
+			cColor(0.078f, 0.776f, 0.800f, 1.0f),
+			cColor(0.886f, 0.961f, 0.980f, 1.0f),
+			cColor(0.016f, 0.055f, 0.090f, 1.0f));
+
+		// 13: Studio Light (Crisp modern light mode + cobalt blue)
 		gBuiltInPalettes[eToolhubTheme_StudioLight] = DerivePaletteFromSixSlots(
 			"studio_light", L"Studio Light",
 			cColor(0.845f, 0.870f, 0.908f, 1.0f),
@@ -325,7 +374,7 @@ namespace
 			cColor(0.075f, 0.094f, 0.133f, 1.0f),
 			cColor(0.992f, 0.996f, 1.000f, 1.0f));
 
-		// 10: Warm Parchment (Soft warm cream light mode + amber bronze)
+		// 14: Warm Parchment (Soft warm cream light mode + amber bronze)
 		gBuiltInPalettes[eToolhubTheme_WarmParchment] = DerivePaletteFromSixSlots(
 			"warm_parchment", L"Warm Parchment (Light)",
 			cColor(0.867f, 0.835f, 0.776f, 1.0f),
@@ -335,7 +384,17 @@ namespace
 			cColor(0.110f, 0.086f, 0.067f, 1.0f),
 			cColor(0.992f, 0.980f, 0.953f, 1.0f));
 
-		// 11: Custom Theme
+		// 15: Sakura Blossom (Soft cherry-blossom porcelain light mode + vibrant berry)
+		gBuiltInPalettes[eToolhubTheme_SakuraBlossom] = DerivePaletteFromSixSlots(
+			"sakura_blossom", L"Sakura Blossom (Light)",
+			cColor(0.937f, 0.890f, 0.910f, 1.0f),
+			cColor(0.980f, 0.949f, 0.961f, 1.0f),
+			cColor(1.000f, 0.976f, 0.984f, 1.0f),
+			cColor(0.839f, 0.200f, 0.424f, 1.0f),
+			cColor(0.149f, 0.082f, 0.125f, 1.0f),
+			cColor(1.000f, 0.984f, 0.992f, 1.0f));
+
+		// 16: Custom Theme
 		RebuildCustomPaletteFromSlots();
 	}
 
@@ -535,7 +594,7 @@ namespace
 	static cEngine* gCachedTexEngine = NULL;
 	static std::vector<sCachedSkinTex> gSkinTexPool;
 	static size_t gSkinTexSeq = 0;
-	static std::map<tString, cGuiGfxElement*> gIconCache;
+	static std::map<tString, iTexture*> gIconTexCache;
 
 	cGuiGfxElement* MakeTextureGfx(cEngine* apEngine, int w, int h, const std::vector<unsigned char>& vPixels,
 								   const cVector2f& avDisplaySize = cVector2f(-1, -1), bool abMipMaps = false)
@@ -544,7 +603,7 @@ namespace
 		{
 			gCachedTexEngine = apEngine;
 			gSkinTexPool.clear();
-			gIconCache.clear();
+			gIconTexCache.clear();
 		}
 
 		cVector2f vSize = (avDisplaySize.x > 0 && avDisplaySize.y > 0) ? avDisplaySize : cVector2f((float)w, (float)h);
@@ -1072,7 +1131,7 @@ cGuiGfxElement* cToolhubTheme::LoadHiDpiIcon(cEngine* apEngine, const tString& a
 	{
 		gCachedTexEngine = apEngine;
 		gSkinTexPool.clear();
-		gIconCache.clear();
+		gIconTexCache.clear();
 	}
 
 	cResources* pRes = apEngine->GetResources();
@@ -1085,43 +1144,44 @@ cGuiGfxElement* cToolhubTheme::LoadHiDpiIcon(cEngine* apEngine, const tString& a
 	else
 		sFileName = cString::SetFileExt(sFileName, "png");
 
-	char keyBuf[256];
-	snprintf(keyBuf, sizeof(keyBuf), "%s|%.2f,%.2f|%.2f,%.2f,%.2f",
-		cString::ToLowerCase(sFileName).c_str(),
-		avDisplaySize.x, avDisplaySize.y,
-		avOffset.x, avOffset.y, avOffset.z);
-	tString sCacheKey(keyBuf);
-	std::map<tString, cGuiGfxElement*>::iterator itCache = gIconCache.find(sCacheKey);
-	if(itCache != gIconCache.end())
-		return itCache->second;
-
-	tWString sPath = pRes->GetFileSearcher()->GetFilePath(sFileName);
-	if(sPath.empty())
-		return NULL;
-
-	cBitmap* pBmp = pRes->GetBitmapLoaderHandler()->LoadBitmap(sPath, 0);
-	if(pBmp == NULL)
-		return NULL;
-
-	tString sTexName = "ToolhubIcon_" + asBaseName + "_" + cString::ToString(++gThemeTexCounter);
-	iTexture* pTex = pGfx->CreateTexture(sTexName, eTextureType_2D, eTextureUsage_Normal);
-	pTex->SetUseMipMaps(true);
-	pTex->SetWrapS(eTextureWrap_ClampToEdge);
-	pTex->SetWrapT(eTextureWrap_ClampToEdge);
-	pTex->SetFilter(eTextureFilter_Trilinear);
-	if(pTex->CreateFromBitmap(pBmp) == false)
+	tString sTexKey = cString::ToLowerCase(sFileName);
+	iTexture* pTex = NULL;
+	std::map<tString, iTexture*>::iterator itCache = gIconTexCache.find(sTexKey);
+	if(itCache != gIconTexCache.end())
 	{
-		hplDelete(pBmp);
-		pGfx->DestroyTexture(pTex);
-		return NULL;
+		pTex = itCache->second;
 	}
-	hplDelete(pBmp);
+	else
+	{
+		tWString sPath = pRes->GetFileSearcher()->GetFilePath(sFileName);
+		if(sPath.empty())
+			return NULL;
 
+		cBitmap* pBmp = pRes->GetBitmapLoaderHandler()->LoadBitmap(sPath, 0);
+		if(pBmp == NULL)
+			return NULL;
+
+		tString sTexName = "ToolhubIcon_" + asBaseName + "_" + cString::ToString(++gThemeTexCounter);
+		pTex = pGfx->CreateTexture(sTexName, eTextureType_2D, eTextureUsage_Normal);
+		pTex->SetUseMipMaps(true);
+		pTex->SetWrapS(eTextureWrap_ClampToEdge);
+		pTex->SetWrapT(eTextureWrap_ClampToEdge);
+		pTex->SetFilter(eTextureFilter_Trilinear);
+		if(pTex->CreateFromBitmap(pBmp) == false)
+		{
+			hplDelete(pBmp);
+			pGfx->DestroyTexture(pTex);
+			return NULL;
+		}
+		hplDelete(pBmp);
+		gIconTexCache[sTexKey] = pTex;
+	}
+
+	// Return a fresh cGuiGfxElement wrapper (abAutoDestroyTexture=false) so popups/buttons can safely destroy their own Gfx without UAF!
 	cGuiGfxElement* pElem = pGui->CreateGfxTexture(pTex, false, eGuiMaterial_Alpha, cColor(1, 1), true);
 	pElem->SetImageSize(avDisplaySize);
 	pElem->SetActiveSize(avDisplaySize);
 	pElem->SetOffset(avOffset);
-	gIconCache[sCacheKey] = pElem;
 	return pElem;
 }
 

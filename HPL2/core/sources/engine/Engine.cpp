@@ -352,9 +352,11 @@ namespace hpl {
 		mfGameTime =0;
 
 		mbLimitFPS = true;
+		mlMaxFPS = 0;
 
 		mpFPSCounter = hplNew( cFPSCounter,(mpSystem->GetLowLevel()) );
 		mpFrameTimer = cPlatform::CreateTimer();
+		mpFrameCapTimer = cPlatform::CreateTimer();
 		Log("--------------------------------------------------------\n\n");
 
 		Log("User Initialization\n");
@@ -370,6 +372,7 @@ namespace hpl {
 		hplDelete(mpLogicTimer);
 		hplDelete(mpFPSCounter);
 		hplDelete(mpFrameTimer);
+		hplDelete(mpFrameCapTimer);
 		hplDelete(mpMutex);
 		
 		hplDelete(mpUpdater);
@@ -421,6 +424,7 @@ namespace hpl {
 
 		mfFrameTime = 0;
 		mpFrameTimer->Start();
+		if(mpFrameCapTimer) mpFrameCapTimer->Start();
 		
 		bool bIsUpdated = true;
 		bool bBufferSwap = false;
@@ -522,9 +526,24 @@ namespace hpl {
 			//if(GetGameIsDone()) Log("3\n");
 
 			////////////////////////////////////
-			// Render frame
-			if(mbLimitFPS==false || bIsUpdated)
+			// Render frame (decoupled from logic/input polling when FPS cap is active)
+			bool bShouldRender = (mbLimitFPS==false || bIsUpdated);
+			if(bShouldRender && mlMaxFPS > 0 && mpFrameCapTimer)
 			{
+				mpFrameCapTimer->Stop();
+				double dTargetMs = 1000.0 / (double)mlMaxFPS;
+				if(mpFrameCapTimer->GetTimeInMilliSec() < dTargetMs)
+				{
+					bShouldRender = false;
+					cPlatform::Sleep(1);
+				}
+			}
+
+			if(bShouldRender)
+			{
+				if(mlMaxFPS > 0 && mpFrameCapTimer)
+					mpFrameCapTimer->Start();
+
 				///////////////////////////////////////
            		//Get the the from the last frame.
 				UpdateFrameTimer();
@@ -552,7 +571,21 @@ namespace hpl {
 	           	
 				fNumOfTimes++;
 				bIsUpdated = false;
-				bBufferSwap = true;
+
+				if(mlMaxFPS > 0)
+				{
+					START_TIMING(SwapBuffers)
+					mpGraphics->GetLowLevel()->SwapBuffers();
+					STOP_TIMING(SwapBuffers)
+
+					mpUpdater->RunMessage(eUpdateableMessage_OnPostBufferSwap);
+					bSwappedOnce = true;
+					bBufferSwap = false;
+				}
+				else
+				{
+					bBufferSwap = true;
+				}
 			}
 
 			//if(GetGameIsDone()) Log("4\n");

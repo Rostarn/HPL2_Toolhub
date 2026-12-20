@@ -153,9 +153,11 @@ public:
 	// Global Light stuff
 	void SetGlobalAmbientLightEnabled(bool abX);
 	void SetGlobalPointLightEnabled(bool abX);
+	void SetFullbrightMode(bool abX);
 
 	bool GetGlobalAmbientLightEnabled();
 	bool GetGlobalPointLightEnabled();
+	bool GetFullbrightMode() const { return mbFullbrightMode; }
 
 	///////////////////////////////
 	// Object Visibility
@@ -283,6 +285,10 @@ protected:
 	// Global Lights
 	cLightBox* mpGlobalAmbientLight;
 	cLightPoint* mpGlobalPointLight;
+
+	bool mbFullbrightMode;
+	bool mbSavedAmbientBeforeFullbright;
+	cColor mSavedAmbientColBeforeFullbright;
 
 	bool mbWorldLightsEnabled;
 	bool mbWorldPSEnabled;

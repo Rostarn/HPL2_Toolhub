@@ -168,6 +168,7 @@ public:
 
 
 	void SetUpdated() { mbPreviewUpdated = true; }
+	cEditorWindowMaterialEditor* GetEditorWindow() const { return mpMatEditor; }
 
 protected:
 	cEditorWindowMaterialEditor* mpMatEditor;
@@ -250,6 +251,9 @@ public:
 	void SetUpPanels();
 	void SetUpVars();
 
+	void AutoMatchTextureSet();
+	void ApplyMaterialTemplate(int alTemplateIdx);
+
 	void Command_New();
 	void Command_Open();
 	void Command_Save();
@@ -261,11 +265,11 @@ public:
 	void SaveMaterial(const tWString& asFilename);
 
 	void SetPreviewUpdated() { mbPreviewNeedsUpdate = true; }
+	void UpdatePreview(cMaterial* apMat);
 	cWorld* GetMatWorld() { return mpMatWorld; }
 
 protected:
 	void CreateMaterial(const tString& asMat="");
-	void UpdatePreview(cMaterial* apMat);
 
 	bool FilePickerSave(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(FilePickerSave);
@@ -308,6 +312,8 @@ protected:
 	cMeshEntity* mpCurrentPreviewEntity;
 	std::vector<cMeshEntity*> mvPreviewEntities;
 	bool mbRotationEnabled;
+	bool mbOrbitLightEnabled;
+	float mfLightOrbitAngle;
 	cMatrixf mmtxRotation;
 	cLightPoint* mpFixedLight;
 	cLightPoint* mpMovableLight;
@@ -339,6 +345,8 @@ protected:
 	cEditorInputBool* mpInpDepthTest;
 	cEditorInputNumber* mpInpValue;
 	cEditorInputEnum* mpInpBlendMode;
+	cWidgetComboBox* mpCmbMatTemplate;
+	cWidgetButton* mpBApplyTemplate;
 
 	// UV Animations
 	cEditorInputEnum* mpInpUVAnimation;
@@ -355,11 +363,14 @@ protected:
 	cEditorInputFile* mpInpBGCubeMap;
 	cEditorInputColorFrame* mpInpBGColor;
 	cEditorInputBool* mpInpRotateModel;
+	cEditorInputBool* mpInpOrbitLight;
 	cEditorInputColorFrame* mpInpFixedLightColor;
 	cEditorInputColorFrame* mpInpMovableLightColor;
 
 	// Texture units
 	cWidgetFrame* mpFUnits;
+	cWidgetButton* mpBAutoMatchMaps;
+	cWidgetButton* mpBReloadTextures;
 	std::vector<cEditorInputBool*> mvUnitSwitches;
 	std::vector<cTextureUnitPanel*> mvUnitPanels;
 

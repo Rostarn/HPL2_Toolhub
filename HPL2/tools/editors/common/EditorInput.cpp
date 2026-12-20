@@ -496,16 +496,16 @@ void cEditorInputFile::SetValue(const tWString& asX, bool abGenerateCallback, bo
 
 void cEditorInputFile::SetInitialPath(const tWString& asPath)
 {
-	//Log("Setting EditorInputFile Initial path: %ls\n", asPath.c_str());
-	msInitialPath = cString::GetFilePathW(asPath);
-	//Log("\tPath string is: %ls, checking if exists...", msInitialPath.c_str());
-	if(cPlatform::FolderExists(msInitialPath)==false)
+	if(cPlatform::FolderExists(asPath))
 	{
-		msInitialPath = cString::GetFilePathW(mpWindow->GetEditor()->GetWorkingDir());
-	//	Log("Does not exist, setting %ls instead\n", msInitialPath.c_str());
+		msInitialPath = cString::AddSlashAtEndW(asPath);
 	}
-	//else
-	//	Log("Yup\n");
+	else
+	{
+		msInitialPath = cString::GetFilePathW(asPath);
+		if(cPlatform::FolderExists(msInitialPath)==false)
+			msInitialPath = cString::AddSlashAtEndW(mpWindow->GetEditor()->GetWorkingDir());
+	}
 }
 
 void cEditorInputFile::AddCustomFileType(const tWString& asType)
@@ -601,8 +601,15 @@ bool cEditorInputFile::BrowseButton_OnPressed(iWidget* apWidget, const cGuiMessa
 			pEditor->ShowLoadFilePicker(mvTempLoadedFiles, cString::GetFilePathW(msTempLoadedFile), this, kGuiCallback(Browser_OnOkay), sCatName, lstCatString);
 			break;
 		case eEditorResourceType_Sound:
-			pEditor->ShowSoundBrowser(cString::GetFilePathW(msTempLoadedFile), msTempLoadedFile, this, kGuiCallback(Browser_OnOkay));
+		{
+			tWString sStartDir = cPlatform::FolderExists(msTempLoadedFile)
+								 ? cString::AddSlashAtEndW(msTempLoadedFile)
+								 : cString::GetFilePathW(msTempLoadedFile);
+			if(cPlatform::FolderExists(msTempLoadedFile))
+				msTempLoadedFile = _W("");
+			pEditor->ShowSoundBrowser(sStartDir, msTempLoadedFile, this, kGuiCallback(Browser_OnOkay));
 			break;
+		}
 		case eEditorResourceType_EntityFile:
 			sCatName = _W("Entities");
 			lstCatString.push_back(_W("*.ent"));

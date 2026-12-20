@@ -676,6 +676,62 @@ namespace hpl {
 #endif
     }
 
+    void cLowLevelGraphicsSDL::SetWindowIcon(cBitmap* apBitmap)
+    {
+        if(apBitmap == NULL || mpScreen == NULL || apBitmap->IsCompressed()) return;
+        cBitmapData* pData = apBitmap->GetData(0, 0);
+        if(pData == NULL || pData->mpData == NULL) return;
+
+        int lW = apBitmap->GetWidth();
+        int lH = apBitmap->GetHeight();
+        int lBpp = (int)apBitmap->GetBytesPerPixel();
+        if(lW <= 0 || lH <= 0 || (lBpp != 3 && lBpp != 4)) return;
+        if(pData->mlSize < lW * lH * lBpp) return;
+
+        ePixelFormat fmt = apBitmap->GetPixelFormat();
+        if(fmt != ePixelFormat_RGB && fmt != ePixelFormat_RGBA &&
+           fmt != ePixelFormat_BGR && fmt != ePixelFormat_BGRA)
+            return;
+
+        bool bIsBGR = (fmt == ePixelFormat_BGR || fmt == ePixelFormat_BGRA);
+
+        Uint32 lRMask, lGMask, lBMask, lAMask;
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+        if(lBpp == 4)
+        {
+            lRMask = bIsBGR ? 0x0000ff00 : 0xff000000;
+            lGMask = 0x00ff0000;
+            lBMask = bIsBGR ? 0xff000000 : 0x0000ff00;
+            lAMask = 0x000000ff;
+        }
+        else
+        {
+            lRMask = bIsBGR ? 0x000000ff : 0x00ff0000;
+            lGMask = 0x0000ff00;
+            lBMask = bIsBGR ? 0x00ff0000 : 0x000000ff;
+            lAMask = 0;
+        }
+#else
+        lRMask = bIsBGR ? 0x00ff0000 : 0x000000ff;
+        lGMask = 0x0000ff00;
+        lBMask = bIsBGR ? 0x000000ff : 0x00ff0000;
+        lAMask = (lBpp == 4) ? 0xff000000 : 0;
+#endif
+
+        SDL_Surface* pSurf = SDL_CreateRGBSurfaceFrom(
+            pData->mpData, lW, lH, lBpp * 8, lW * lBpp,
+            lRMask, lGMask, lBMask, lAMask);
+        if(pSurf)
+        {
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+            SDL_SetWindowIcon(mpScreen, pSurf);
+#else
+            SDL_WM_SetIcon(pSurf, NULL);
+#endif
+            SDL_FreeSurface(pSurf);
+        }
+    }
+
     bool cLowLevelGraphicsSDL::GetWindowMouseFocus()
     {
 #if SDL_VERSION_ATLEAST(2, 0, 0)

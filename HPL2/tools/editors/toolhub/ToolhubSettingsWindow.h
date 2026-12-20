@@ -76,6 +76,15 @@ protected:
 	bool AutoSync_Changed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(AutoSync_Changed);
 
+	bool MaxFPSCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(MaxFPSCombo_Changed);
+
+	bool Vsync_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Vsync_Changed);
+
+	bool DevResCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(DevResCombo_Changed);
+
 	bool Swatch_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Swatch_MouseDown);
 
@@ -137,6 +146,12 @@ protected:
 	cWidgetComboBox* mpCmbTabSize;
 	cWidgetCheckBox* mpChkLineNumbers;
 	cWidgetCheckBox* mpChkAutoSync;
+
+	cWidgetLabel* mpLblSecPerf;
+	cWidgetFrame* mpDivPerf;
+	cWidgetComboBox* mpCmbMaxFPS;
+	cWidgetCheckBox* mpChkVsync;
+	cWidgetComboBox* mpCmbDevRes;
 
 	cWidgetFrame* mpDivFooter;
 	cWidgetButton* mpBtnReset;

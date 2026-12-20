@@ -125,6 +125,7 @@ public:
 
 	bool IsModified() const { return mbModified; }
 	const tWString& GetCurrentFilePath() const { return msCurrentFile; }
+	const std::vector<cLangCategory>& GetCategories() const { return mvCategories; }
 
 protected:
 	void OnInit();
@@ -284,6 +285,9 @@ protected:
 	bool BtnActivateDetected_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnActivateDetected_Pressed);
 
+	bool BtnLocateDetected_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnLocateDetected_Pressed);
+
 	// Canvas callbacks
 	bool Canvas_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Canvas_OnDraw);
@@ -433,6 +437,7 @@ protected:
 	cWidgetListBox* mpLstDetected;
 	cWidgetLabel* mpLblDetHint;
 	cWidgetButton* mpBtnActivateDet;
+	cWidgetButton* mpBtnLocateDet;
 	cWidgetButton* mpBtnAddMissingRight;
 
 	// Bottom Status Bar

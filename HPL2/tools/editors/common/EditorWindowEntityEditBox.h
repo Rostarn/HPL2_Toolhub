@@ -114,7 +114,7 @@ public:
 	cEditorWindowEntityEditBoxUserDefinedEntity(cEditorEditModeSelect* apEditMode,iEntityWrapperUserDefinedEntity* apVarEntity);
 	~cEditorWindowEntityEditBoxUserDefinedEntity();
 
-	bool VarInputCallback(iEditorVarInput* apInput);
+	virtual bool VarInputCallback(iEditorVarInput* apInput);
 	static bool VarInputCallbackStaticHelper(void* apWin, iEditorVarInput* apInput);
 
 	void SetRefreshInputs() { mbRefreshInputs = true; }

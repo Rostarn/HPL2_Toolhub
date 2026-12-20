@@ -18,6 +18,7 @@
  */
 
 #include "EditorWindowEntityEditBoxStaticObject.h"
+#include "EngineEntity.h"
 
 #include "EntityWrapperStaticObject.h"
 #include "EntityWrapperEntity.h"
@@ -348,6 +349,17 @@ void cEditorWindowEntityEditBoxStaticObject::Create()
 	mpInpCastShadows->SetPosition(vPos);
 	vPos.y += mpInpCastShadows->GetSize().y+5;
 	mpInpCollides->SetPosition(vPos);
+
+	mpBEditMaterial = NULL;
+	if(mpEditor->GetToolhubHost())
+	{
+		vPos.y += mpInpCollides->GetSize().y + 14;
+		mpBEditMaterial = mpSet->CreateWidgetButton(vPos, cVector2f(164, 24), _W("Edit Material (.mat)"), mpTabStaticObject);
+		mpBEditMaterial->SetDefaultFontSize(cVector2f(11.5f, 11.5f));
+		mpBEditMaterial->SetToolTip(_W("Open this static object's material in the Material Editor tab"));
+		mpBEditMaterial->SetToolTipEnabled(true);
+		mpBEditMaterial->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(EditMaterial_OnPressed));
+	}
 }
 
 //----------------------------------------------------------------------------
@@ -737,5 +749,61 @@ void cEditorWindowEntityEditBoxStaticObject::OnUpdate(float afTimeStep)
 		UpdateDoorPlacerState(false);
 	}
 }
+
+//----------------------------------------------------------------------------
+
+bool cEditorWindowEntityEditBoxStaticObject::EditMaterial_OnPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpEntity == NULL || mpEditor == NULL || mpEditor->GetToolhubHost() == NULL)
+		return true;
+
+	tWString sMatPath;
+	if(iEngineEntity* pEngEnt = mpEntity->GetEngineEntity())
+	{
+		if(cMeshEntity* pMeshEnt = dynamic_cast<cMeshEntity*>(pEngEnt->GetEntity()))
+		{
+			cMesh* pMesh = pMeshEnt->GetMesh();
+			if(pMesh)
+			{
+				for(int i = 0; i < pMesh->GetSubMeshNum(); ++i)
+				{
+					cMaterial* pMat = pMesh->GetSubMesh(i) ? pMesh->GetSubMesh(i)->GetMaterial() : NULL;
+					if(pMat && !pMat->GetFullPath().empty() && cPlatform::FileExists(pMat->GetFullPath()))
+					{
+						sMatPath = pMat->GetFullPath();
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	if(sMatPath.empty())
+	{
+		tString sMeshFile = cString::ReplaceCharTo(mpEntity->GetFilename(), "\\", "/");
+		if(!sMeshFile.empty())
+		{
+			tString sCand = cString::SetFileExt(sMeshFile, "mat");
+			tWString sFull = cString::To16Char(sCand);
+			if(!cPlatform::FileExists(sFull))
+			{
+				tWString sWD = cString::AddSlashAtEndW(mpEditor->GetWorkingDir()) + sFull;
+				if(cPlatform::FileExists(sWD)) sFull = sWD;
+			}
+			if(!cPlatform::FileExists(sFull))
+				sFull = mpEditor->GetEngine()->GetResources()->GetFileSearcher()->GetFilePath(sCand);
+			if(!cPlatform::FileExists(sFull))
+				sFull = mpEditor->GetEngine()->GetResources()->GetFileSearcher()->GetFilePath(cString::GetFileName(sCand));
+			if(!sFull.empty() && cPlatform::FileExists(sFull))
+				sMatPath = sFull;
+		}
+	}
+
+	if(!sMatPath.empty())
+		mpEditor->GetToolhubHost()->OpenFileInToolhub(sMatPath);
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxStaticObject, EditMaterial_OnPressed);
 
 //----------------------------------------------------------------------------

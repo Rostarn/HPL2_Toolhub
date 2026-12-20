@@ -40,8 +40,10 @@ using namespace hpl;
 #include "EntityWrapperParticleEmitter.h"
 
 #include "ParticleEditorWorld.h"
+#include "../toolhub/ToolhubTheme.h"
 
 #include <algorithm>
+#include <cstdio>
 
 
 //--------------------------------------------------------------------
@@ -60,6 +62,20 @@ using namespace hpl;
 
 cParticleEditor::cParticleEditor() : iEditorBase(_W("Particle Systems"), _W("*.ps"))
 {
+	mpVPBarFrame = NULL;
+	mpBtnReplay = NULL;
+	mpBtnPause = NULL;
+	for(int i = 0; i < 4; ++i) mpBtnSpeed[i] = NULL;
+	mpBtnFloor = NULL;
+	mpBtnWalls = NULL;
+	mpBtnLight = NULL;
+	mpBtnOrbit = NULL;
+	mpLblBG = NULL;
+	mpBGColorSwatch = NULL;
+	mpLblStats = NULL;
+	mBGColorPicker = cColor(0.04f, 0.05f, 0.07f, 1.0f);
+	mfStatsTimer = 0.0f;
+	mbSpaceWasDown = false;
 }
 
 cParticleEditor::~cParticleEditor()
@@ -138,6 +154,20 @@ bool cParticleEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageDat
 		Command_Exit();
 	}
 	///////////////////////////////////////////////
+	// Menu Item "Edit.Undo / Redo"
+	else if(apWidget==mpMainMenuUndo)
+	{
+		mpActionHandler->Undo();
+		((cParticleEditorWorld*)mpEditorWorld)->UpdateParticleSystem();
+		SetLayoutNeedsUpdate(true);
+	}
+	else if(apWidget==mpMainMenuRedo)
+	{
+		mpActionHandler->Redo();
+		((cParticleEditorWorld*)mpEditorWorld)->UpdateParticleSystem();
+		SetLayoutNeedsUpdate(true);
+	}
+	///////////////////////////////////////////////
 	// Menu Item "Edit.Options"
 	else if(apWidget==mpMainMenuOptions)
 	{
@@ -173,6 +203,7 @@ bool cParticleEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageDat
 	}
 
 	UpdateMenu();
+	SyncViewportToolbar();
 
 	return true;
 }
@@ -187,6 +218,7 @@ void cParticleEditor::OnNew()
 	((cParticleEditorWorld*)mpEditorWorld)->AddEmitter();
 	mpWEmitters->Update(0);
 	mpWEmitters->SelectEntry(0);
+	SyncViewportToolbar();
 }
 
 //--------------------------------------------------------------------
@@ -195,6 +227,7 @@ void cParticleEditor::OnPostWorldLoad()
 {
 	mpWEmitters->Update(0);
 	mpWEmitters->SelectEntry(0);
+	SyncViewportToolbar();
 }
 
 //--------------------------------------------------------------------
@@ -327,8 +360,10 @@ cWidgetMainMenu* cParticleEditor::CreateMainMenu()
 	// Edit menu
 	pItem = mpMainMenu->AddMenuItem(_W("Edit"));
 	mpMainMenuUndo =  pItem->AddMenuItem(_W("Undo"));
+	mpMainMenuUndo->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 	mpMainMenuUndo->AddShortcut(eKeyModifier_Ctrl, eKey_Z);
 	mpMainMenuRedo = pItem->AddMenuItem(_W("Redo"));
+	mpMainMenuRedo->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 	mpMainMenuRedo->AddShortcut(eKeyModifier_Ctrl, eKey_Y);
 	pItem->AddSeparator();
 	mpMainMenuOptions = pItem->AddMenuItem(_W("Options"));
@@ -356,17 +391,18 @@ cWidgetMainMenu* cParticleEditor::CreateMainMenu()
 void cParticleEditor::SetUpWindowAreas()
 {
 	float fTop = mfTopOffset + mpMainMenu->GetSize().y + 3;
+	const float kVPBarH = 34.0f;
 	if(mbToolhubManaged)
 	{
-		SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(516, fTop, 1));
+		SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(516, fTop + kVPBarH + 2.0f, 1));
 		float fW = mvScreenSize.x - 520;
-		float fH = mvScreenSize.y - fTop - 6;
-		SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(fW > 320 ? fW : 320, fH > 320 ? fH : 320));
+		float fH = mvScreenSize.y - (fTop + kVPBarH + 2.0f) - 6;
+		SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(fW > 320 ? fW : 320, fH > 260 ? fH : 260));
 	}
 	else
 	{
-		SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(512, fTop, 1));
-		SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(512));
+		SetLayoutVec3f(eLayoutVec3_ViewportAreaPos, cVector3f(512, fTop + kVPBarH + 2.0f, 1));
+		SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(512, 512 - kVPBarH));
 	}
 }
 
@@ -414,10 +450,238 @@ void cParticleEditor::ResizeViewports()
 
 void cParticleEditor::OnResizeLayout()
 {
-	// Keep emitter list and params panel sized cleanly for current virtual height
+	// Keep emitter list, params panel, and viewport playback bar sized cleanly
 	if(mpWEmitters)
 		mpWEmitters->UpdateLayoutForScreenSize();
+	LayoutViewportToolbar();
 }
+
+void cParticleEditor::CreateViewportToolbar()
+{
+	if(mpVPBarFrame != NULL || mpSet == NULL) return;
+
+	mpVPBarFrame = mpSet->CreateWidgetFrame(cVector3f(516, 29.0f, 2.0f), cVector2f(600, 34), true, mpBGFrame);
+	mpVPBarFrame->SetDrawBackground(true);
+
+	auto SetBtnIcon = [&](cWidgetButton* apBtn, const char* asName)
+	{
+		if(apBtn == NULL || mpEngine == NULL) return;
+		if(cGuiGfxElement* pGfx = cToolhubTheme::LoadHiDpiIcon(mpEngine, asName, cVector2f(13.0f, 13.0f)))
+			apBtn->SetImage(pGfx, false);
+	};
+
+	float fX = 5.0f;
+	const float fY = 5.0f;
+	const float fH = 24.0f;
+
+	mpBtnReplay = mpSet->CreateWidgetButton(cVector3f(fX, fY, 1.0f), cVector2f(62, fH), _W("Replay"), mpVPBarFrame, false);
+	SetBtnIcon(mpBtnReplay, "ui_reload");
+	mpBtnReplay->SetToolTip(_W("Restart particle system from t=0 (Space)"));
+	mpBtnReplay->SetToolTipEnabled(true);
+	mpBtnReplay->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(VPBar_ButtonPressed));
+	fX += 65.0f;
+
+	mpBtnPause = mpSet->CreateWidgetButton(cVector3f(fX, fY, 1.0f), cVector2f(54, fH), _W("Pause"), mpVPBarFrame, true);
+	mpBtnPause->SetToolTip(_W("Freeze / Resume particles in mid-air"));
+	mpBtnPause->SetToolTipEnabled(true);
+	mpBtnPause->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(VPBar_ButtonPressed));
+	fX += 58.0f;
+
+	static const wchar_t* kSpeedLbls[4] = { L".25x", L".5x", L"1x", L"2x" };
+	static const float kSpeedWidths[4]  = { 34.0f, 30.0f, 26.0f, 26.0f };
+	for(int i = 0; i < 4; ++i)
+	{
+		mpBtnSpeed[i] = mpSet->CreateWidgetButton(cVector3f(fX, fY, 1.0f), cVector2f(kSpeedWidths[i], fH), kSpeedLbls[i], mpVPBarFrame, true);
+		mpBtnSpeed[i]->SetUserValue(i);
+		mpBtnSpeed[i]->SetToolTip(_W("Simulation playback speed"));
+		mpBtnSpeed[i]->SetToolTipEnabled(true);
+		mpBtnSpeed[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(VPBar_ButtonPressed));
+		fX += kSpeedWidths[i] + 2.0f;
+	}
+	fX += 6.0f;
+
+	mpBtnFloor = mpSet->CreateWidgetButton(cVector3f(fX, fY, 1.0f), cVector2f(42, fH), _W("Floor"), mpVPBarFrame, true);
+	mpBtnFloor->SetToolTip(_W("Toggle preview floor plane (for bounce/collision testing)"));
+	mpBtnFloor->SetToolTipEnabled(true);
+	mpBtnFloor->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(VPBar_ButtonPressed));
+	fX += 44.0f;
+
+	mpBtnWalls = mpSet->CreateWidgetButton(cVector3f(fX, fY, 1.0f), cVector2f(42, fH), _W("Walls"), mpVPBarFrame, true);
+	mpBtnWalls->SetToolTip(_W("Toggle preview room walls"));
+	mpBtnWalls->SetToolTipEnabled(true);
+	mpBtnWalls->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(VPBar_ButtonPressed));
+	fX += 44.0f;
+
+	mpBtnLight = mpSet->CreateWidgetButton(cVector3f(fX, fY, 1.0f), cVector2f(42, fH), _W("Light"), mpVPBarFrame, true);
+	mpBtnLight->SetToolTip(_W("Toggle studio preview lighting (makes non-additive smoke/dust visible)"));
+	mpBtnLight->SetToolTipEnabled(true);
+	mpBtnLight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(VPBar_ButtonPressed));
+	fX += 44.0f;
+
+	mpBtnOrbit = mpSet->CreateWidgetButton(cVector3f(fX, fY, 1.0f), cVector2f(42, fH), _W("Orbit"), mpVPBarFrame, true);
+	mpBtnOrbit->SetToolTip(_W("Orbit emitter in a circle to preview moving trails & World vs Local coords"));
+	mpBtnOrbit->SetToolTipEnabled(true);
+	mpBtnOrbit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(VPBar_ButtonPressed));
+	fX += 46.0f;
+
+	mpLblBG = mpSet->CreateWidgetLabel(cVector3f(fX, 9.0f, 1.0f), cVector2f(22, 16), _W("BG:"), mpVPBarFrame);
+	mpLblBG->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
+	fX += 22.0f;
+
+	mpBGColorSwatch = mpSet->CreateWidgetFrame(cVector3f(fX, 7.0f, 1.0f), cVector2f(24, 20), true, mpVPBarFrame);
+	mpBGColorSwatch->SetDrawBackground(true);
+	mpBGColorSwatch->SetToolTip(_W("Click to pick custom viewport background color"));
+	mpBGColorSwatch->SetToolTipEnabled(true);
+	mpBGColorSwatch->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(VPBar_BGSwatchClicked));
+	fX += 28.0f;
+
+	mpLblStats = mpSet->CreateWidgetLabel(cVector3f(fX, 9.0f, 1.0f), cVector2f(140, 16), _W("Particles: 0"), mpVPBarFrame);
+	mpLblStats->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
+	mpLblStats->SetTextAlign(eFontAlign_Right);
+
+	LayoutViewportToolbar();
+	SyncViewportToolbar();
+}
+
+void cParticleEditor::LayoutViewportToolbar()
+{
+	if(mpVPBarFrame == NULL) return;
+
+	// mpVPBarFrame is a child of mpBGFrame (which already sits at y = mfTopOffset), so use local Y directly!
+	float fTop = (mpMainMenu ? mpMainMenu->GetSize().y : 26.0f) + 3.0f;
+	float fBarX = mbToolhubManaged ? 516.0f : 512.0f;
+	float fBarW = mbToolhubManaged ? cMath::Max(320.0f, mvScreenSize.x - 520.0f) : 512.0f;
+	mpVPBarFrame->SetPosition(cVector3f(fBarX, fTop, 2.0f));
+	mpVPBarFrame->SetSize(cVector2f(fBarW, 34.0f));
+
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	mpVPBarFrame->SetBackGroundColor(pal.mHeaderBar);
+	if(mpLblBG) mpLblBG->SetDefaultFontColor(pal.mTextMuted);
+	if(mpLblStats) mpLblStats->SetDefaultFontColor(pal.mAccentBright);
+
+	if(mpLblStats && mpBGColorSwatch)
+	{
+		float fRightEdge = mpBGColorSwatch->GetLocalPosition().x + mpBGColorSwatch->GetSize().x + 8.0f;
+		float fAvail = fBarW - fRightEdge - 8.0f;
+		if(fAvail >= 72.0f)
+		{
+			mpLblStats->SetVisible(true);
+			mpLblStats->SetPosition(cVector3f(fRightEdge, 9.0f, 1.0f));
+			mpLblStats->SetSize(cVector2f(fAvail, 16.0f));
+		}
+		else
+		{
+			mpLblStats->SetVisible(false);
+		}
+	}
+}
+
+void cParticleEditor::SyncViewportToolbar()
+{
+	cParticleEditorWorld* pWorld = (cParticleEditorWorld*)mpEditorWorld;
+	if(pWorld == NULL || mpVPBarFrame == NULL) return;
+
+	if(mpBtnPause)
+	{
+		bool bP = pWorld->GetPaused();
+		mpBtnPause->SetPressed(bP, false);
+		mpBtnPause->SetText(bP ? _W("Resume") : _W("Pause"));
+	}
+
+	static const float kSpeeds[4] = { 0.25f, 0.5f, 1.0f, 2.0f };
+	float fSpd = pWorld->GetSimSpeed();
+	for(int i = 0; i < 4; ++i)
+	{
+		if(mpBtnSpeed[i])
+			mpBtnSpeed[i]->SetPressed(cMath::Abs(fSpd - kSpeeds[i]) < 0.05f, false);
+	}
+
+	if(mpBtnFloor) mpBtnFloor->SetPressed(pWorld->GetShowFloor(), false);
+	if(mpBtnWalls) mpBtnWalls->SetPressed(pWorld->GetShowWalls(), false);
+	if(mpBtnLight) mpBtnLight->SetPressed(pWorld->GetShowPreviewLight(), false);
+	if(mpBtnOrbit) mpBtnOrbit->SetPressed(pWorld->GetOrbitMotion(), false);
+	if(mpBGColorSwatch) mpBGColorSwatch->SetBackGroundColor(pWorld->GetBGColor());
+}
+
+bool cParticleEditor::VPBar_ButtonPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	cParticleEditorWorld* pWorld = (cParticleEditorWorld*)mpEditorWorld;
+	if(pWorld == NULL) return true;
+
+	if(apWidget == mpBtnReplay)
+	{
+		pWorld->RestartParticleSystem();
+	}
+	else if(apWidget == mpBtnPause)
+	{
+		pWorld->SetPaused(!pWorld->GetPaused());
+	}
+	else if(apWidget == mpBtnFloor)
+	{
+		pWorld->SetShowFloor(!pWorld->GetShowFloor());
+	}
+	else if(apWidget == mpBtnWalls)
+	{
+		pWorld->SetShowWalls(!pWorld->GetShowWalls());
+	}
+	else if(apWidget == mpBtnLight)
+	{
+		pWorld->SetShowPreviewLight(!pWorld->GetShowPreviewLight());
+	}
+	else if(apWidget == mpBtnOrbit)
+	{
+		pWorld->SetOrbitMotion(!pWorld->GetOrbitMotion());
+	}
+	else
+	{
+		static const float kSpeeds[4] = { 0.25f, 0.5f, 1.0f, 2.0f };
+		for(int i = 0; i < 4; ++i)
+		{
+			if(apWidget == mpBtnSpeed[i])
+			{
+				pWorld->SetSimSpeed(kSpeeds[i]);
+				break;
+			}
+		}
+	}
+
+	UpdateMenu();
+	SyncViewportToolbar();
+	if(mpSet) mpSet->SetFocusedWidget(NULL);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cParticleEditor, VPBar_ButtonPressed);
+
+bool cParticleEditor::VPBar_BGSwatchClicked(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
+	cParticleEditorWorld* pWorld = (cParticleEditorWorld*)mpEditorWorld;
+	if(pWorld == NULL || mpSet == NULL) return true;
+
+	mBGColorPicker = pWorld->GetBGColor();
+	mBGColorPicker.a = 1.0f;
+	cVector2f vScreen = mpSet->GetVirtualSize();
+	cVector3f vPos = apWidget->GetGlobalPosition() + cVector3f(-160.0f, 28.0f, 30.0f);
+	vPos.x = cMath::Clamp(vPos.x, 8.0f, cMath::Max(8.0f, vScreen.x - 438.0f));
+	vPos.y = cMath::Clamp(vPos.y, 8.0f, cMath::Max(8.0f, vScreen.y - 388.0f));
+	mpSet->CreatePopUpColorPicker(&mBGColorPicker, vPos, this, kGuiCallback(BGColorPicker_Callback));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cParticleEditor, VPBar_BGSwatchClicked);
+
+bool cParticleEditor::BGColorPicker_Callback(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	cParticleEditorWorld* pWorld = (cParticleEditorWorld*)mpEditorWorld;
+	if(pWorld)
+	{
+		mBGColorPicker.a = 1.0f;
+		pWorld->SetBGColor(mBGColorPicker);
+		UpdateMenu();
+		SyncViewportToolbar();
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cParticleEditor, BGColorPicker_Callback);
 
 void cParticleEditor::OnInitLayout()
 {
@@ -431,6 +695,7 @@ void cParticleEditor::OnInitLayout()
 	mpWEmitters->SetActive(true);
 	AddWindow(mpWEmitters);
 
+	CreateViewportToolbar();
 	UpdateMenu();
 }
 
@@ -444,6 +709,45 @@ void cParticleEditor::OnSetUpDirectories()
 
 void cParticleEditor::OnUpdate(float afTimeStep)
 {
+	cParticleEditorWorld* pWorld = (cParticleEditorWorld*)mpEditorWorld;
+	if(pWorld == NULL) return;
+
+	pWorld->StepSimulation(afTimeStep);
+
+	// Spacebar = instant Replay when active and not typing in a text box or using a popup (like Color Picker)
+	if(mbEditorActive && mpEngine && mpSet && !GetFlags(eEditorFlag_PopUpActive) && !mpSet->PopUpIsActive())
+	{
+		iWidget* pFoc = mpSet->GetFocusedWidget();
+		bool bTyping = (pFoc != NULL && pFoc->GetType() == eWidgetType_TextBox);
+		bool bSpace = mpEngine->GetInput()->GetKeyboard()->KeyIsDown(eKey_Space);
+		if(bSpace && !mbSpaceWasDown && !bTyping)
+		{
+			pWorld->RestartParticleSystem();
+			SyncViewportToolbar();
+		}
+		mbSpaceWasDown = bSpace;
+	}
+	else
+	{
+		mbSpaceWasDown = false;
+	}
+
+	// Update live active particle counter ~6 times/sec
+	mfStatsTimer += afTimeStep;
+	if(mfStatsTimer >= 0.16f)
+	{
+		mfStatsTimer = 0.0f;
+		if(mpLblStats && mpLblStats->IsVisible())
+		{
+			int lP = pWorld->GetActiveParticleCount();
+			int lE = (int)pWorld->GetEntities().size();
+			char buf[64];
+			snprintf(buf, sizeof(buf), "Particles: %d  (%d em)", lP, lE);
+			mpLblStats->SetText(cString::To16Char(buf));
+		}
+		if(mpBGColorSwatch)
+			mpBGColorSwatch->SetBackGroundColor(pWorld->GetBGColor());
+	}
 }
 
 //--------------------------------------------------------------------

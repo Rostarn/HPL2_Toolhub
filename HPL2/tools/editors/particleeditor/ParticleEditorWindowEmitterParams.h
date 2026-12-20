@@ -50,7 +50,17 @@ protected:
 
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
+	bool SizeCurve_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SizeCurve_OnDraw);
+
+	bool ColorGrad_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ColorGrad_OnDraw);
+
 	cWidgetTabFrame* mpTFCategories;
+	cWidgetFrame* mpSizeCurveFrame;
+	cWidgetFrame* mpColorGradFrame;
+	cGuiGfxElement* mpWhiteGfx;
+	cGuiGfxElement* mpCircleGfx;
 
 	cEditorInputText* mpInpName;
 	cEditorInputNumber* mpInpMaxParticles;

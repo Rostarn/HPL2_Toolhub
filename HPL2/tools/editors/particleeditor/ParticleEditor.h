@@ -60,11 +60,25 @@ public:
 	void ViewportMouseDown(cEditorWindowViewport* apViewport, int alButtons){}
 	void ViewportMouseUp(cEditorWindowViewport* apViewport, int alButtons){}
 
+	void SyncViewportToolbar();
+
 protected:
 	///////////////////////////
 	// Own functions
 	bool MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(MainMenu_ItemClick);
+
+	bool VPBar_ButtonPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(VPBar_ButtonPressed);
+
+	bool VPBar_BGSwatchClicked(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(VPBar_BGSwatchClicked);
+
+	bool BGColorPicker_Callback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BGColorPicker_Callback);
+
+	void CreateViewportToolbar();
+	void LayoutViewportToolbar();
 
 	void OnNew();
 	void OnPostWorldLoad();
@@ -128,6 +142,22 @@ protected:
 	// Some windows
 	cEditorWindowOptions* mpWindowOptions;
 	cParticleEditorWindowEmitters* mpWEmitters;
+
+	// Viewport Playback & Environment Toolbar
+	cWidgetFrame* mpVPBarFrame;
+	cWidgetButton* mpBtnReplay;
+	cWidgetButton* mpBtnPause;
+	cWidgetButton* mpBtnSpeed[4];
+	cWidgetButton* mpBtnFloor;
+	cWidgetButton* mpBtnWalls;
+	cWidgetButton* mpBtnLight;
+	cWidgetButton* mpBtnOrbit;
+	cWidgetLabel* mpLblBG;
+	cWidgetFrame* mpBGColorSwatch;
+	cWidgetLabel* mpLblStats;
+	cColor mBGColorPicker;
+	float mfStatsTimer;
+	bool mbSpaceWasDown;
 
 	///////////////////////
 	// Config stuff

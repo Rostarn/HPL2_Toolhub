@@ -48,6 +48,7 @@ protected:
 	bool Button_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Button_OnPressed);
 
+	void UpdateMuteSoloButtons();
 
 	cParticleEditorWindowEmitterParams* mpWEmitterParams;
 
@@ -58,6 +59,12 @@ protected:
 	cWidgetButton* mpBNewEmitter;
 	cWidgetButton* mpBCopyEmitter;
 	cWidgetButton* mpBDeleteEmitter;
+	cWidgetButton* mpBMuteEmitter;
+	cWidgetButton* mpBSoloEmitter;
+
+	cWidgetLabel* mpLblPresets;
+	cWidgetComboBox* mpCmbPresets;
+	cWidgetButton* mpBLoadPreset;
 };
 
 //-------------------------------------------------------------

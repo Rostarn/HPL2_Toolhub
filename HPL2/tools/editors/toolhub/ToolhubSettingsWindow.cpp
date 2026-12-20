@@ -24,6 +24,21 @@ namespace
 {
 	static const int kMinFontSize = 11;
 	static const int kMaxFontSize = 22;
+	static const int kFpsPresets[] = { 0, 30, 60, 90, 120, 144 };
+	static const int kFpsPresetCount = 6;
+
+	struct cDevResPreset { int mlW; int mlH; const wchar_t* mpLabel; };
+	static const cDevResPreset kDevResPresets[] = {
+		{ 800,  600,  L"800 x 600" },
+		{ 1024, 768,  L"1024 x 768" },
+		{ 1280, 720,  L"1280 x 720 (HD)" },
+		{ 1280, 800,  L"1280 x 800" },
+		{ 1366, 768,  L"1366 x 768" },
+		{ 1600, 900,  L"1600 x 900" },
+		{ 1920, 1080, L"1920 x 1080 (FHD)" },
+		{ 2560, 1440, L"2560 x 1440 (QHD)" }
+	};
+	static const int kDevResPresetCount = 8;
 }
 
 //--------------------------------------------------------------------
@@ -65,6 +80,12 @@ cToolhubSettingsWindow::cToolhubSettingsWindow(cToolhubApp* apApp, cGuiSet* apSe
 	mpChkLineNumbers = NULL;
 	mpChkAutoSync = NULL;
 
+	mpLblSecPerf = NULL;
+	mpDivPerf = NULL;
+	mpCmbMaxFPS = NULL;
+	mpChkVsync = NULL;
+	mpCmbDevRes = NULL;
+
 	mpDivFooter = NULL;
 	mpBtnReset = NULL;
 	mpLblFooterStatus = NULL;
@@ -97,7 +118,7 @@ void cToolhubSettingsWindow::BuildUI()
 	if(mpSet == NULL) return;
 
 	const float fWinW = 504.0f;
-	const float fWinH = 524.0f;
+	const float fWinH = 600.0f;
 	const float fPadX = 16.0f;
 	const float fLabelW = 114.0f;
 	const float fCtrlX = fPadX + fLabelW + 8.0f;
@@ -285,6 +306,45 @@ void cToolhubSettingsWindow::BuildUI()
 
 	mpChkAutoSync = mpSet->CreateWidgetCheckBox(cVector3f(fPadX, fY, 1.0f), cVector2f(fWinW - fPadX * 2, 20.0f), _W("Auto-open matching .hps when loading a .map in Level Editor"), mpWindow);
 	mpChkAutoSync->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(AutoSync_Changed));
+	fY += 26.0f;
+
+	// ================================================================
+	// Section 3: Performance & Dev Mode
+	// ================================================================
+	mpLblSecPerf = mpSet->CreateWidgetLabel(cVector3f(fPadX, fY, 1.0f), cVector2f(fWinW - fPadX * 2, 18.0f), _W("PERFORMANCE & DEV MODE"), mpWindow);
+	mpLblSecPerf->SetDefaultFontSize(cVector2f(12.5f, 12.5f));
+	fY += 18.0f;
+
+	mpDivPerf = mpSet->CreateWidgetFrame(cVector3f(fPadX, fY, 1.0f), cVector2f(fWinW - fPadX * 2, 1.0f), false, mpWindow);
+	mpDivPerf->SetDrawBackground(true);
+	fY += 10.0f;
+
+	mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("FPS Limit:"), mpWindow);
+	mpCmbMaxFPS = mpSet->CreateWidgetComboBox(cVector3f(fCtrlX, fY, 1.0f), cVector2f(126.0f, 24.0f), _W(""), mpWindow);
+	mpCmbMaxFPS->AddItem(_W("Unlimited"));
+	mpCmbMaxFPS->AddItem(_W("30 FPS"));
+	mpCmbMaxFPS->AddItem(_W("60 FPS"));
+	mpCmbMaxFPS->AddItem(_W("90 FPS"));
+	mpCmbMaxFPS->AddItem(_W("120 FPS"));
+	mpCmbMaxFPS->AddItem(_W("144 FPS"));
+	mpCmbMaxFPS->SetToolTip(_W("Cap editor framerate to keep GPU usage low and prevent coil whine"));
+	mpCmbMaxFPS->SetToolTipEnabled(true);
+	mpCmbMaxFPS->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(MaxFPSCombo_Changed));
+
+	mpChkVsync = mpSet->CreateWidgetCheckBox(cVector3f(fCtrlX + 144.0f, fY + 3.0f, 1.0f), cVector2f(fCtrlW - 144.0f, 20.0f), _W("Enable VSync"), mpWindow);
+	mpChkVsync->SetToolTip(_W("Synchronize frame swaps with your monitor refresh rate"));
+	mpChkVsync->SetToolTipEnabled(true);
+	mpChkVsync->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(Vsync_Changed));
+	fY += 30.0f;
+
+	mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("Dev Resolution:"), mpWindow);
+	mpCmbDevRes = mpSet->CreateWidgetComboBox(cVector3f(fCtrlX, fY, 1.0f), cVector2f(fCtrlW, 24.0f), _W(""), mpWindow);
+	for(int i = 0; i < kDevResPresetCount; ++i)
+		mpCmbDevRes->AddItem(kDevResPresets[i].mpLabel);
+	mpCmbDevRes->SetMaxShownItems(8);
+	mpCmbDevRes->SetToolTip(_W("Windowed resolution used when launching maps in Amnesia Dev Mode from Project Overview"));
+	mpCmbDevRes->SetToolTipEnabled(true);
+	mpCmbDevRes->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(DevResCombo_Changed));
 
 	// ================================================================
 	// Footer
@@ -376,6 +436,32 @@ void cToolhubSettingsWindow::RefreshFromApp()
 	if(mpChkAutoSync)
 		mpChkAutoSync->SetChecked(mpApp->GetScriptAutoSyncMap(), false);
 
+	if(mpCmbMaxFPS)
+	{
+		int lMax = mpApp->GetMaxFPS();
+		int lIdx = 0;
+		for(int i = 0; i < kFpsPresetCount; ++i)
+		{
+			if(kFpsPresets[i] == lMax) { lIdx = i; break; }
+		}
+		mpCmbMaxFPS->SetSelectedItem(lIdx, false, false);
+	}
+
+	if(mpChkVsync)
+		mpChkVsync->SetChecked(mpApp->GetVsync(), false);
+
+	if(mpCmbDevRes)
+	{
+		int lW = mpApp->GetDevModeWidth();
+		int lH = mpApp->GetDevModeHeight();
+		int lIdx = 2; // default 1280 x 720
+		for(int i = 0; i < kDevResPresetCount; ++i)
+		{
+			if(kDevResPresets[i].mlW == lW && kDevResPresets[i].mlH == lH) { lIdx = i; break; }
+		}
+		mpCmbDevRes->SetSelectedItem(lIdx, false, false);
+	}
+
 	mbSyncing = false;
 
 	UpdateThemeVisuals();
@@ -393,6 +479,8 @@ void cToolhubSettingsWindow::UpdateThemeVisuals()
 	if(mpLblSwatchHint)    mpLblSwatchHint->SetDefaultFontColor(pal.mTextMuted);
 	if(mpLblSecScript)     mpLblSecScript->SetDefaultFontColor(pal.mAccent);
 	if(mpDivScript)        mpDivScript->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpLblSecPerf)       mpLblSecPerf->SetDefaultFontColor(pal.mAccent);
+	if(mpDivPerf)          mpDivPerf->SetBackGroundColor(pal.mBorderSubtle);
 	if(mpDivFooter)        mpDivFooter->SetBackGroundColor(pal.mBorderSubtle);
 
 	int lCurThemeIdx = mpApp ? mpApp->GetThemeIndex() : cToolhubTheme::GetActiveThemeIndex();
@@ -532,6 +620,45 @@ bool cToolhubSettingsWindow::AutoSync_Changed(iWidget* apWidget, const cGuiMessa
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutoSync_Changed);
+
+bool cToolhubSettingsWindow::MaxFPSCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	int lIdx = aData.mlVal;
+	if(lIdx >= 0 && lIdx < kFpsPresetCount)
+	{
+		mpApp->SetMaxFPS(kFpsPresets[lIdx]);
+		if(kFpsPresets[lIdx] > 0)
+			SetFooterStatus(_W("FPS cap set to ") + cString::ToStringW(kFpsPresets[lIdx]) + _W(" FPS"));
+		else
+			SetFooterStatus(_W("FPS cap set to Unlimited"));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, MaxFPSCombo_Changed);
+
+bool cToolhubSettingsWindow::Vsync_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	bool bOn = mpChkVsync->IsChecked();
+	mpApp->SetVsync(bOn);
+	SetFooterStatus(bOn ? _W("VSync enabled") : _W("VSync disabled"));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, Vsync_Changed);
+
+bool cToolhubSettingsWindow::DevResCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	int lIdx = aData.mlVal;
+	if(lIdx >= 0 && lIdx < kDevResPresetCount)
+	{
+		mpApp->SetDevModeResolution(kDevResPresets[lIdx].mlW, kDevResPresets[lIdx].mlH);
+		SetFooterStatus(_W("Dev Mode resolution: ") + tWString(kDevResPresets[lIdx].mpLabel));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, DevResCombo_Changed);
 
 bool cToolhubSettingsWindow::Swatch_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
 {

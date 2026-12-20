@@ -39,6 +39,9 @@ class iEntitySelector;
 
 class cEditorActionCompoundAction;
 class cEntityWrapperTypeCompoundObject;
+class cEntityWrapperEntity;
+class iEntityWrapperLight;
+class cEntitySelectorLampLight;
 
 //---------------------------------------------------------------------------
 
@@ -150,6 +153,7 @@ public:
 	iEditorAction* CreateDeleteEntitiesAction(const tIntList& alstEntityIDs);
 	iEditorAction* CreateCloneEntitiesAction(const tIntList& alstEntityIDs);
 	iEditorAction* CreateCompoundObjectAction();
+	iEditorAction* CreateSnapToSurfaceAction(const tIntList& alstEntityIDs);
 
 	cEditorActionCompoundAction* BeginCompoundAction();
 	cEditorActionCompoundAction* GetCurrentCompoundAction();
@@ -172,6 +176,20 @@ public:
 
 	eSelectActionType GetSelectActionType();
 
+	// Floating Lamp -> PointLight viewport quick-connector & interactive height placement
+	bool OnViewportMouseWheel(int alDelta, bool abCtrl, bool abShift);
+	bool OnEscapePressed();
+	bool IsLampConnectModeActive() const { return mbLampConnectMode; }
+	bool IsLampPlaceLightModeActive() const { return mbLampPlaceMode; }
+	void StartLampConnectMode();
+	void StopLampConnectMode();
+	void ApplyLampLightConnection(iEntityWrapperLight* apLight);
+	void CreateAndConnectPointLightForLamp();
+	void StartLampPlaceLightMode();
+	void ConfirmLampPlaceLightMode();
+	void CancelLampPlaceLightMode();
+	cEntityWrapperEntity* GetSelectedLamp() const;
+
 	cVector3f mvRayStart;
 	cVector3f mvRayEnd;
 
@@ -181,6 +199,22 @@ protected:
 	iEditorWindow* CreateSpecificWindow();
 	
 	void OnSetCurrent(bool abX);
+
+	void EnsureLampConnectWidgets();
+	void HideLampConnectWidgets();
+	void UpdateLampConnectOverlay();
+	void UpdateLampPlaceLightMode();
+	cVector3f ComputeSmartLampLightPos(cEntityWrapperEntity* apLamp, cEditorWindowViewport* apViewport) const;
+	void DrawLampConnectionOverlay(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions);
+
+	bool LampConnectButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(LampConnectButton_Pressed);
+
+	bool LampCreateLightButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(LampCreateLightButton_Pressed);
+
+	bool LampClearButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(LampClearButton_Pressed);
 
 	////////////////////////////////////////
 	// Data
@@ -212,6 +246,31 @@ protected:
 	cEntityWrapperTypeCompoundObject* mpType;
 
 	tVector3fVec mvTriangle;
+
+	// Floating Lamp -> PointLight connector state
+	bool mbLampConnectMode;
+	int mlLampConnectEntityID;
+	cEntitySelectorLampLight* mpLampLightSelector;
+	cWidgetButton* mpBtnLampConnect;
+	cWidgetButton* mpBtnLampCreateLight;
+	cWidgetButton* mpBtnLampClear;
+	cGuiGfxElement* mpGfxLampConnectIcon;
+
+	// Interactive Lamp PointLight vertical placement state
+	bool mbLampPlaceMode;
+	bool mbLampPlaceIgnoreNextMouseUp;
+	bool mbLampPlaceHasMouseRef;
+	cEditorWindowViewport* mpLampPlaceLastViewport;
+	int mlLampPlaceEntityID;
+	cVector3f mvLampPlacePos;
+	float mfLampPlaceDefaultY;
+	float mfLampPlaceLampMinY;
+	float mfLampPlaceLampMaxY;
+	float mfLampPlaceRadius;
+	float mfLampPlaceLastRayY;
+	float mfLampPlaceLastMouseY;
+	bool mbLampPlaceRadiusKeyHeld;
+	cLightPoint* mpLampPlacePreviewLight;
 };
 
 
@@ -288,6 +347,30 @@ protected:
 
 	void* mpMouseOverCallbackObject;
 	tGuiCallbackFunc mpMouseOverCallback;
+};
+
+//---------------------------------------------------------------------------
+
+class cEntitySelectorLampLight : public iEntitySelector
+{
+public:
+	cEntitySelectorLampLight(cEditorEditModeSelect* apEditMode);
+	~cEntitySelectorLampLight();
+
+	bool OnViewportMouseDown();
+	bool OnViewportMouseUp();
+	void OnEditorUpdate();
+	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions);
+	void OnSetCurrent(bool abX);
+	void Reset();
+
+	iEntityWrapperLight* GetHoveredLight() const { return mpHoveredLight; }
+
+protected:
+	iEntityWrapperLight* PickLightUnderCursor(cEditorWindowViewport* apViewport);
+
+	iEntityWrapperLight* mpHoveredLight;
+	cUIPickFilter* mpFilter;
 };
 
 //---------------------------------------------------------------------------

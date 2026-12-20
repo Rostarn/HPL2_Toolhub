@@ -2453,8 +2453,22 @@ namespace hpl {
 	{	
 		if(HasFocus() && mbDrawMouse && mpGfxCurrentPointer)
 		{
-			DrawGfx(mpGfxCurrentPointer,cVector3f(mvMousePos.x,mvMousePos.y, mfMouseZ),
-				mpGfxCurrentPointer->GetImageSize(),cColor(1,1));
+			bool bUseHardwareCursor = false;
+			if(mpSkin && mpSkin->IsModernDarkTheme() && mpGraphics && mpGraphics->GetLowLevel())
+			{
+				cGuiGfxElement* pNormalPtr = mpSkin->GetGfx(eGuiSkinGfx_PointerNormal);
+				if(mpGfxCurrentPointer == pNormalPtr)
+					bUseHardwareCursor = true;
+			}
+
+			if(mpGraphics && mpGraphics->GetLowLevel())
+				mpGraphics->GetLowLevel()->ShowCursor(bUseHardwareCursor);
+
+			if(!bUseHardwareCursor)
+			{
+				DrawGfx(mpGfxCurrentPointer,cVector3f(mvMousePos.x,mvMousePos.y, mfMouseZ),
+					mpGfxCurrentPointer->GetImageSize(),cColor(1,1));
+			}
 		}
 		
 		return true;

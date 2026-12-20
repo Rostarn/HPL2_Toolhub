@@ -502,12 +502,12 @@ namespace hpl {
 		OpenClipboard(NULL);
 
 		HGLOBAL clipbuffer = GetClipboardData(CF_UNICODETEXT);
-
-		wchar_t *pBuffer = (wchar_t*)GlobalLock(clipbuffer);
-
-		if(pBuffer != NULL) sText = pBuffer;
-
-		GlobalUnlock(clipbuffer); 
+		if(clipbuffer != NULL)
+		{
+			wchar_t *pBuffer = (wchar_t*)GlobalLock(clipbuffer);
+			if(pBuffer != NULL) sText = pBuffer;
+			GlobalUnlock(clipbuffer);
+		}
 
 		CloseClipboard();
 

@@ -126,6 +126,9 @@ public:
 	const tWStringVec& GetStaticObjectExtraDirs() { return mvExtraSODirs; }
 	const tWStringVec& GetEntityExtraDirs() { return mvExtraEntDirs; }
 
+	bool SupportsReplaceAsset() const { return true; }
+	void ShowReplaceAssetWindow();
+
 protected:
 	///////////////////////////
 	// Own functions
@@ -193,11 +196,15 @@ protected:
 	cWidgetMenuItem* mpMainMenuRedo;
 	cWidgetMenuItem* mpMainMenuDelete;
 	cWidgetMenuItem* mpMainMenuClone;
+	cWidgetMenuItem* mpMainMenuCompound;
+	cWidgetMenuItem* mpMainMenuSnapToFloor;
 	cWidgetMenuItem* mpMainMenuSearch;
+	cWidgetMenuItem* mpMainMenuReplaceAsset;
 	cWidgetMenuItem* mpMainMenuGroup;
 	cWidgetMenuItem* mpMainMenuLevelSettings;
+	cWidgetMenuItem* mpMainMenuSoundDesigner;
+	cWidgetMenuItem* mpMainMenuFullbright;
 	cWidgetMenuItem* mpMainMenuOptions;
-	cWidgetMenuItem* mpMainMenuCompound;
 
 
 	

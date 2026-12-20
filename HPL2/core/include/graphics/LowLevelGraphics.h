@@ -72,6 +72,8 @@ namespace hpl {
 
         virtual void SetWindowCaption(const tString& asName)=0;
 
+        virtual void SetWindowIcon(cBitmap* apBitmap) {}
+
         virtual bool GetWindowMouseFocus()=0;
 
         virtual bool GetWindowInputFocus()=0;

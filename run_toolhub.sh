@@ -33,13 +33,44 @@ while [ $# -gt 0 ]; do
             GAMEDIR_ARG="${1#*=}"
             shift
             ;;
+        --install-shortcut)
+            ICON_PATH="$SCRIPT_DIR/assets/icons/hpl2_toolhub_icon.png"
+            APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+            mkdir -p "$APPS_DIR"
+            DESKTOP_CONTENT="[Desktop Entry]
+Type=Application
+Version=1.0
+Name=HPL2 Toolhub
+GenericName=Amnesia Studio Suite
+Comment=Unified 7-Tab Studio Editor for Amnesia: The Dark Descent
+Exec=\"$SCRIPT_DIR/run_toolhub.sh\"
+Path=$SCRIPT_DIR
+Icon=$ICON_PATH
+Terminal=false
+Categories=Development;Game;Graphics;3DGraphics;
+StartupWMClass=HPL2_Toolhub.bin.x86_64
+Keywords=Amnesia;HPL2;LevelEditor;ModelEditor;Modding;"
+            printf '%s\n' "$DESKTOP_CONTENT" > "$APPS_DIR/HPL2_Toolhub.desktop"
+            chmod +x "$APPS_DIR/HPL2_Toolhub.desktop"
+            printf '%s\n' "$DESKTOP_CONTENT" > "$SCRIPT_DIR/HPL2_Toolhub.desktop"
+            chmod +x "$SCRIPT_DIR/HPL2_Toolhub.desktop"
+            if [ -d "$HOME/Desktop" ]; then
+                printf '%s\n' "$DESKTOP_CONTENT" > "$HOME/Desktop/HPL2_Toolhub.desktop"
+                chmod +x "$HOME/Desktop/HPL2_Toolhub.desktop"
+                echo "Installed HPL2 Toolhub shortcut to App Menu and Desktop!"
+            else
+                echo "Installed HPL2 Toolhub shortcut to App Menu ($APPS_DIR/HPL2_Toolhub.desktop)!"
+            fi
+            exit 0
+            ;;
         --help|-h)
-            echo "HPL2 Toolhub V1 Launcher"
+            echo "HPL2 Toolhub Launcher"
             echo ""
             echo "Usage: ./run_toolhub.sh [options] [toolhub args]"
             echo ""
             echo "Options:"
             echo "  -g, --gamedir <path>   Path to Amnesia: The Dark Descent folder (saved for future runs)"
+            echo "  --install-shortcut     Create Desktop & Application Menu launcher with the Toolhub icon"
             echo "  -h, --help             Show this help message"
             echo ""
             echo "You can also set AMNESIA_GAMEDIR=/path/to/amnesia in your environment."

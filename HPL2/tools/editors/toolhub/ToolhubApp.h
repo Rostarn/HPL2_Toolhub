@@ -131,6 +131,16 @@ public:
 	bool GetScriptAutoSyncMap() const { return mbScriptAutoSyncMap; }
 	void SetScriptAutoSyncMap(bool abAutoSync);
 
+	int GetMaxFPS() const { return mlMaxFPS; }
+	void SetMaxFPS(int alMaxFPS);
+
+	bool GetVsync() const { return mbVsync; }
+	void SetVsync(bool abVsync);
+
+	int GetDevModeWidth() const { return mlDevModeWidth; }
+	int GetDevModeHeight() const { return mlDevModeHeight; }
+	void SetDevModeResolution(int alWidth, int alHeight);
+
 	void ResetPreferencesToDefaults();
 
 	// iUpdateable overrides
@@ -151,7 +161,9 @@ public:
 	void OnEditorFileChanged(iEditorBase* apEditor, const tWString& asFilename);
 	iEditorBase* GetToolhubEditor(int alTabIdx);
 	void OpenFileInToolhub(const tWString& asFilename);
+	void FocusEntityInLevelEditor(const tString& asEntityName);
 	tString GetToolhubVersion() const;
+	void GetDevModeResolution(int& alWidth, int& alHeight) const;
 	cGuiGfxElement* LoadEditorIcon(const tString& asLegacyTga, const cVector2f& avDisplaySize, const cVector3f& avOffset=0);
 
 	static const float kfTabBarHeight;
@@ -168,7 +180,9 @@ protected:
 	void ApplyThemeToTabBar(int alTabIdx);
 	void ApplyThemeToAllEditors();
 	void ApplyScriptPreferencesToEditor();
+	void ApplyPerformanceSettings();
 	void ProcessPendingOpenFile();
+	void ProcessPendingFocusEntity();
 	void CloseSettingsWindowNow();
 	void UpdateTabBarState();
 	void ApplyScreenLayoutToAllEditors();
@@ -223,6 +237,7 @@ protected:
 	tWString msLastLevelMapPath;
 	tWString msLastCustomStory;
 	tWString msPendingOpenFile;
+	tString msPendingFocusEntity;
 
 	// Persisted studio preferences
 	int mlThemeIndex;
@@ -233,6 +248,10 @@ protected:
 	int mlScriptTabSize;
 	bool mbScriptShowLineNumbers;
 	bool mbScriptAutoSyncMap;
+	int mlMaxFPS;
+	bool mbVsync;
+	int mlDevModeWidth;
+	int mlDevModeHeight;
 
 	cToolhubSettingsWindow* mpSettingsWindow;
 	bool mbPendingCloseSettings;

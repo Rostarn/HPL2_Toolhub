@@ -76,6 +76,7 @@ file(GLOB_RECURSE leveleditor_sources
     EditorWindowPrimitives.cpp
     EditorWindowSelect.cpp
     EditorWindowSoundBrowser.cpp
+    EditorWindowSoundDesigner.cpp
     EditorWindowSounds.cpp
     EditorWindowStaticObjects.cpp
     EditorWindowTextureBrowser.cpp
@@ -111,6 +112,7 @@ file(GLOB_RECURSE leveleditor_sources
     LevelEditorWindow.cpp
     LevelEditorWindowGroup.cpp
     LevelEditorWindowLevelSettings.cpp
+    LevelEditorWindowReplaceAsset.cpp
     LevelEditorWorld.cpp
     )
 
@@ -191,6 +193,7 @@ file(GLOB_RECURSE modeleditor_sources
     EditorWindowParticleSystems.cpp
     EditorWindowSelect.cpp
     EditorWindowSoundBrowser.cpp
+    EditorWindowSoundDesigner.cpp
     EditorWindowSounds.cpp
     EditorWindowTextureBrowser.cpp
     EditorWindowViewport.cpp
@@ -285,6 +288,7 @@ file(GLOB_RECURSE particleeditor_sources
     EditorWindowOptions.cpp
     EditorWindowSelect.cpp
     EditorWindowSoundBrowser.cpp
+    EditorWindowSoundDesigner.cpp
     EditorWindowTextureBrowser.cpp
     EditorWindowViewport.cpp
     EditorWorld.cpp
@@ -357,6 +361,7 @@ file(GLOB_RECURSE materialeditor_sources
     EditorWindowOptions.cpp
     EditorWindowSelect.cpp
     EditorWindowSoundBrowser.cpp
+    EditorWindowSoundDesigner.cpp
     EditorWindowTextureBrowser.cpp
     EditorWindowViewport.cpp
     EditorWorld.cpp
@@ -392,6 +397,8 @@ set(toolhub_sources
     ${materialeditor_sources}
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubTheme.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubSettingsWindow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptNodeGraph.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptNodeWorkspace.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditorWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectOverviewWindow.cpp
@@ -403,6 +410,9 @@ set(toolhub_sources
 )
 list(REMOVE_DUPLICATES toolhub_sources)
 list(FILTER toolhub_sources EXCLUDE REGEX "(LevelEditorMain|ModelEditorMain|ParticleEditorMain|MaterialEditorMain)\\.cpp$")
+if(WIN32)
+    list(APPEND toolhub_sources ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/toolhub_icon.rc)
+endif()
 
 AddToolTarget(HPL2_Toolhub
     ${toolhub_sources}

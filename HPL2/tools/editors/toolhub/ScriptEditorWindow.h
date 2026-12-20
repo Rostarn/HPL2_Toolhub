@@ -48,6 +48,8 @@ struct cScriptMapObjectEntry
 
 //--------------------------------------------------------------------
 
+class cScriptNodeWorkspace;
+
 class cScriptEditorWindow : public iEditorWindow
 {
 public:
@@ -256,6 +258,17 @@ protected:
 	bool StatusBar_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(StatusBar_MouseDown);
 
+	// Callbacks - Visual Node Mode <-> Raw HPS switch
+	void SetNodeMode(bool abNodeMode);
+	bool ModeSwitch_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ModeSwitch_OnDraw);
+
+	bool ModeSwitch_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(ModeSwitch_MouseDown);
+
+	bool NodeWorkspace_Modified(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeWorkspace_Modified);
+
 	// Callbacks - Pickers & confirmation boxes
 	bool OpenFilePicker_Callback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(OpenFilePicker_Callback);
@@ -350,7 +363,14 @@ protected:
 	cWidgetButton* mpBtnFind;
 	cWidgetButton* mpBtnFontDown;
 	cWidgetButton* mpBtnFontUp;
+	cWidgetFrame* mpToolbarSep;
+	cWidgetFrame* mpModeSwitchFrame;
 	cWidgetLabel* mpLblFilePath;
+
+	// Visual Node Workspace
+	bool mbNodeMode;
+	float mfModeSwitchAnim; // 0.0 = Nodes (left), 1.0 = Raw HPS (right)
+	cScriptNodeWorkspace* mpNodeWorkspace;
 
 	// Widgets - Find bar
 	cWidgetFrame* mpFindFrame;

@@ -103,6 +103,17 @@ void cEditorWindowEntityEditBoxParticleSystem::AddPropertySetPS(cWidgetTab* apPa
 	mpButtonPSBrowse = mpSet->CreateWidgetButton(vPos + cVector3f(125,0,0), cVector2f(20), _W("..."), apParentTab);
 	mpButtonPSBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BrowseButton_OnPressed));
 
+	mpButtonEditPS = NULL;
+	if(mpEditor->GetToolhubHost())
+	{
+		vPos.y += 30;
+		mpButtonEditPS = mpSet->CreateWidgetButton(vPos, cVector2f(148, 24), _W("Edit in Particle Editor"), apParentTab);
+		mpButtonEditPS->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
+		mpButtonEditPS->SetToolTip(_W("Open this .ps file directly in the Particle Editor tab"));
+		mpButtonEditPS->SetToolTipEnabled(true);
+		mpButtonEditPS->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(EditPSButton_OnPressed));
+	}
+
 	vPos.y += fAddFar;
 
 	mpInpColor = CreateInputColorFrame(vPos, _W("Color"), "", apParentTab);
@@ -220,6 +231,33 @@ bool cEditorWindowEntityEditBoxParticleSystem::BrowseButton_OnPressed(iWidget* a
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxParticleSystem, BrowseButton_OnPressed);
+
+//----------------------------------------------------------------------------
+
+bool cEditorWindowEntityEditBoxParticleSystem::EditPSButton_OnPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpEntity == NULL || mpEditor == NULL || mpEditor->GetToolhubHost() == NULL)
+		return true;
+
+	tString sFile = cString::ReplaceCharTo(mpEntity->GetFile(), "\\", "/");
+	if(!sFile.empty())
+	{
+		tWString sFull = cString::To16Char(sFile);
+		if(!cPlatform::FileExists(sFull))
+		{
+			tWString sWD = cString::AddSlashAtEndW(mpEditor->GetWorkingDir()) + sFull;
+			if(cPlatform::FileExists(sWD)) sFull = sWD;
+		}
+		if(!cPlatform::FileExists(sFull))
+			sFull = mpEditor->GetEngine()->GetResources()->GetFileSearcher()->GetFilePath(sFile);
+		if(!cPlatform::FileExists(sFull))
+			sFull = mpEditor->GetEngine()->GetResources()->GetFileSearcher()->GetFilePath(cString::GetFileName(sFile));
+		if(!sFull.empty() && cPlatform::FileExists(sFull))
+			mpEditor->GetToolhubHost()->OpenFileInToolhub(sFull);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxParticleSystem, EditPSButton_OnPressed);
 
 //----------------------------------------------------------------------------
 

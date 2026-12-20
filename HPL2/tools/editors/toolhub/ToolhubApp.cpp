@@ -20,6 +20,9 @@
 
 #include "ToolhubApp.h"
 #include "ToolhubTheme.h"
+#include "../common/EditorWorld.h"
+#include "../common/EditorSelection.h"
+#include "../common/EditorWindowViewport.h"
 #include "ToolhubSettingsWindow.h"
 #include "ScriptEditor.h"
 #include "ScriptEditorWindow.h"
@@ -49,7 +52,7 @@
 #include <limits.h>
 #endif
 
-#define HPL2_TOOLHUB_VERSION "1.2"
+#define HPL2_TOOLHUB_VERSION "1.3"
 #define HPL2_TOOLHUB_BUILD_DATE __DATE__ " " __TIME__
 
 static const float kfCompactTabWidth = 126.0f;
@@ -121,6 +124,10 @@ cToolhubApp::cToolhubApp() : iUpdateable("HPL2_Toolhub")
 	mlScriptTabSize = 4;
 	mbScriptShowLineNumbers = true;
 	mbScriptAutoSyncMap = true;
+	mlMaxFPS = 60;
+	mbVsync = true;
+	mlDevModeWidth = 1280;
+	mlDevModeHeight = 720;
 	mpSettingsWindow = NULL;
 	mbPendingCloseSettings = false;
 
@@ -319,6 +326,11 @@ void cToolhubApp::LoadConfig()
 	mlScriptTabSize = (mpConfig->GetInt("ScriptEditor", "TabSize", 4) == 2) ? 2 : 4;
 	mbScriptShowLineNumbers = mpConfig->GetBool("ScriptEditor", "ShowLineNumbers", true);
 	mbScriptAutoSyncMap = mpConfig->GetBool("ScriptEditor", "AutoSyncMap", true);
+	mlMaxFPS = mpConfig->GetInt("Performance", "MaxFPS", 60);
+	if(mlMaxFPS < 0) mlMaxFPS = 0;
+	mbVsync = mpConfig->GetBool("Performance", "VSync", true);
+	mlDevModeWidth = cMath::Clamp(mpConfig->GetInt("DevMode", "Width", 1280), 640, 3840);
+	mlDevModeHeight = cMath::Clamp(mpConfig->GetInt("DevMode", "Height", 720), 480, 2160);
 	msLastCustomStory = mpConfig->GetStringW("Project", "LastCustomStory", _W(""));
 
 	if(mlScreenWidth < 1024) mlScreenWidth = 1024;
@@ -357,6 +369,10 @@ void cToolhubApp::SaveConfig()
 	mpConfig->SetInt("ScriptEditor", "TabSize", mlScriptTabSize);
 	mpConfig->SetBool("ScriptEditor", "ShowLineNumbers", mbScriptShowLineNumbers);
 	mpConfig->SetBool("ScriptEditor", "AutoSyncMap", mbScriptAutoSyncMap);
+	mpConfig->SetInt("Performance", "MaxFPS", mlMaxFPS);
+	mpConfig->SetBool("Performance", "VSync", mbVsync);
+	mpConfig->SetInt("DevMode", "Width", mlDevModeWidth);
+	mpConfig->SetInt("DevMode", "Height", mlDevModeHeight);
 	if(mvEditors[eToolhubTab_Project])
 	{
 		cProjectEditor* pProj = (cProjectEditor*)mvEditors[eToolhubTab_Project];
@@ -450,8 +466,25 @@ void cToolhubApp::InitEngine()
 		}
 	}
 
+	// Set official HPL2 Toolhub SDL2 window/taskbar icon (Linux & Windows)
+	{
+		tWString sIconFile = mpEngine->GetResources()->GetFileSearcher()->GetFilePath("hpl2_toolhub_64.png");
+		if(sIconFile.empty())
+			sIconFile = mpEngine->GetResources()->GetFileSearcher()->GetFilePath("hpl2_toolhub_icon.png");
+		if(!sIconFile.empty())
+		{
+			cBitmap* pIconBmp = mpEngine->GetResources()->GetBitmapLoaderHandler()->LoadBitmap(sIconFile, 0);
+			if(pIconBmp)
+			{
+				mpEngine->GetGraphics()->GetLowLevel()->SetWindowIcon(pIconBmp);
+				hplDelete(pIconBmp);
+			}
+		}
+	}
+
 	mpEngine->SetLimitFPS(false);
 	mpEngine->SetWaitIfAppOutOfFocus(true);
+	ApplyPerformanceSettings();
 
 	mpEngine->GetUpdater()->AddUpdate("Default", this);
 
@@ -1127,6 +1160,38 @@ void cToolhubApp::SetScriptAutoSyncMap(bool abAutoSync)
 	mbScriptAutoSyncMap = abAutoSync;
 }
 
+void cToolhubApp::ApplyPerformanceSettings()
+{
+	if(mpEngine == NULL) return;
+	mpEngine->SetMaxFPS(mlMaxFPS);
+	if(mpEngine->GetGraphics() && mpEngine->GetGraphics()->GetLowLevel())
+		mpEngine->GetGraphics()->GetLowLevel()->SetVsyncActive(mbVsync, false);
+}
+
+void cToolhubApp::SetMaxFPS(int alMaxFPS)
+{
+	mlMaxFPS = alMaxFPS > 0 ? alMaxFPS : 0;
+	ApplyPerformanceSettings();
+}
+
+void cToolhubApp::SetVsync(bool abVsync)
+{
+	mbVsync = abVsync;
+	ApplyPerformanceSettings();
+}
+
+void cToolhubApp::SetDevModeResolution(int alWidth, int alHeight)
+{
+	mlDevModeWidth = cMath::Clamp(alWidth, 640, 3840);
+	mlDevModeHeight = cMath::Clamp(alHeight, 480, 2160);
+}
+
+void cToolhubApp::GetDevModeResolution(int& alWidth, int& alHeight) const
+{
+	alWidth = mlDevModeWidth;
+	alHeight = mlDevModeHeight;
+}
+
 void cToolhubApp::ResetPreferencesToDefaults()
 {
 	mlPendingThemeIndex = (int)eToolhubTheme_ObsidianDark;
@@ -1136,10 +1201,15 @@ void cToolhubApp::ResetPreferencesToDefaults()
 	mlScriptTabSize = 4;
 	mbScriptShowLineNumbers = true;
 	mbScriptAutoSyncMap = true;
+	mlMaxFPS = 60;
+	mbVsync = true;
+	mlDevModeWidth = 1280;
+	mlDevModeHeight = 720;
 	if(cMath::Abs(mfUiScale - 1.0f) > 0.001f)
 		mfPendingUiScale = 1.0f;
 
 	ApplyScriptPreferencesToEditor();
+	ApplyPerformanceSettings();
 }
 
 //--------------------------------------------------------------------
@@ -1311,10 +1381,16 @@ void cToolhubApp::Update(float afTimeStep)
 		SwitchToTab(targetTab);
 	}
 
-	// Process any deferred cross-tab file open (from Project Overview)
+	// Process any deferred cross-tab file open (from Project Overview / EditBoxes)
 	if(!msPendingOpenFile.empty())
 	{
 		ProcessPendingOpenFile();
+	}
+
+	// Process any deferred cross-tab "Locate in Level Editor" jump
+	if(!msPendingFocusEntity.empty())
+	{
+		ProcessPendingFocusEntity();
 	}
 
 	// Global tab switching shortcuts: Ctrl+1..7 (when no modal popup is open)
@@ -1408,12 +1484,65 @@ void cToolhubApp::OpenFileInToolhub(const tWString& asFilename)
 	msPendingOpenFile = asFilename;
 }
 
+void cToolhubApp::FocusEntityInLevelEditor(const tString& asEntityName)
+{
+	if(asEntityName.empty()) return;
+	msPendingFocusEntity = asEntityName;
+}
+
+void cToolhubApp::ProcessPendingFocusEntity()
+{
+	tString sName = msPendingFocusEntity;
+	msPendingFocusEntity.clear();
+	if(sName.empty()) return;
+
+	iEditorBase* pLevel = mvEditors[eToolhubTab_Level];
+	if(pLevel == NULL || pLevel->GetEditorWorld() == NULL) return;
+
+	iEntityWrapper* pEnt = pLevel->GetEditorWorld()->GetEntityByName(sName);
+	if(pEnt == NULL) return;
+
+	SwitchToTab(eToolhubTab_Level);
+
+	if(iEditorEditMode* pSelMode = pLevel->GetEditMode("Select"))
+		pLevel->SetCurrentEditMode(pSelMode);
+
+	if(cEditorSelection* pSel = pLevel->GetSelection())
+	{
+		pSel->ClearEntities();
+		pSel->AddEntity(pEnt);
+		pSel->SetUpdated(true);
+		pLevel->SetSelectionChanged();
+		pLevel->SetLayoutNeedsUpdate(true);
+
+		tEditorViewportVec& vVPs = pLevel->GetViewports();
+		for(size_t i = 0; i < vVPs.size(); ++i)
+		{
+			if(vVPs[i])
+				vVPs[i]->FocusOnSelection(pSel);
+		}
+	}
+}
+
 void cToolhubApp::ProcessPendingOpenFile()
 {
 	tWString sFile = msPendingOpenFile;
 	msPendingOpenFile.clear();
 	if(sFile.empty() || !cPlatform::FileExists(sFile))
+	{
+		msPendingFocusEntity.clear();
 		return;
+	}
+
+	auto NormalizePathCmp = [](const tWString& asP) -> tWString
+	{
+		tWString s = cString::ReplaceCharToW(asP, _W("\\"), _W("/"));
+#ifdef WIN32
+		s = cString::ToLowerCaseW(s);
+#endif
+		return s;
+	};
+	tWString sNormTarget = NormalizePathCmp(sFile);
 
 	tString sExt = cString::ToLowerCase(cString::To8Char(cString::GetFileExtW(sFile)));
 
@@ -1447,8 +1576,12 @@ void cToolhubApp::ProcessPendingOpenFile()
 		SwitchToTab(eToolhubTab_Level);
 		if(mvEditors[eToolhubTab_Level])
 		{
-			cEditorHelper::mpEditor = mvEditors[eToolhubTab_Level];
-			mvEditors[eToolhubTab_Level]->LoadFile(sFile);
+			tWString sOpen = NormalizePathCmp(mvEditors[eToolhubTab_Level]->GetSaveFilename());
+			if(sOpen.empty() || sOpen != sNormTarget)
+			{
+				cEditorHelper::mpEditor = mvEditors[eToolhubTab_Level];
+				mvEditors[eToolhubTab_Level]->LoadFile(sFile);
+			}
 		}
 	}
 	else if(sExt == "ent")
@@ -1456,8 +1589,12 @@ void cToolhubApp::ProcessPendingOpenFile()
 		SwitchToTab(eToolhubTab_Model);
 		if(mvEditors[eToolhubTab_Model])
 		{
-			cEditorHelper::mpEditor = mvEditors[eToolhubTab_Model];
-			mvEditors[eToolhubTab_Model]->LoadFile(sFile);
+			tWString sOpen = NormalizePathCmp(mvEditors[eToolhubTab_Model]->GetSaveFilename());
+			if(sOpen.empty() || sOpen != sNormTarget)
+			{
+				cEditorHelper::mpEditor = mvEditors[eToolhubTab_Model];
+				mvEditors[eToolhubTab_Model]->LoadFile(sFile);
+			}
 		}
 	}
 	else if(sExt == "ps")
@@ -1465,8 +1602,12 @@ void cToolhubApp::ProcessPendingOpenFile()
 		SwitchToTab(eToolhubTab_Particle);
 		if(mvEditors[eToolhubTab_Particle])
 		{
-			cEditorHelper::mpEditor = mvEditors[eToolhubTab_Particle];
-			mvEditors[eToolhubTab_Particle]->LoadFile(sFile);
+			tWString sOpen = NormalizePathCmp(mvEditors[eToolhubTab_Particle]->GetSaveFilename());
+			if(sOpen.empty() || sOpen != sNormTarget)
+			{
+				cEditorHelper::mpEditor = mvEditors[eToolhubTab_Particle];
+				mvEditors[eToolhubTab_Particle]->LoadFile(sFile);
+			}
 		}
 	}
 	else if(sExt == "mat")

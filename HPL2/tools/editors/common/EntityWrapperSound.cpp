@@ -230,8 +230,9 @@ void cEntityWrapperSound::Draw(cEditorWindowViewport* apViewport, cRendererCallb
 			fMax = mpSoundEntityData->GetMaxDistance();
 		}
 
-		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMin, cColor(0.6f, 1));
-		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMax, cColor(0.4f, 1));
+		// Color-coded 3D audio falloff spheres: Cyan = full-volume Min radius, Amber = audible Max radius
+		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMin, cColor(0.22f, 0.85f, 0.98f, 1.0f));
+		apFunctions->GetLowLevelGfx()->DrawSphere(mvPosition, fMax, cColor(0.98f, 0.68f, 0.22f, 1.0f));
 	}
 
 	apFunctions->SetMatrix(NULL);

@@ -28,6 +28,7 @@ using namespace hpl;
 //----------------------------------------------------------------------
 
 class iEntityWrapper;
+class iEntityWrapperLight;
 
 class cEntityWrapperEntity;
 class cEditorEditModeSelect;
@@ -41,16 +42,51 @@ public:
 	virtual ~cEditorWindowEntityEditBoxEntity();
 
 	void Create();
+	void UpdateEditBoxHeight();
+	bool VarInputCallback(iEditorVarInput* apInput);
+
 protected:
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
-
 	void OnUpdate(float afTimeStep);
+
+	bool IsLampEntity() const;
+	iEntityWrapperLight* GetConnectedPointLight() const;
+	void BuildLightTab();
+	void UpdateLightTab();
+
+	bool LightActionButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(LightActionButton_Pressed);
+
+	bool OpenInModelEditor_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(OpenInModelEditor_Pressed);
 
 	cWidgetTab* mpTabGeneral;
 	cWidgetTab* mpTabEntity;
+	cWidgetTab* mpTabLight;
 
 	cEntityWrapperEntity* mpEntity;
 	cEditorInputFile* mpInpFile;
+	cWidgetButton* mpBtnEditModel;
+
+	// Connected PointLight studio panel (shown on Lamp entities)
+	cWidgetFrame* mpFLight;
+	cWidgetLabel* mpLblLightStatus;
+	cWidgetButton* mpBtnCreateLight;
+	cWidgetButton* mpBtnPickLight;
+	cWidgetButton* mpBtnSelectLight;
+	cWidgetButton* mpBtnUnlinkLight;
+	cWidgetDummy* mpGroupLightProps;
+
+	cEditorInputBool* mpInpSyncLampLight;
+	cEditorInputBool* mpInpLightActive;
+	cEditorInputColorFrame* mpInpLightDiffuse;
+	cEditorInputNumber* mpInpLightRadius;
+	cEditorInputVec3* mpInpLightPos;
+	cEditorInputBool* mpInpLightShadows;
+	cEditorInputBool* mpInpLightFlicker;
+	cEditorInputNumber* mpInpLightFlickerOffRadius;
+	cEditorInputColorFrame* mpInpLightFlickerOffColor;
+	cEditorInputNumber* mpInpLampConnAmount;
 };
 
 //----------------------------------------------------------------------

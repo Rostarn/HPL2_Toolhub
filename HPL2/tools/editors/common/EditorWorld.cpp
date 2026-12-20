@@ -69,6 +69,10 @@ iEditorWorld::iEditorWorld(iEditorBase* apEditor, const tString& asElementName)
 	mpGlobalPointLight->SetRadius(500);
 	mpGlobalPointLight->SetDiffuseColor(cColor(1,1));
 
+	mbFullbrightMode = false;
+	mbSavedAmbientBeforeFullbright = true;
+	mSavedAmbientColBeforeFullbright = cColor(0.4f, 1.0f);
+
 	mbVisibilityUpdated = true;
 
 	mvMinPos = -10000;
@@ -135,6 +139,7 @@ void iEditorWorld::Reset()
 
 	///////////////////////////////////////
 	// Global Lighting
+	SetFullbrightMode(false);
 	SetGlobalAmbientLightEnabled(true);
 	SetGlobalPointLightEnabled(true);
 	
@@ -272,8 +277,44 @@ void iEditorWorld::ClearEntities()
 
 void iEditorWorld::SetGlobalAmbientLightEnabled(bool abX)
 {
+	if(mbFullbrightMode && !abX)
+		SetFullbrightMode(false);
 	if(mpGlobalAmbientLight)
 		mpGlobalAmbientLight->SetVisible(abX);
+}
+
+//--------------------------------------------------------------------
+
+void iEditorWorld::SetFullbrightMode(bool abX)
+{
+	if(mbFullbrightMode == abX)
+		return;
+
+	mbFullbrightMode = abX;
+	if(mbFullbrightMode)
+	{
+		mbSavedAmbientBeforeFullbright = mpGlobalAmbientLight ? mpGlobalAmbientLight->IsVisible() : true;
+		mSavedAmbientColBeforeFullbright = mpGlobalAmbientLight ? mpGlobalAmbientLight->GetDiffuseColor() : cColor(0.4f, 1.0f);
+		if(mpGlobalAmbientLight)
+		{
+			mpGlobalAmbientLight->SetDiffuseColor(cColor(0.92f, 0.94f, 0.96f, 1.0f));
+			mpGlobalAmbientLight->SetSize(2000.0f);
+			mpGlobalAmbientLight->SetVisible(true);
+		}
+		if(mpWorld)
+			mpWorld->SetFogActive(false);
+	}
+	else
+	{
+		if(mpGlobalAmbientLight)
+		{
+			mpGlobalAmbientLight->SetDiffuseColor(mSavedAmbientColBeforeFullbright);
+			mpGlobalAmbientLight->SetSize(500.0f);
+			mpGlobalAmbientLight->SetVisible(mbSavedAmbientBeforeFullbright);
+		}
+		if(mpWorld)
+			mpWorld->SetFogActive(mbFogActive && mbShowFog);
+	}
 }
 
 //--------------------------------------------------------------------
@@ -1521,7 +1562,7 @@ void iEditorWorld::SetShowFog(bool abX)
 void iEditorWorld::SetFogActive(bool abX)
 {
 	mbFogActive = abX;
-	mpWorld->SetFogActive(abX && mbShowFog);
+	mpWorld->SetFogActive(abX && mbShowFog && !mbFullbrightMode);
 }
 
 //----------------------------------------------------------------------------

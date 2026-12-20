@@ -357,6 +357,8 @@ MigrationBackup/
 *.sha256
 .DS_Store
 
-# Local-only personal notes/lists
+# Local-only personal notes/lists & generated desktop shortcut
 /AmnesiaDoorList
 /discord_post.txt
+/HPL2_Toolhub_Features.txt
+/HPL2_Toolhub.desktop

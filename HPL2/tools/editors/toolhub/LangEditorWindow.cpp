@@ -473,6 +473,7 @@ cLangEditorWindow::cLangEditorWindow(iEditorBase* apEditor)
 	mpLstDetected = NULL;
 	mpLblDetHint = NULL;
 	mpBtnActivateDet = NULL;
+	mpBtnLocateDet = NULL;
 	mpBtnAddMissingRight = NULL;
 
 	mpStatusBar = NULL;
@@ -980,9 +981,15 @@ void cLangEditorWindow::OnInitLayout()
 	mpLblDetHint->SetWordWrap(true);
 	mpLblDetHint->SetDefaultFontSize(cVector2f(11.5f, 11.5f));
 
-	mpBtnActivateDet = mpSet->CreateWidgetButton(cVector3f(10.0f, 0, 1.0f), cVector2f(240, 25), _W("Add / Edit Selected"), mpRightPanel);
+	mpBtnActivateDet = mpSet->CreateWidgetButton(cVector3f(10.0f, 0, 1.0f), cVector2f(138, 25), _W("Add / Edit"), mpRightPanel);
 	SetBtnIcon(mpBtnActivateDet, "ui_insert");
 	mpBtnActivateDet->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnActivateDetected_Pressed));
+
+	mpBtnLocateDet = mpSet->CreateWidgetButton(cVector3f(152.0f, 0, 1.0f), cVector2f(98, 25), _W("Locate 3D"), mpRightPanel);
+	SetBtnIcon(mpBtnLocateDet, "ui_node_fit");
+	mpBtnLocateDet->SetToolTip(_W("Jump to the Level Editor and frame this map object in the 3D viewport"));
+	mpBtnLocateDet->SetToolTipEnabled(true);
+	mpBtnLocateDet->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnLocateDetected_Pressed));
 
 	mpBtnAddMissingRight = mpSet->CreateWidgetButton(cVector3f(10.0f, 0, 1.0f), cVector2f(240, 25), _W("Add All Missing"), mpRightPanel);
 	SetBtnIcon(mpBtnAddMissingRight, "ui_check");
@@ -1294,17 +1301,23 @@ void cLangEditorWindow::UpdateLayout()
 
 	float fDetBtn2Y = fColH - 35.0f;
 	float fDetBtn1Y = fDetBtn2Y - 30.0f;
-	float fDetHintY = fDetBtn1Y - 34.0f;
-	float fDetListH = cMath::Max(80.0f, fDetHintY - 66.0f - 6.0f);
+	float fDetHintY = fDetBtn1Y - 42.0f;
+	float fDetListH = cMath::Max(64.0f, fDetHintY - 66.0f - 6.0f);
 
 	mpLstDetected->SetPosition(cVector3f(10.0f, 66.0f, 1.0f));
 	mpLstDetected->SetSize(cVector2f(fRIn, fDetListH));
 
 	mpLblDetHint->SetPosition(cVector3f(10.0f, fDetHintY, 1.0f));
-	mpLblDetHint->SetSize(cVector2f(fRIn, 30.0f));
+	mpLblDetHint->SetSize(cVector2f(fRIn, 38.0f));
 
+	float fActW = floorf((fRIn - 4.0f) * 0.56f);
 	mpBtnActivateDet->SetPosition(cVector3f(10.0f, fDetBtn1Y, 1.0f));
-	mpBtnActivateDet->SetSize(cVector2f(fRIn, 25.0f));
+	mpBtnActivateDet->SetSize(cVector2f(fActW, 25.0f));
+	if(mpBtnLocateDet)
+	{
+		mpBtnLocateDet->SetPosition(cVector3f(10.0f + fActW + 4.0f, fDetBtn1Y, 1.0f));
+		mpBtnLocateDet->SetSize(cVector2f(fRIn - fActW - 4.0f, 25.0f));
+	}
 
 	mpBtnAddMissingRight->SetPosition(cVector3f(10.0f, fDetBtn2Y, 1.0f));
 	mpBtnAddMissingRight->SetSize(cVector2f(fRIn, 25.0f));
@@ -1569,7 +1582,11 @@ void cLangEditorWindow::NewFromTemplate()
 	RebuildCategoryList();
 	RebuildEntryList();
 	if(mbRawXmlMode)
+	{
+		mvUndoStack.clear();
+		mvRedoStack.clear();
 		SetEditorPlainText(SerializeModelToXml());
+	}
 	else
 		LoadSelectedItemIntoEditor();
 	UpdateDetectedExistsFlags();
@@ -1609,7 +1626,11 @@ bool cLangEditorWindow::LoadLangFile(const tWString& asFilePath)
 	RebuildCategoryList();
 	RebuildEntryList();
 	if(mbRawXmlMode)
+	{
+		mvUndoStack.clear();
+		mvRedoStack.clear();
 		SetEditorPlainText(sRawXml);
+	}
 	else
 		LoadSelectedItemIntoEditor();
 	UpdateDetectedExistsFlags();
@@ -2585,7 +2606,11 @@ void cLangEditorWindow::AddAllMissingDetected()
 	RebuildCategoryList();
 	RebuildEntryList();
 	if(mbRawXmlMode)
+	{
+		mvUndoStack.clear();
+		mvRedoStack.clear();
 		SetEditorPlainText(SerializeModelToXml());
+	}
 	else
 		LoadSelectedItemIntoEditor();
 	RebuildDetectedList();
@@ -3871,6 +3896,35 @@ bool cLangEditorWindow::BtnActivateDetected_Pressed(iWidget* apWidget, const cGu
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLangEditorWindow, BtnActivateDetected_Pressed);
+
+bool cLangEditorWindow::BtnLocateDetected_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpLstDetected == NULL || mpEditor == NULL || mpEditor->GetToolhubHost() == NULL) return true;
+	int lSel = mpLstDetected->GetSelectedItem();
+	if(lSel < 0 || lSel >= (int)mvFilteredDetected.size())
+	{
+		SetStatus(_W("Select a map element in the right panel first."));
+		return true;
+	}
+	int lIdx = mvFilteredDetected[lSel];
+	if(lIdx < 0 || lIdx >= (int)mvAllDetected.size()) return true;
+	const cLangDetectedElement& el = mvAllDetected[lIdx];
+	tString sSrc = el.msSourceObject;
+	tString sLowSrc = cString::ToLowerCase(sSrc);
+	if(sSrc.empty() || sSrc == ".hps script" ||
+	   (sLowSrc.size() >= 4 && sLowSrc.compare(sLowSrc.size() - 4, 4, ".hps") == 0))
+	{
+		SetStatus(_W("This entry comes from an .hps script (not a 3D map object)."));
+		return true;
+	}
+	// Strip "(Insane)" annotation appended for ExamineArea insane descriptions
+	size_t lInsPos = sSrc.find(" (Insane)");
+	if(lInsPos != tString::npos)
+		sSrc = sSrc.substr(0, lInsPos);
+	mpEditor->GetToolhubHost()->FocusEntityInLevelEditor(sSrc);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLangEditorWindow, BtnLocateDetected_Pressed);
 
 //--------------------------------------------------------------------
 // Canvas Input & Drawing Callbacks

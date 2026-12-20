@@ -64,6 +64,7 @@ using namespace hpl;
 
 #include "LevelEditorWindowGroup.h"
 #include "LevelEditorWindowLevelSettings.h"
+#include "LevelEditorWindowReplaceAsset.h"
 #include "LevelEditorWorld.h"
 #include "LevelEditorActions.h"
 
@@ -128,6 +129,10 @@ void cLevelEditorGroup::SetVisibility(bool abX)
 
 cLevelEditor::cLevelEditor() : iEditorBase(_W("Maps"), _W("*.map"))
 {
+	mpMainMenuSnapToFloor = NULL;
+	mpMainMenuReplaceAsset = NULL;
+	mpMainMenuSoundDesigner = NULL;
+	mpMainMenuFullbright = NULL;
 }
 
 cLevelEditor::~cLevelEditor()
@@ -229,6 +234,16 @@ void cLevelEditor::RemoveGroup(unsigned int alID)
 
 //--------------------------------------------------------------------
 
+void cLevelEditor::ShowReplaceAssetWindow()
+{
+	cLevelEditorWindowReplaceAsset* pWindow = hplNew(cLevelEditorWindowReplaceAsset, (this));
+	pWindow->Init();
+	pWindow->SetActive(true);
+	AddWindow(pWindow);
+}
+
+//--------------------------------------------------------------------
+
 void cLevelEditor::SetUpClassDefinitions(cEditorUserClassDefinitionManager* apManager)
 {
 	apManager->RegisterDefFilename(eUserClassDefinition_Entity, "EntityTypes.cfg", eEditorVarCategory_Instance|eEditorVarCategory_EditorSetup);
@@ -268,6 +283,10 @@ bool cLevelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 			}
 			else
                 AddAction(pEditMode->CreateCompoundObjectAction());
+		}
+		else if(apWidget==mpMainMenuSnapToFloor)
+		{
+			AddAction(pEditMode->CreateSnapToSurfaceAction(lstEntityIDs));
 		}
 	}
 
@@ -318,6 +337,25 @@ bool cLevelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 	else if(apWidget==mpMainMenuSearch)
 	{
 		mpWindowSearch->SetActive(true);
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Edit.Find & Replace Asset"
+	else if(apWidget==mpMainMenuReplaceAsset)
+	{
+		ShowReplaceAssetWindow();
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Edit.Sound Designer"
+	else if(apWidget==mpMainMenuSoundDesigner)
+	{
+		ShowSoundDesigner();
+	}
+	///////////////////////////////////////////////
+	// Menu Item "Edit.Fullbright Builder Mode"
+	else if(apWidget==mpMainMenuFullbright)
+	{
+		if(mpEditorWorld)
+			mpEditorWorld->SetFullbrightMode(!mpEditorWorld->GetFullbrightMode());
 	}
 	///////////////////////////////////////////////
 	// Menu Item "Edit.Group Window"
@@ -498,6 +536,10 @@ void cLevelEditor::UpdateEditMenu()
 	mpMainMenuDelete->SetEnabled(bHasSelectedObjects && mpSelection->IsDeletable());
 	mpMainMenuClone->SetEnabled(bHasSelectedObjects && mpSelection->IsCloneable());
 	mpMainMenuCompound->SetEnabled(mpSelection->GetNumEntities()>0);
+	if(mpMainMenuSnapToFloor)
+		mpMainMenuSnapToFloor->SetEnabled(bHasSelectedObjects && mpSelection->CanTranslate());
+	if(mpMainMenuFullbright && mpEditorWorld)
+		mpMainMenuFullbright->SetChecked(mpEditorWorld->GetFullbrightMode());
 }
 
 //--------------------------------------------------------------------
@@ -885,6 +927,10 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	mpMainMenuCompound = pItem->AddMenuItem(_W("Create/Destroy Compound object"));
 	mpMainMenuCompound->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 	mpMainMenuCompound->AddShortcut(eKeyModifier_None, eKey_B);
+	// Snap to Floor / Surface
+	mpMainMenuSnapToFloor = pItem->AddMenuItem(_W("Snap to Floor / Surface"));
+	mpMainMenuSnapToFloor->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+	mpMainMenuSnapToFloor->AddShortcut(eKeyModifier_None, eKey_End);
 
 	pItem->AddSeparator();
 
@@ -893,6 +939,10 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	mpMainMenuSearch->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
 	mpMainMenuSearch->AddShortcut(eKeyModifier_Ctrl, eKey_F);
 
+	// Find & Replace Asset
+	mpMainMenuReplaceAsset = pItem->AddMenuItem(_W("Find & Replace Asset..."));
+	mpMainMenuReplaceAsset->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
 	// Groups
 	mpMainMenuGroup = pItem->AddMenuItem(_W("Browse groups"));
 	mpMainMenuGroup->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
@@ -900,8 +950,16 @@ cWidgetMainMenu* cLevelEditor::CreateMainMenu()
 	pItem->AddSeparator();
 
 	// Level settings
-	mpMainMenuLevelSettings = pItem->AddMenuItem(_W("Level settings"));
+	mpMainMenuLevelSettings = pItem->AddMenuItem(_W("Level settings & Mood Presets"));
 	mpMainMenuLevelSettings->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(MainMenu_ItemClick));
+
+	// Visual .snt Sound Designer
+	mpMainMenuSoundDesigner = pItem->AddMenuItem(_W("Sound Designer (.snt)..."));
+	mpMainMenuSoundDesigner->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
+
+	// Fullbright Builder Mode
+	mpMainMenuFullbright = pItem->AddMenuItem(_W("Fullbright Builder Mode (F8)"));
+	mpMainMenuFullbright->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 
 	pItem->AddSeparator();
 

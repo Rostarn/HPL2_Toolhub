@@ -58,6 +58,10 @@ bool cEditorEditModeSounds::SetUpCreationData(iEntityWrapperData* apData)
 
 	cEditorWindowSounds* pWin = (cEditorWindowSounds*)GetEditorWindow();
 	apData->SetString(eSoundStr_Filename, cString::To8Char(pWin->GetSoundFile()));
+	apData->SetBool(eSoundBool_UseDefault, pWin->GetUseDefault());
+	apData->SetFloat(eSoundFloat_MinDist, pWin->GetMinDistance());
+	apData->SetFloat(eSoundFloat_MaxDist, pWin->GetMaxDistance());
+	apData->SetFloat(eSoundFloat_Volume, pWin->GetVolume());
 
 	return true;
 }

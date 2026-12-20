@@ -23,8 +23,10 @@
 #include "EditorInput.h"
 #include "EditorVar.h"
 #include "EditorHelper.h"
+#include "../toolhub/ToolhubTheme.h"
 
 #include <algorithm>
+#include <cmath>
 
 //------------------------------------------------------------------------------------
 
@@ -241,12 +243,16 @@ void cTextureWrapper::Reload()
 
 		mTimeStamp = cPlatform::FileModifiedDate(sFullPath);
 		eTextureType type = GetTextureTypeFromBitmap(pBmp);
-		if(mpTexture==NULL || mpTexture && type!=mpTexture->GetType())
+		if(mpTexture==NULL || (mpTexture && type!=mpTexture->GetType()))
 		{
+			// Detach preview material before destroying texture so same-frame render cannot dereference freed GPU texture
+			if(mpMat && mpMat->GetEditorWindow())
+				mpMat->GetEditorWindow()->UpdatePreview(NULL);
 			if(mpTexture) pGfx->DestroyTexture(mpTexture);
 			mpTexture = pGfx->CreateTexture(pMatMgr->GetTextureString(mUnit), type, eTextureUsage_Normal);
 		}
-		mpTexture->SetUseMipMaps(mbMipMaps);
+		if(mpTexture)
+			mpTexture->SetUseMipMaps(mbMipMaps);
 
 		mbValid = (mpTexture!=NULL && mpTexture->CreateFromBitmap(pBmp));
 		if(mbValid)
@@ -830,7 +836,7 @@ void cMaterialWrapper::AddUVAnim(eMaterialUvAnimation aType, float afSpeed, floa
 
 void cMaterialWrapper::RemoveUVAnim(int alIdx)
 {
-	if(alIdx<0 || alIdx>(int)mvUVAnimations.size())
+	if(alIdx<0 || alIdx>=(int)mvUVAnimations.size())
 		return;
 
 	std::vector<cMaterialUvAnimation> vNewAnims;
@@ -853,7 +859,7 @@ void cMaterialWrapper::ClearUVAnims()
 
 cMaterialUvAnimation* cMaterialWrapper::GetUVAnim(int alIdx)
 {
-	if(alIdx<0 || alIdx>(int)mvUVAnimations.size())
+	if(alIdx<0 || alIdx>=(int)mvUVAnimations.size())
 		return NULL;
 
 	return &(mvUVAnimations[alIdx]);
@@ -1155,6 +1161,13 @@ cEditorWindowMaterialEditor::cEditorWindowMaterialEditor(iEditorBase* apEditor, 
 	mpGUVAnims = NULL;
 	mpGTextureUnits = NULL;
 	mpGMaterialVars = NULL;
+	mpCmbMatTemplate = NULL;
+	mpBApplyTemplate = NULL;
+	mpInpOrbitLight = NULL;
+	mpBAutoMatchMaps = NULL;
+	mpBReloadTextures = NULL;
+	mbOrbitLightEnabled = false;
+	mfLightOrbitAngle = 0.0f;
 
 	mpMatWorld->SetSkyBoxColor(cColor(0.118f, 0.133f, 0.165f, 1.0f));
 	mpMatWorld->SetSkyBoxActive(true);
@@ -1430,6 +1443,9 @@ void cEditorWindowMaterialEditor::Reset()
 	mpInpBGCubeMap->SetValue(sCubeMapPath);
 	mpInpPreviewModel->SetValue(0);
 	mpInpRotateModel->SetValue(false);
+	if(mpInpOrbitLight) mpInpOrbitLight->SetValue(false);
+	mbOrbitLightEnabled = false;
+	mfLightOrbitAngle = 0.0f;
 	mpInpBGType->SetValue(0);
 	mpInpBGColor->SetValue(cColor(0.118f, 0.133f, 0.165f, 1.0f));
 
@@ -1481,11 +1497,189 @@ bool cEditorWindowMaterialEditor::ButtonPressed(iWidget* apWidget, const cGuiMes
 	{
 		mpMaterial->RemoveUVAnim(mpInpUVAnimation->GetValue());
 	}
+	else if(apWidget==mpBAutoMatchMaps)
+	{
+		AutoMatchTextureSet();
+	}
+	else if(apWidget==mpBReloadTextures)
+	{
+		if(mpMaterial)
+		{
+			for(int i = 0; i < eMaterialTexture_LastEnum; ++i)
+			{
+				cTextureWrapper* pTex = mpMaterial->GetTextureWrapper((eMaterialTexture)i);
+				if(pTex && pTex->IsEnabled() && !pTex->GetFile().empty())
+				{
+					pTex->SetNeedsReload();
+					pTex->SetUpdated();
+				}
+			}
+			mpMaterial->SetUpdated();
+			SetPreviewUpdated();
+		}
+	}
+	else if(apWidget==mpBApplyTemplate)
+	{
+		if(mpCmbMatTemplate)
+			ApplyMaterialTemplate(mpCmbMatTemplate->GetSelectedItem());
+	}
 
 	mpEditor->SetLayoutNeedsUpdate(true);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorWindowMaterialEditor,ButtonPressed);
+
+//------------------------------------------------------------------------------------
+
+void cEditorWindowMaterialEditor::AutoMatchTextureSet()
+{
+	if(mpMaterial == NULL) return;
+	cTextureWrapper* pDiff = mpMaterial->GetTextureWrapper(eMaterialTexture_Diffuse);
+	if(pDiff == NULL || pDiff->GetFile().empty()) return;
+
+	tWString sDiffFile = pDiff->GetFile();
+	cResources* pRes = mpEditor->GetEngine()->GetResources();
+	tWString sFullDiff = cPlatform::FileExists(sDiffFile)
+						 ? sDiffFile
+						 : pRes->GetFileSearcher()->GetFilePath(cString::To8Char(sDiffFile));
+	if(sFullDiff.empty()) sFullDiff = sDiffFile;
+
+	tWString sDir = cString::GetFilePathW(sFullDiff);
+	if(sDir.empty()) return;
+	pRes->AddResourceDir(sDir, false);
+	tWString sSlashDir = cString::AddSlashAtEndW(sDir);
+
+	// Scan folder once for case-insensitive matching across Linux and Windows
+	tWStringList lstDirFiles;
+	cPlatform::FindFilesInDir(lstDirFiles, sSlashDir, _W("*"), false);
+	std::map<tString, tWString> mapLowToReal;
+	for(tWStringListIt it = lstDirFiles.begin(); it != lstDirFiles.end(); ++it)
+		mapLowToReal[cString::ToLowerCase(cString::To8Char(*it))] = *it;
+
+	tString sBaseName = cString::SetFileExt(cString::To8Char(cString::GetFileNameW(sFullDiff)), "");
+	tString sLowBase = cString::ToLowerCase(sBaseName);
+
+	static const char* kDiffSuffixes[] = { "_diffuse", "_diff", "_albedo", "_color", "_col", "_d" };
+	for(int i = 0; i < 6; ++i)
+	{
+		tString sSuf(kDiffSuffixes[i]);
+		if(sLowBase.size() > sSuf.size() && sLowBase.compare(sLowBase.size() - sSuf.size(), sSuf.size(), sSuf) == 0)
+		{
+			sLowBase = sLowBase.substr(0, sLowBase.size() - sSuf.size());
+			break;
+		}
+	}
+
+	static const char* kExts[] = { ".dds", ".tga", ".png", ".jpg", ".bmp" };
+	auto TryAssignUnit = [&](eMaterialTexture aUnit, const char* const* appSuffixes, int alCount)
+	{
+		cTextureWrapper* pUnit = mpMaterial->GetTextureWrapper(aUnit);
+		if(pUnit == NULL) return;
+		for(int s = 0; s < alCount; ++s)
+		{
+			for(int e = 0; e < 5; ++e)
+			{
+				tString sWantLow = sLowBase + appSuffixes[s] + kExts[e];
+				std::map<tString, tWString>::const_iterator found = mapLowToReal.find(sWantLow);
+				if(found != mapLowToReal.end())
+				{
+					tWString sCandFull = sSlashDir + found->second;
+					tWString sRelPath = mpEditor ? mpEditor->GetPathRelToWD(sCandFull) : sCandFull;
+					if(sRelPath.empty()) sRelPath = sCandFull;
+					pUnit->SetEnabled(true);
+					pUnit->SetFile(sRelPath);
+					if(aUnit >= 0 && aUnit < (int)mvUnitPanels.size() && mvUnitPanels[aUnit])
+						mvUnitPanels[aUnit]->Update();
+					return;
+				}
+			}
+		}
+	};
+
+	static const char* kNrmSuf[]    = { "_nrm", "_normal", "_norm", "_bump", "_n" };
+	static const char* kSpecSuf[]   = { "_spec", "_specular", "_roughness", "_s" };
+	static const char* kIllumSuf[]  = { "_illum", "_emissive", "_glow", "_i", "_e" };
+	static const char* kHeightSuf[] = { "_height", "_disp", "_h" };
+	static const char* kAlphaSuf[]  = { "_alpha", "_opacity", "_a" };
+
+	TryAssignUnit(eMaterialTexture_NMap,         kNrmSuf,    5);
+	TryAssignUnit(eMaterialTexture_Specular,     kSpecSuf,   4);
+	TryAssignUnit(eMaterialTexture_Illumination, kIllumSuf,  5);
+	TryAssignUnit(eMaterialTexture_Height,       kHeightSuf, 3);
+	TryAssignUnit(eMaterialTexture_Alpha,        kAlphaSuf,  3);
+
+	mpMaterial->SetUpdated();
+	SetUpUnits();
+	SetUpPanels();
+	SetPreviewUpdated();
+}
+
+//------------------------------------------------------------------------------------
+
+void cEditorWindowMaterialEditor::ApplyMaterialTemplate(int alTemplateIdx)
+{
+	if(mpMaterial == NULL) return;
+
+	auto SetUnits = [&](bool bDiff, bool bNrm, bool bSpec, bool bIllum, bool bAlpha)
+	{
+		for(int u = 0; u < eMaterialTexture_LastEnum; ++u)
+		{
+			if(cTextureWrapper* pTW = mpMaterial->GetTextureWrapper((eMaterialTexture)u))
+				pTW->SetEnabled(false);
+		}
+		if(cTextureWrapper* p = mpMaterial->GetTextureWrapper(eMaterialTexture_Diffuse))      p->SetEnabled(bDiff);
+		if(cTextureWrapper* p = mpMaterial->GetTextureWrapper(eMaterialTexture_NMap))         p->SetEnabled(bNrm);
+		if(cTextureWrapper* p = mpMaterial->GetTextureWrapper(eMaterialTexture_Specular))     p->SetEnabled(bSpec);
+		if(cTextureWrapper* p = mpMaterial->GetTextureWrapper(eMaterialTexture_Illumination)) p->SetEnabled(bIllum);
+		if(cTextureWrapper* p = mpMaterial->GetTextureWrapper(eMaterialTexture_Alpha))        p->SetEnabled(bAlpha);
+	};
+
+	switch(alTemplateIdx)
+	{
+	case 0: // Solid Prop / Wall
+		mpMaterial->SetType(_W("soliddiffuse"));
+		mpMaterial->SetDepthTest(true);
+		mpMaterial->SetBlendMode(_W("Add"));
+		SetUnits(true, true, true, false, false);
+		break;
+	case 1: // Emissive / Glowing
+		mpMaterial->SetType(_W("soliddiffuse"));
+		mpMaterial->SetDepthTest(true);
+		mpMaterial->SetBlendMode(_W("Add"));
+		SetUnits(true, true, true, true, false);
+		break;
+	case 2: // Glass / Translucent
+		mpMaterial->SetType(_W("translucent"));
+		mpMaterial->SetDepthTest(true);
+		mpMaterial->SetBlendMode(_W("Alpha"));
+		SetUnits(true, true, false, false, false);
+		break;
+	case 3: // Decal Overlay (cMaterialType_Decal uses Diffuse only)
+		mpMaterial->SetType(_W("decal"));
+		mpMaterial->SetDepthTest(true);
+		mpMaterial->SetBlendMode(_W("Alpha"));
+		SetUnits(true, false, false, false, false);
+		break;
+	case 4: // Particle (Additive Glow)
+		mpMaterial->SetType(_W("translucent"));
+		mpMaterial->SetDepthTest(true);
+		mpMaterial->SetBlendMode(_W("Add"));
+		SetUnits(true, false, false, false, false);
+		break;
+	case 5: // Particle (Alpha Smoke/Dust)
+		mpMaterial->SetType(_W("translucent"));
+		mpMaterial->SetDepthTest(true);
+		mpMaterial->SetBlendMode(_W("Alpha"));
+		SetUnits(true, false, false, false, false);
+		break;
+	}
+
+	mpMaterial->SetUpdated();
+	SetUpUnits();
+	SetUpPanels();
+	SetUpVars();
+	SetPreviewUpdated();
+}
 
 //------------------------------------------------------------------------------------
 
@@ -1610,15 +1804,18 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 	// File.New
 	mpMenuNew = pItem->AddMenuItem(_W("New"));
 	mpMenuNew->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+	if(mbStandAlone) mpMenuNew->AddShortcut(eKeyModifier_Ctrl, eKey_N);
 	pItem->AddSeparator();
 	//////////////////
 	// File.Open
 	mpMenuOpen = pItem->AddMenuItem(_W("Open"));
 	mpMenuOpen->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+	if(mbStandAlone) mpMenuOpen->AddShortcut(eKeyModifier_Ctrl, eKey_O);
 	//////////////////
 	// File.Save
 	mpMenuSave = pItem->AddMenuItem(_W("Save"));
 	mpMenuSave->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MenuCallback));
+	if(mbStandAlone) mpMenuSave->AddShortcut(eKeyModifier_Ctrl, eKey_S);
 	//////////////////
 	// File.Save As
 	mpMenuSaveAs = pItem->AddMenuItem(_W("Save As"));
@@ -1701,8 +1898,9 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 		mpInpPreviewModel->AddValue(_W("Sphere"));
 		mpInpPreviewModel->AddValue(_W("Plane"));
 
-		// Rotate Model
+		// Rotate Model & Orbit Light
 		mpInpRotateModel = CreateInputBool(mpInpPreviewModel->GetPosition() + cVector3f(mpInpPreviewModel->GetSize().x+10, 15, 0), _W("Rotate Model"), "", pGroup);
+		mpInpOrbitLight = CreateInputBool(mpInpRotateModel->GetPosition() + cVector3f(mpInpRotateModel->GetSize().x + 12, 0, 0), _W("Orbit Light"), "", pGroup);
 
 		// Background Type
 		mpInpBGType = CreateInputEnum(mpInpPreviewModel->GetPosition()+ cVector3f(0,mpInpPreviewModel->GetSize().y + 10,0), _W("Background Type"), "", tWStringList(), pGroup, mbStandAlone ? 110.0f : 100.0f);
@@ -1754,7 +1952,24 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 			vPos.y += mpInpBlendMode->GetSize().y + 6;
 			mpInpValue = CreateInputNumber(vPos, _W("Value"), "", pGroup, 80);
 
-			mpInpDepthTest = CreateInputBool(cVector3f(334, 28, 0.1f), _W("Depth Test"), "", pGroup);
+			mpInpDepthTest = CreateInputBool(cVector3f(334, 18, 0.1f), _W("Depth Test"), "", pGroup);
+
+			// Quick Material Templates right inside General
+			mpCmbMatTemplate = mpSet->CreateWidgetComboBox(cVector3f(334, 48, 0.1f), cVector2f(148, 22), _W(""), pGroup);
+			mpCmbMatTemplate->AddItem(_W("Solid Prop / Wall"));
+			mpCmbMatTemplate->AddItem(_W("Emissive / Glowing"));
+			mpCmbMatTemplate->AddItem(_W("Glass / Translucent"));
+			mpCmbMatTemplate->AddItem(_W("Decal Overlay"));
+			mpCmbMatTemplate->AddItem(_W("Particle (Additive)"));
+			mpCmbMatTemplate->AddItem(_W("Particle (Alpha)"));
+			mpCmbMatTemplate->SetSelectedItem(0, false, false);
+
+			mpBApplyTemplate = mpSet->CreateWidgetButton(cVector3f(334, 75, 0.1f), cVector2f(148, 24), _W("Apply Template"), pGroup);
+			if(cGuiGfxElement* pWand = cToolhubTheme::LoadHiDpiIcon(mpEditor->GetEngine(), "ui_wand", cVector2f(13, 13)))
+				mpBApplyTemplate->SetImage(pWand, false);
+			mpBApplyTemplate->SetToolTip(_W("Configure material type, blend mode & texture units from a preset"));
+			mpBApplyTemplate->SetToolTipEnabled(true);
+			mpBApplyTemplate->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
 		}
 		else
 		{
@@ -1902,6 +2117,20 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 			mvUnitPanels[i] = pPanel;
 			mvUnitSwitches[i] = pSwitch;
 		}
+
+		mpBAutoMatchMaps = mpSet->CreateWidgetButton(cVector3f(8, 210, 0.2f), cVector2f(116, 26), _W("Auto-Match"), pGroup);
+		if(cGuiGfxElement* pWand = cToolhubTheme::LoadHiDpiIcon(mpEditor->GetEngine(), "ui_wand", cVector2f(13, 13)))
+			mpBAutoMatchMaps->SetImage(pWand, false);
+		mpBAutoMatchMaps->SetToolTip(_W("Auto-fill _nrm, _spec, _illum, _height, _alpha maps from the Diffuse texture's folder"));
+		mpBAutoMatchMaps->SetToolTipEnabled(true);
+		mpBAutoMatchMaps->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
+
+		mpBReloadTextures = mpSet->CreateWidgetButton(cVector3f(8, 242, 0.2f), cVector2f(116, 24), _W("Reload Tex"), pGroup);
+		if(cGuiGfxElement* pRel = cToolhubTheme::LoadHiDpiIcon(mpEditor->GetEngine(), "ui_reload", cVector2f(13, 13)))
+			mpBReloadTextures->SetImage(pRel, false);
+		mpBReloadTextures->SetToolTip(_W("Reload all texture files from disk to preview external edits"));
+		mpBReloadTextures->SetToolTipEnabled(true);
+		mpBReloadTextures->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ButtonPressed));
 	}
 
 	//////////////////////////////////////////////////////////
@@ -1980,9 +2209,18 @@ void cEditorWindowMaterialEditor::UpdateStandAloneLayout()
 	if(mpInpPreviewModel)
 		mpInpPreviewModel->SetPosition(cVector3f(12.0f, fCtrlY, 0.1f));
 	if(mpInpRotateModel)
-		mpInpRotateModel->SetPosition(cVector3f(138.0f, fCtrlY + 18.0f, 0.1f));
+		mpInpRotateModel->SetPosition(cVector3f(130.0f, fCtrlY + 18.0f, 0.1f));
+	if(mpInpOrbitLight)
+		mpInpOrbitLight->SetPosition(cVector3f(242.0f, fCtrlY + 18.0f, 0.1f));
 	if(mpInpBGType)
-		mpInpBGType->SetPosition(cVector3f(284.0f, fCtrlY, 0.1f));
+		mpInpBGType->SetPosition(cVector3f(340.0f, fCtrlY, 0.1f));
+
+	if(mpBAutoMatchMaps && mpBReloadTextures)
+	{
+		float fBtnY = cMath::Max(195.0f, fTexH - 64.0f);
+		mpBAutoMatchMaps->SetPosition(cVector3f(8.0f, fBtnY, 0.2f));
+		mpBReloadTextures->SetPosition(cVector3f(8.0f, fBtnY + 30.0f, 0.2f));
+	}
 
 	float fRow2Y = fCtrlY + 48.0f;
 	if(mpInpBGCubeMap)
@@ -2106,10 +2344,17 @@ bool cEditorWindowMaterialEditor::OnViewportUpdate(const cGuiMessageData& aData)
 		UpdatePreview(mpMaterial->GetPreviewMaterial());
 	}
 
+	float fDt = cMath::Clamp(aData.mfVal > 0.0f ? aData.mfVal : (1.0f / 60.0f), 0.0005f, 0.1f);
 	if(mbRotationEnabled && mpCurrentPreviewEntity)
 	{
-		mmtxRotation = cMath::MatrixMul(cMath::MatrixRotate(cVector3f(0,0.005f,0), eEulerRotationOrder_XYZ), mmtxRotation);
+		mmtxRotation = cMath::MatrixMul(cMath::MatrixRotate(cVector3f(0, 0.55f * fDt, 0), eEulerRotationOrder_XYZ), mmtxRotation);
 		mpCurrentPreviewEntity->SetMatrix(mmtxRotation);
+	}
+	if(mbOrbitLightEnabled && mpMovableLight)
+	{
+		mfLightOrbitAngle += 1.35f * fDt;
+		if(mfLightOrbitAngle > k2Pif) mfLightOrbitAngle -= k2Pif;
+		mpMovableLight->SetPosition(cVector3f(cosf(mfLightOrbitAngle) * 2.6f, 0.75f + sinf(mfLightOrbitAngle * 2.0f) * 0.55f, sinf(mfLightOrbitAngle) * 2.6f));
 	}
 	return true;
 }
@@ -2145,6 +2390,12 @@ bool cEditorWindowMaterialEditor::OnViewportMouseDown(const cGuiMessageData& aDa
 	if(aData.mlVal&eGuiMouseButton_Right)
 	{
 		mbMoveLight = true;
+		// Auto-pause Orbit Light so manual right-drag light placement stays where you put it!
+		if(mbOrbitLightEnabled)
+		{
+			mbOrbitLightEnabled = false;
+			if(mpInpOrbitLight) mpInpOrbitLight->SetValue(false, false);
+		}
 	}
 	if((aData.mlVal&eGuiMouseButton_WheelUp) || (aData.mlVal&eGuiMouseButton_WheelDown))
 	{
@@ -2357,10 +2608,14 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 		}
 	}
 	/////////////////////////////////////
-	// Preview Model Rotate
+	// Preview Model Rotate & Light Orbit
 	else if(apInput==mpInpRotateModel)
 	{
 		mbRotationEnabled = mpInpRotateModel->GetValue();
+	}
+	else if(apInput==mpInpOrbitLight)
+	{
+		mbOrbitLightEnabled = mpInpOrbitLight->GetValue();
 	}
 	/////////////////////////////////////
 	// Fixed Light Color
