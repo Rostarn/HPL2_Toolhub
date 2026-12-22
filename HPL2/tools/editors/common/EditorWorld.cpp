@@ -20,7 +20,10 @@
 #include "EditorWorld.h"
 #include "EditorBaseClasses.h"
 #include "EditorWindowViewport.h"
+#include "EditorVar.h"
 #include "EntityWrapper.h"
+#include "EntityWrapperEntity.h"
+#include "EntityWrapperLight.h"
 #include "EntityWrapperCompoundObject.h"
 #include "EngineEntity.h"
 #include "EntityPicker.h"
@@ -115,6 +118,73 @@ void iEditorWorld::OnEditorUpdate()
 				? pVP->GetVCamera()->GetTargetPosition()
 				: (pVP->GetCamera() ? pVP->GetCamera()->GetPosition() : cVector3f(0.0f));
 			mpGlobalAmbientLight->SetPosition(vTrackPos);
+		}
+	}
+
+	// Live preview of Amnesia Lamp -> ConnectedLight additive brightness (matches LuxProp_Lamp 1:1!)
+	{
+		std::map<tString, cColor> mapLampLightAdd;
+		const tEntityWrapperMap& mapAll = GetEntities();
+		for(tEntityWrapperMapConstIt it = mapAll.begin(); it != mapAll.end(); ++it)
+		{
+			iEntityWrapper* pEnt = it->second;
+			if(pEnt == NULL || pEnt->GetTypeID() != eEditorEntityType_Entity) continue;
+			cEntityWrapperEntity* pLamp = static_cast<cEntityWrapperEntity*>(pEnt);
+			cEditorVarInstance* pConnVar = pLamp->GetVar(_W("ConnectedLight"));
+			if(pConnVar == NULL || pConnVar->GetValue().empty()) continue;
+
+			tString sTarget = cString::To8Char(pConnVar->GetValue());
+			if(mapLampLightAdd.find(sTarget) == mapLampLightAdd.end())
+				mapLampLightAdd[sTarget] = cColor(0.0f, 0.0f, 0.0f, 0.0f);
+
+			bool bLit = pLamp->IsActive();
+			cEditorVarInstance* pLitVar = pLamp->GetVar(_W("Lit"));
+			if(pLitVar && cString::ToLowerCaseW(pLitVar->GetValue()) == _W("false"))
+				bLit = false;
+			if(!bLit) continue;
+
+			float fAmt = 0.0f;
+			if(cEditorVarInstance* pAmtVar = pLamp->GetVar(_W("ConnectionLightAmount")))
+				fAmt = cString::ToFloat(cString::To8Char(pAmtVar->GetValue()).c_str(), 0.0f);
+			if(fAmt <= 0.0001f) continue;
+
+			bool bUseSpec = false;
+			if(cEditorVarInstance* pSpecVar = pLamp->GetVar(_W("ConnectionLightUseSpec")))
+				bUseSpec = (cString::ToLowerCaseW(pSpecVar->GetValue()) == _W("true"));
+
+			cColor lampCol = pLamp->GetPrimaryLampLightColor();
+			if(!bUseSpec) lampCol.a = 0.0f;
+			cColor& acc = mapLampLightAdd[sTarget];
+			acc.r += lampCol.r * fAmt;
+			acc.g += lampCol.g * fAmt;
+			acc.b += lampCol.b * fAmt;
+			acc.a += lampCol.a * fAmt;
+		}
+
+		for(tEntityWrapperMapConstIt it = mapAll.begin(); it != mapAll.end(); ++it)
+		{
+			iEntityWrapper* pEnt = it->second;
+			if(pEnt == NULL || pEnt->GetTypeID() != eEditorEntityType_Light) continue;
+			iEntityWrapperLight* pLight = static_cast<iEntityWrapperLight*>(pEnt);
+			if(pLight->GetEngineEntity() == NULL) continue;
+			iLight* pEngLight = static_cast<iLight*>(pLight->GetEngineEntity()->GetEntity());
+			if(pEngLight == NULL) continue;
+
+			cColor desired = pLight->GetDiffuseColor();
+			std::map<tString, cColor>::const_iterator itAdd = mapLampLightAdd.find(pLight->GetName());
+			if(itAdd != mapLampLightAdd.end())
+			{
+				desired.r += itAdd->second.r;
+				desired.g += itAdd->second.g;
+				desired.b += itAdd->second.b;
+				desired.a += itAdd->second.a;
+			}
+			const cColor& cur = pEngLight->GetDiffuseColor();
+			if(cMath::Abs(cur.r - desired.r) > 0.001f || cMath::Abs(cur.g - desired.g) > 0.001f ||
+			   cMath::Abs(cur.b - desired.b) > 0.001f || cMath::Abs(cur.a - desired.a) > 0.001f)
+			{
+				pEngLight->SetDiffuseColor(desired);
+			}
 		}
 	}
 

@@ -455,7 +455,9 @@ cEditorWindowObjectBrowser::cEditorWindowObjectBrowser(iEditorEditMode* apEditMo
 
 	mpButtonViewMode = NULL;
 	mpSearchBox = NULL;
+	mpPillSearchAll = NULL;
 	mpButtonClearSearch = NULL;
+	mbSearchAll = true;
 	mpThumbFrame = NULL;
 	mpThumbCanvas = NULL;
 	mpButtonFav = NULL;
@@ -485,7 +487,7 @@ cEditorWindowObjectBrowser::~cEditorWindowObjectBrowser()
 
 iEditorObjectIndexEntryMeshObject* cEditorWindowObjectBrowser::GetSelectedObject()
 {
-	if(IsCustomCategoryActive())
+	if(!IsSearchAllActive() && IsCustomCategoryActive())
 		return NULL;
 
 	int lIndex = mpObjectList->GetSelectedItem();
@@ -568,7 +570,7 @@ bool cEditorWindowObjectBrowser::IsPersonalGroupSetSelected(tWString& asOutGroup
 
 bool cEditorWindowObjectBrowser::GetSelectedItemFavKey(tWString& asOutKey, tWString& asOutSet, tWString& asOutLabel)
 {
-	if(IsCustomCategoryActive())
+	if(!IsSearchAllActive() && IsCustomCategoryActive())
 		return GetSelectedCustomItemInfo(asOutKey, asOutSet, asOutLabel);
 
 	iEditorObjectIndexEntryMeshObject* pObj = GetSelectedObject();
@@ -698,6 +700,71 @@ bool cEditorWindowObjectBrowser::ClearSearch_OnPressed(iWidget* apWidget, const 
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorWindowObjectBrowser, ClearSearch_OnPressed);
+
+//-------------------------------------------------------------------
+
+bool cEditorWindowObjectBrowser::SearchAll_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpPillSearchAll == NULL || mpSet == NULL || cGui::mpGfxRect == NULL)
+		return true;
+
+	cGuiGfxElement* pRect = cGui::mpGfxRect;
+	cVector3f vPos = mpPillSearchAll->GetGlobalPosition();
+	cVector2f vSz = mpPillSearchAll->GetSize();
+	float fZ = vPos.z + 0.1f;
+
+	// Rounded pill track (inset 2px vertically so it sits sleekly centered)
+	float fX = vPos.x;
+	float fY = vPos.y + 2.0f;
+	float fW = vSz.x;
+	float fH = vSz.y - 4.0f;
+
+	cColor colTrack = mbSearchAll ? cColor(0.11f, 0.48f, 0.30f, 0.96f) : cColor(0.14f, 0.16f, 0.21f, 0.96f);
+	cColor colBorder = mbSearchAll ? cColor(0.28f, 0.92f, 0.56f, 0.98f) : cColor(0.32f, 0.36f, 0.44f, 0.85f);
+	cColor colKnob = mbSearchAll ? cColor(0.88f, 1.0f, 0.94f, 1.0f) : cColor(0.56f, 0.60f, 0.68f, 0.95f);
+	cColor colText = mbSearchAll ? cColor(0.92f, 1.0f, 0.95f, 1.0f) : cColor(0.62f, 0.66f, 0.74f, 0.95f);
+
+	// Soft corner-clipped pill fill
+	mpSet->DrawGfx(pRect, cVector3f(fX + 2.0f, fY, fZ), cVector2f(fW - 4.0f, fH), colTrack);
+	mpSet->DrawGfx(pRect, cVector3f(fX, fY + 2.0f, fZ), cVector2f(fW, fH - 4.0f), colTrack);
+
+	// Crisp 1px pill border
+	mpSet->DrawGfx(pRect, cVector3f(fX + 2.0f, fY, fZ + 0.02f), cVector2f(fW - 4.0f, 1.0f), colBorder);
+	mpSet->DrawGfx(pRect, cVector3f(fX + 2.0f, fY + fH - 1.0f, fZ + 0.02f), cVector2f(fW - 4.0f, 1.0f), colBorder);
+	mpSet->DrawGfx(pRect, cVector3f(fX, fY + 2.0f, fZ + 0.02f), cVector2f(1.0f, fH - 4.0f), colBorder);
+	mpSet->DrawGfx(pRect, cVector3f(fX + fW - 1.0f, fY + 2.0f, fZ + 0.02f), cVector2f(1.0f, fH - 4.0f), colBorder);
+
+	// Sliding pill knob
+	float fKnobSz = fH - 6.0f;
+	float fKnobX = mbSearchAll ? (fX + fW - fKnobSz - 3.5f) : (fX + 3.5f);
+	float fKnobY = fY + 3.0f;
+	mpSet->DrawGfx(pRect, cVector3f(fKnobX + 1.0f, fKnobY, fZ + 0.05f), cVector2f(fKnobSz - 2.0f, fKnobSz), colKnob);
+	mpSet->DrawGfx(pRect, cVector3f(fKnobX, fKnobY + 1.0f, fZ + 0.05f), cVector2f(fKnobSz, fKnobSz - 2.0f), colKnob);
+
+	// Label ("ALL") positioned opposite the sliding knob
+	iFontData* pFont = mpSet->GetSkin()->GetFont(eGuiSkinFont_Default)->mpFont;
+	if(pFont)
+	{
+		float fTextCenterX = mbSearchAll ? (fX + (fW - fKnobSz - 3.5f) * 0.5f + 1.0f)
+										 : (fX + fKnobSz + 3.5f + (fW - fKnobSz - 3.5f) * 0.5f - 1.0f);
+		mpSet->DrawFont(_W("ALL"), pFont, cVector3f(fTextCenterX, fY + 4.5f, fZ + 0.08f),
+			cVector2f(9.5f, 9.5f), colText, eFontAlign_Center);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowObjectBrowser, SearchAll_OnDraw);
+
+//-------------------------------------------------------------------
+
+bool cEditorWindowObjectBrowser::SearchAll_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0)
+		return true;
+	mbSearchAll = !mbSearchAll;
+	UpdateObjectList();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowObjectBrowser, SearchAll_OnMouseDown);
 
 //-------------------------------------------------------------------
 
@@ -1319,13 +1386,20 @@ void cEditorWindowObjectBrowser::OnInitLayout()
 	mpButtonViewMode->SetToolTip(_W("Toggle Thumbnail Grid / List view"));
 	mpButtonViewMode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ViewMode_OnPressed));
 
-	mpSearchBox = mpSet->CreateWidgetTextBox(cVector3f(8, 62, 0.1f), cVector2f(142, 24), _W(""), mpSelectionGroup);
+	mpSearchBox = mpSet->CreateWidgetTextBox(cVector3f(8, 62, 0.1f), cVector2f(96, 24), _W(""), mpSelectionGroup);
 	mpSearchBox->SetDefaultFontSize(11.5f);
 	mpSearchBox->SetToolTipEnabled(true);
-	mpSearchBox->SetToolTip(_W("Type to filter list live"));
+	mpSearchBox->SetToolTip(_W("Type to search live (with ALL switch ON, searches every category in this browser!)"));
 	mpSearchBox->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(Search_OnTextChange));
 
-	mpButtonClearSearch = mpSet->CreateWidgetButton(cVector3f(152, 62, 0.1f), cVector2f(24, 24), _W("X"), mpSelectionGroup);
+	mpPillSearchAll = mpSet->CreateWidgetFrame(cVector3f(106, 62, 0.15f), cVector2f(46, 24), false, mpSelectionGroup, false, false);
+	mpPillSearchAll->SetDrawBackground(false);
+	mpPillSearchAll->SetToolTipEnabled(true);
+	mpPillSearchAll->SetToolTip(_W("Search All Categories (ON = green): searches across all folders in this browser without picking a category first"));
+	mpPillSearchAll->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(SearchAll_OnDraw));
+	mpPillSearchAll->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(SearchAll_OnMouseDown));
+
+	mpButtonClearSearch = mpSet->CreateWidgetButton(cVector3f(154, 62, 0.1f), cVector2f(22, 24), _W("X"), mpSelectionGroup);
 	mpButtonClearSearch->SetToolTipEnabled(true);
 	mpButtonClearSearch->SetToolTip(_W("Clear search"));
 	mpButtonClearSearch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(ClearSearch_OnPressed));
@@ -1552,6 +1626,70 @@ void cEditorWindowObjectBrowser::UpdateObjectList()
 {
 	ClearObjectList();
 
+	// Cross-category "Search All": when All toggle is ON and user types a search query,
+	// search EVERY available category set matching the active source filter (TDD / AMFP / Pack)!
+	if(IsSearchAllActive() && mpObjectSets)
+	{
+		if(msCurrentSearch.size() < 2)
+		{
+			cWidgetItem* pHint = mpObjectList->AddItem(_W("Type 2+ chars to search all..."));
+			pHint->SetSelectable(false);
+			mvCurrentListedEntries.push_back(NULL);
+			UpdateSelectionGroupTitle(0);
+			RebuildThumbGridLayout();
+			return;
+		}
+
+		int lTotalMatches = 0;
+		const int lMaxResults = 400;
+		for(int i = 0; i < mpObjectSets->GetItemNum() && lTotalMatches < lMaxResults; ++i)
+		{
+			tWString sSetLabel = mpObjectSets->GetItemText(i);
+			if(mmapSetLabelToFullDir.find(sSetLabel) == mmapSetLabelToFullDir.end())
+				continue;
+
+			iEditorObjectIndex* pIdx = CreateIndex(sSetLabel, false);
+			if(pIdx == NULL || pIdx->GetRootDir() == NULL) continue;
+
+			size_t lBeforeCount = mvCurrentListedEntries.size();
+			// Temporarily append a category header, then remove it if this set had zero matches
+			cWidgetItem* pHdr = mpObjectList->AddItem(_W("-- ") + sSetLabel + _W(" --"));
+			pHdr->SetSelectable(false);
+			mvCurrentListedEntries.push_back(NULL);
+
+			size_t lAfterHdr = mvCurrentListedEntries.size();
+			AddEntriesInDirToList(pIdx->GetRootDir(), mvCurrentListedEntries, msCurrentSearch);
+
+			int lAddedHere = 0;
+			for(size_t k = lAfterHdr; k < mvCurrentListedEntries.size(); ++k)
+			{
+				if(mvCurrentListedEntries[k] != NULL) ++lAddedHere;
+			}
+
+			if(lAddedHere == 0)
+			{
+				// Remove unused header so only categories with real matches appear!
+				mpObjectList->RemoveItem(mpObjectList->GetItemNum() - 1);
+				mvCurrentListedEntries.resize(lBeforeCount);
+			}
+			else
+			{
+				lTotalMatches += lAddedHere;
+			}
+		}
+
+		if(lTotalMatches == 0)
+		{
+			cWidgetItem* pNone = mpObjectList->AddItem(_W("(No matches in any category)"));
+			pNone->SetSelectable(false);
+			mvCurrentListedEntries.push_back(NULL);
+		}
+
+		UpdateSelectionGroupTitle(lTotalMatches);
+		RebuildThumbGridLayout();
+		return;
+	}
+
 	if(IsCustomCategoryActive())
 	{
 		PopulateCustomCategoryList(msCurrentSearch);
@@ -1658,7 +1796,7 @@ void cEditorWindowObjectBrowser::UpdateFavGroupButtons()
 
 void cEditorWindowObjectBrowser::UpdateObjectInfo()
 {
-	if(IsCustomCategoryActive())
+	if(!IsSearchAllActive() && IsCustomCategoryActive())
 	{
 		UpdateCustomCategoryObjectInfo();
 		return;

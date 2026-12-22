@@ -158,6 +158,12 @@ protected:
 	bool ClearSearch_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ClearSearch_OnPressed);
 
+	bool SearchAll_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SearchAll_OnDraw);
+
+	bool SearchAll_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SearchAll_OnMouseDown);
+
 	bool Fav_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Fav_OnPressed);
 
@@ -207,6 +213,7 @@ protected:
 	void WriteInvalidFileListToFile(tWString& asFolder, tWStringList& alstInvalidFiles);
 
 	virtual void UpdateObjectInfo();
+	bool IsSearchAllActive() const { return mbSearchAll && !msCurrentSearch.empty(); }
 	void UpdateFavGroupButtons();
 	void UpdateSelectionGroupTitle(int alCount);
 	void AddEntriesInDirToList(iEditorObjectIndexDir* apDir, std::vector<iEditorObjectIndexEntryMeshObject*>& avEntries, const tWString& asSearchLower);
@@ -245,7 +252,9 @@ protected:
 	cWidgetComboBox* mpObjectSets;
 	cWidgetButton* mpButtonViewMode;
 	cWidgetTextBox* mpSearchBox;
+	cWidgetFrame* mpPillSearchAll;
 	cWidgetButton* mpButtonClearSearch;
+	bool mbSearchAll;
 	cWidgetListBox* mpObjectList;
 	cWidgetFrame* mpThumbFrame;
 	cWidgetFrame* mpThumbCanvas;

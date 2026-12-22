@@ -1993,14 +1993,11 @@ void cEditorEditModeSelect::ConfirmLampPlaceLightMode()
 	pData->SetName(sNewName);
 	pData->SetVec3f(eObjVec3f_Position, vFinalPos);
 	pData->SetFloat(eLightFloat_Radius, fFinalRadius);
-	pData->SetColor(eLightCol_Diffuse, cColor(0.95f, 0.72f, 0.42f, 1.0f));
-
-	// Match initial Active state to the lamp's Lit & Active properties
-	bool bLit = pLamp->IsActive();
-	cEditorVarInstance* pLitVar = pLamp->GetVar(_W("Lit"));
-	if(pLitVar && cString::ToLowerCaseW(pLitVar->GetValue()) == _W("false"))
-		bLit = false;
-	pData->SetBool(eObjBool_Active, bLit);
+	// In HPL2 (LuxProp_Lamp), ConnectedLight is additive on top of Base Diffuse:
+	// finalColor = BaseDiffuse + lampLightColor * ConnectionLightAmount * LitAlpha.
+	// Keeping BaseDiffuse black (0,0,0,0) and Active=true ensures Conn. Amount & Lit work 1:1 in-game!
+	pData->SetColor(eLightCol_Diffuse, cColor(0.0f, 0.0f, 0.0f, 0.0f));
+	pData->SetBool(eObjBool_Active, true);
 
 	cEditorActionCompoundAction* pCompound = hplNew(cEditorActionCompoundAction, ("Create & Connect Lamp PointLight"));
 	pCompound->AddAction(hplNew(cEditorActionObjectCreate, (mpEditorWorld, pData)));

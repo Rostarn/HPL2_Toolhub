@@ -342,6 +342,7 @@ void cLevelEditorWindowMapDoctor::RunScan()
 	int lShadowLightCount = 0;
 	std::map<tString, std::vector<iEntityWrapper*> > mapByName;
 	std::vector<iEntityWrapper*> vEnemies;
+	std::set<tString> setLampConnectedLights;
 
 	tEntityWrapperMap& mapEnts = pWorld->GetEntities();
 	for(tEntityWrapperMapIt it = mapEnts.begin(); it != mapEnts.end(); ++it)
@@ -375,6 +376,10 @@ void cLevelEditorWindowMapDoctor::RunScan()
 			pWrap->GetProperty(eEntityStr_Filename, sFile);
 			if(sUserType.find("enemy") != tString::npos || cString::ToLowerCase(sFile).find("enemy") != tString::npos)
 				vEnemies.push_back(pEnt);
+
+			tString sConnLight = GetUserVarStr(pWrap, _W("ConnectedLight"));
+			if(!sConnLight.empty())
+				setLampConnectedLights.insert(sConnLight);
 		}
 	}
 
@@ -611,7 +616,8 @@ void cLevelEditorWindowMapDoctor::RunScan()
 						szBuf,
 						"Large shadow-casting lights hurt performance and shadow crispness. Reduce radius or turn off CastShadows.");
 				}
-				if(fRad <= 0.05f || (col.r + col.g + col.b) <= 0.005f)
+				bool bLampDriven = (setLampConnectedLights.count(pEnt->GetName()) > 0);
+				if(fRad <= 0.05f || (!bLampDriven && (col.r + col.g + col.b) <= 0.005f))
 				{
 					AddIssue(eMapDocSev_Warning, "Lighting", sName, lID,
 						"Light has zero radius or pitch-black diffuse color",

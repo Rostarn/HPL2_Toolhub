@@ -1,5 +1,15 @@
 # Changelog
 
+## HPL2_Toolhub V1.4.1 (`v1.4.1`) — Patch & QoL Update
+
+Small follow-up patch addressing early `v1.4.0` community feedback and polishing the Event Creator preview.
+
+- **Connected PointLight Fixes** — Fixed auto-created lamp-connected PointLights staying at full brightness regardless of `Conn. Amount` (now uses black `Base Diffuse` with real-time additive preview matching HPL2's `LuxProp_Lamp` behavior), hid the non-functional `Cast Shadows` toggle on PointLights & BoxLights (SpotLights only), and prevented Map Doctor from flagging lamp-driven lights.
+- **Object Browser "Search All" Toggle** — Added a glowing **`ALL`** pill switch beside the search box in Static Objects & Entities browsers so you can search across all categories in that browser without selecting a category first.
+- **Event Creator Live 3D Preview & Audio Seeking** — Added a live 3D preview monitor (`3D Live` + `Lantern` toggles) rendering the open Level Editor map in real time with smooth camera movement (`CameraMove`, `LookAt`, `CameraRoll`, `HeadMove`, `FadeFOV`, `ScreenShake`, `SanityHit`), live light/lamp/entity preview, and mid-clip audio seek/resume when starting playback partway through a sound or music clip.
+
+---
+
 ## HPL2_Toolhub V1.4 (`v1.4.0`) — Event Creator Timeline Studio, Patrol Path Designer, Map Doctor, AMFP Asset Packs, Keybindings & Tab Status Glow
 
 Major creative & workflow expansion introducing the **Event Creator** cutscene/flashback timeline studio, **Enemy Patrol Path Designer** with glowing 3D arrows, **Map Doctor** one-click health checker, **AMFP & Custom Asset Pack Bridge**, **Live Keybindings** with Export/Import, **Glowing Saved/Unsaved Tab Indicators**, and a deep stability audit across the entire suite.

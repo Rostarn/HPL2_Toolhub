@@ -50,6 +50,7 @@ public:
 	void RefreshAfterProjectLoad();
 	void FocusTimeline();
 	void StopPlayback();
+	void DeactivateLive3DPreview();
 	void Update(float afTimeStep);
 
 	void SetOnProjectModifiedCallback(void* apObj, tGuiCallbackFunc apCallback);
@@ -128,9 +129,15 @@ protected:
 	void StartPlayback();
 	void PausePlayback();
 	void RewindPlayback();
-	void TriggerAudioForClip(const cScriptEventClip& aClip, bool abApplyEnvelope);
+	void TriggerAudioForClip(const cScriptEventClip& aClip, bool abApplyEnvelope, float afSeekOffsetSec = 0.0f);
 	void StopAllPreviewAudio();
 	float ProbeAudioDurationSeconds(const tWString& asFilePath);
+
+	// Live 3D In-Game Scene Preview (renders open Level Editor cWorld* inside Event Creator!)
+	bool EnsureLive3DPreviewResources();
+	void DestroyLive3DPreviewResources();
+	void RestoreLive3DWorldState();
+	void UpdateLive3DPreview(float afTimeStep);
 
 	// Undo / Redo & notifications
 	void PushUndo();
@@ -180,6 +187,12 @@ protected:
 
 	bool BtnFit_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnFit_Pressed);
+
+	bool BtnLive3D_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnLive3D_Pressed);
+
+	bool BtnLantern_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnLantern_Pressed);
 
 	bool BtnSyncLang_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnSyncLang_Pressed);
@@ -343,6 +356,35 @@ protected:
 	cColor mPickerColor;
 	tWStringVec mvPickerFiles;
 
+	// Live 3D In-Game Scene Preview state
+	struct sSavedLightState
+	{
+		cColor mColor;
+		float mfRadius;
+		bool mbVisible;
+	};
+	struct sSavedEntityState
+	{
+		bool mbVisible;
+		cMatrixf mMatrix;
+		bool mbHasMatrix;
+	};
+
+	bool mbLive3DEnabled;
+	bool mbLive3DLanternOn;
+	bool mbSavedLevelFullbright;
+	iTexture* mpLive3DTex;
+	iDepthStencilBuffer* mpLive3DDepth;
+	iFrameBuffer* mpLive3DFB;
+	cCamera* mpLive3DCam;
+	cViewport* mpLive3DViewport;
+	cGuiGfxElement* mpLive3DGfx;
+	cWorld* mpLive3DWorld;
+	cLightPoint* mpLive3DLanternLight;
+	std::map<iLight*, sSavedLightState> mmapSavedPreviewLights;
+	std::map<cMeshEntity*, sSavedEntityState> mmapSavedPreviewMeshes;
+	float mfLive3DAmbientTime;
+
 	////////////////////////////////////////////////////////////////
 	// Widgets
 	cWidgetFrame* mpRoot;
@@ -365,6 +407,8 @@ protected:
 	cWidgetButton* mpBtnZoomOut;
 	cWidgetButton* mpBtnZoomIn;
 	cWidgetButton* mpBtnFit;
+	cWidgetButton* mpBtnLive3D;
+	cWidgetButton* mpBtnLantern;
 	cWidgetButton* mpBtnSyncLang;
 	cWidgetButton* mpBtnCopyCall;
 

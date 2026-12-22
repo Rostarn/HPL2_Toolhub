@@ -3530,7 +3530,10 @@ void cScriptEditorWindow::SyncEventNamesToNodes()
 void cScriptEditorWindow::StopEventPlayback()
 {
 	if(mpEventWorkspace)
+	{
 		mpEventWorkspace->StopPlayback();
+		mpEventWorkspace->DeactivateLive3DPreview();
+	}
 }
 
 void cScriptEditorWindow::SetViewMode(eScriptViewMode aMode)

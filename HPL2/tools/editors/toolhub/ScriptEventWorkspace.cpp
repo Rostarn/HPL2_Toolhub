@@ -20,6 +20,13 @@
 #include "ScriptEventWorkspace.h"
 #include "ToolhubTheme.h"
 #include "../common/EditorKeybindings.h"
+#include "../common/EditorWorld.h"
+#include "../common/EditorWindowViewport.h"
+#include "../common/EntityWrapper.h"
+#include "../common/EntityWrapperArea.h"
+#include "../common/EntityWrapperEntity.h"
+#include "../common/EntityWrapperLight.h"
+#include "../common/EngineEntity.h"
 
 #include <vorbis/vorbisfile.h>
 
@@ -37,7 +44,7 @@ namespace
 	static const float kTopBarH = 36.0f;
 	static const float kLeftW = 216.0f;
 	static const float kRightW = 258.0f;
-	static const float kPreviewH = 146.0f;
+	static const float kPreviewH = 216.0f;
 	static const float kRulerH = 26.0f;
 	static const float kLaneHeaderW = 92.0f;
 	static const float kLaneH = 48.0f;
@@ -170,6 +177,21 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 
 	mpModCallbackObj = NULL;
 	mpModCallback = NULL;
+
+	mbLive3DEnabled = true;
+	mbLive3DLanternOn = false;
+	mbSavedLevelFullbright = false;
+	mpLive3DTex = NULL;
+	mpLive3DDepth = NULL;
+	mpLive3DFB = NULL;
+	mpLive3DCam = NULL;
+	mpLive3DViewport = NULL;
+	mpLive3DGfx = NULL;
+	mpLive3DWorld = NULL;
+	mpLive3DLanternLight = NULL;
+	mfLive3DAmbientTime = 0.0f;
+	mpBtnLive3D = NULL;
+	mpBtnLantern = NULL;
 	mPickerColor = cColor(1, 0.85f, 0.65f, 1);
 
 	mpRoot = NULL;
@@ -215,6 +237,7 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 cScriptEventWorkspace::~cScriptEventWorkspace()
 {
 	StopAllPreviewAudio();
+	DestroyLive3DPreviewResources();
 	if(mpRoot && mpSet)
 	{
 		mpSet->DestroyWidget(mpRoot, true);
@@ -340,6 +363,20 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpBtnFit->SetToolTip(_W("Zoom & scroll to fit entire event sequence on screen (F)"));
 	mpBtnFit->SetToolTipEnabled(true);
 	mpBtnFit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFit_Pressed));
+	x += 36.0f;
+
+	mpBtnLive3D = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(58.0f, 24.0f), _W("3D Live"), mpTopBar, true);
+	mpBtnLive3D->SetPressed(mbLive3DEnabled, false);
+	mpBtnLive3D->SetToolTip(_W("Render live 3D footage of the open Level Editor map inside the Event Creator preview monitor"));
+	mpBtnLive3D->SetToolTipEnabled(true);
+	mpBtnLive3D->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnLive3D_Pressed));
+	x += 62.0f;
+
+	mpBtnLantern = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(58.0f, 24.0f), _W("Lantern"), mpTopBar, true);
+	mpBtnLantern->SetPressed(mbLive3DLanternOn, false);
+	mpBtnLantern->SetToolTip(_W("Toggle a flickering Amnesia player lantern attached to the Live 3D preview camera (not saved to map)"));
+	mpBtnLantern->SetToolTipEnabled(true);
+	mpBtnLantern->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnLantern_Pressed));
 
 	// Right-aligned buttons (positioned dynamically in UpdateInnerLayout)
 	mpBtnSyncLang = mpSet->CreateWidgetButton(cVector3f(0, 6.0f, 1.0f), cVector2f(92.0f, 24.0f), _W("Sync .lang"), mpTopBar);
@@ -632,7 +669,7 @@ void cScriptEventWorkspace::UpdateInnerLayout()
 	mpSeqSettingsFrame->SetPosition(cVector3f(8.0f, fBodyH - fSeqSetH - 8.0f, 1.0f));
 	mpSeqSettingsFrame->SetSize(cVector2f(kLeftW - 16.0f, fSeqSetH));
 
-	float fPrevH = cMath::Clamp(fBodyH * 0.30f, 118.0f, kPreviewH);
+	float fPrevH = cMath::Clamp(fBodyH * 0.34f, 136.0f, kPreviewH);
 	mpPreviewCanvas->SetPosition(cVector3f(kLeftW, kTopBarH, 1.5f));
 	mpPreviewCanvas->SetSize(cVector2f(fCenterW, fPrevH));
 	mpPreviewDiv->SetPosition(cVector3f(kLeftW, kTopBarH + fPrevH, 2.0f));
@@ -675,6 +712,7 @@ void cScriptEventWorkspace::SetVisible(bool abVisible)
 	if(!abVisible)
 	{
 		StopPlayback();
+		DeactivateLive3DPreview();
 		mDragMode = eDragMode_None;
 		mlDragClipId = -1;
 		mlDragEnvPtIdx = -1;
@@ -2242,6 +2280,7 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 	// Compute live visual state at mfPlayheadTime!
 	float fFadeBlack = 0.0f;
 	float fSepia = 0.0f;
+	float fSanityPulse = 0.0f;
 	float fShake = 0.0f;
 	float fFovMul = 1.0f;
 	float fRollDeg = 0.0f;
@@ -2313,7 +2352,13 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 
 			case eEventClip_FlashbackFX:
 				if(bActive)
-					fSepia = cMath::Max(fSepia, cMath::Clamp(cl.mfVal1, 0.0f, 1.0f));
+				{
+					float fFadeEdge = cMath::Min(0.8f, cMath::Max(0.15f, cl.mfDuration * 0.2f));
+					float fIn = cMath::Clamp((t - cl.mfStartTime) / fFadeEdge, 0.0f, 1.0f);
+					float fOut = cMath::Clamp((tEnd - t) / fFadeEdge, 0.0f, 1.0f);
+					float fEnv = fIn * fOut;
+					fSepia = cMath::Max(fSepia, cMath::Clamp(cl.mfVal1, 0.0f, 1.0f) * fEnv);
+				}
 				break;
 
 			case eEventClip_ScreenShake:
@@ -2373,6 +2418,12 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 				break;
 
 			case eEventClip_SanityHit:
+				if(t >= cl.mfStartTime && t <= cl.mfStartTime + 1.4f)
+				{
+					float uS = (t - cl.mfStartTime) / 1.4f;
+					float fEnv = (uS < 0.15f) ? (uS / 0.15f) : (1.0f - (uS - 0.15f) / 0.85f);
+					fSanityPulse = cMath::Max(fSanityPulse, cMath::Clamp(fEnv, 0.0f, 1.0f));
+				}
 				if(bPulse) vActiveCues.push_back("SANITY -" + cString::ToString((int)cl.mfVal1));
 				break;
 
@@ -2386,43 +2437,138 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 	// Centered 16:9 cinema viewport inside preview canvas
 	float fPad = 8.0f;
 	float fMonH = cMath::Max(60.0f, vSz.y - fPad * 2.0f);
-	float fMonW = cMath::Min(vSz.x - fPad * 2.0f, fMonH * 2.15f);
-	float fShakeX = (fShake > 0.001f) ? sinf(mfPlayheadTime * 48.0f) * cMath::Min(9.0f, fShake * 65.0f) : 0.0f;
-	float fShakeY = (fShake > 0.001f) ? cosf(mfPlayheadTime * 61.0f) * cMath::Min(6.0f, fShake * 45.0f) : 0.0f;
+	float fMonW = cMath::Min(vSz.x - fPad * 2.0f, fMonH * (16.0f / 9.0f));
+	bool bDrawingLive3D = (mbLive3DEnabled && mpLive3DGfx != NULL && mpLive3DWorld != NULL);
+	// In 3D mode, camera itself shakes in 3D space (no jagged 2D frame shake!)
+	float fShakeX = (!bDrawingLive3D && fShake > 0.001f) ? sinf(mfPlayheadTime * 48.0f) * cMath::Min(9.0f, fShake * 65.0f) : 0.0f;
+	float fShakeY = (!bDrawingLive3D && fShake > 0.001f) ? cosf(mfPlayheadTime * 61.0f) * cMath::Min(6.0f, fShake * 45.0f) : 0.0f;
 	float fMonX = vPos.x + (vSz.x - fMonW) * 0.5f + fShakeX;
 	float fMonY = vPos.y + (vSz.y - fMonH) * 0.5f + fShakeY;
 
-	// Viewport backdrop (subtle dungeon mood + optional light tint + sepia tint)
-	cColor colSky(0.08f, 0.095f, 0.13f, 1.0f);
-	cColor colFloor(0.055f, 0.062f, 0.082f, 1.0f);
-	if(colLightPulse.a > 0.01f)
+	if(bDrawingLive3D)
 	{
-		colSky = BlendCol(colSky, colLightPulse, 0.35f);
-		colFloor = BlendCol(colFloor, colLightPulse, 0.28f);
-	}
-	if(fSepia > 0.01f)
-	{
-		cColor sepTint(0.32f, 0.24f, 0.13f, 1.0f);
-		colSky = BlendCol(colSky, sepTint, fSepia * 0.65f);
-		colFloor = BlendCol(colFloor, sepTint * 0.65f, fSepia * 0.65f);
+		// Clean, authentic in-game 3D footage of the currently open Level Editor map!
+		mpSet->DrawGfx(mpLive3DGfx, cVector3f(fMonX, fMonY, fZ), cVector2f(fMonW, fMonH), cColor(1.0f, 1.0f, 1.0f, 1.0f));
+
+		// Soft Amnesia-style 4-edge cinematic darkness vignette
+		const float fVigH = fMonH * 0.14f;
+		const float fVigW = fMonW * 0.08f;
+		for(int s = 0; s < 3; ++s)
+		{
+			float k = (float)(3 - s) / 3.0f;
+			float a = 0.12f * k;
+			float bh = fVigH * (0.35f + 0.32f * s);
+			float bw = fVigW * (0.35f + 0.32f * s);
+			cColor colV(0.0f, 0.0f, 0.0f, a);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY, fZ + 0.02f), cVector2f(fMonW, bh), colV);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY + fMonH - bh, fZ + 0.02f), cVector2f(fMonW, bh), colV);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY, fZ + 0.02f), cVector2f(bw, fMonH), colV);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX + fMonW - bw, fMonY, fZ + 0.02f), cVector2f(bw, fMonH), colV);
+		}
+
+		// FlashbackFX smooth amber sepia + soft nostalgic bloom border
+		if(fSepia > 0.008f)
+		{
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY, fZ + 0.04f), cVector2f(fMonW, fMonH),
+				cColor(0.46f, 0.32f, 0.13f, cMath::Clamp(fSepia * 0.42f, 0.0f, 0.46f)));
+			float fGlow = fMonH * 0.10f;
+			cColor colDream(0.82f, 0.65f, 0.34f, cMath::Clamp(fSepia * 0.16f, 0.0f, 0.20f));
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY, fZ + 0.05f), cVector2f(fMonW, fGlow), colDream);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY + fMonH - fGlow, fZ + 0.05f), cVector2f(fMonW, fGlow), colDream);
+		}
+
+		// SanityHit dark crimson/violet dread pulse
+		if(fSanityPulse > 0.01f)
+		{
+			cColor colSan(0.36f, 0.04f, 0.10f, fSanityPulse * 0.34f);
+			float fEdge = fMonH * 0.18f;
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY, fZ + 0.06f), cVector2f(fMonW, fEdge), colSan);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY + fMonH - fEdge, fZ + 0.06f), cVector2f(fMonW, fEdge), colSan);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY, fZ + 0.06f), cVector2f(fEdge, fMonH), colSan);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX + fMonW - fEdge, fMonY, fZ + 0.06f), cVector2f(fEdge, fMonH), colSan);
+		}
+
+		// Subtle in-game Amnesia center crosshair dot (hidden when player controls are frozen!)
+		if(!bFrozen)
+		{
+			float fCX = fMonX + fMonW * 0.5f;
+			float fCY = fMonY + fMonH * 0.5f;
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fCX - 1.5f, fCY - 1.5f, fZ + 0.15f), cVector2f(3.0f, 3.0f), cColor(0.95f, 0.94f, 0.88f, 0.38f));
+		}
+
+		// Fade-to-black curtain
+		if(fFadeBlack > 0.005f)
+		{
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY, fZ + 0.25f), cVector2f(fMonW, fMonH),
+				cColor(0.0f, 0.0f, 0.0f, cMath::Clamp(fFadeBlack, 0.0f, 0.98f)));
+		}
+
+		// Unobtrusive LIVE 3D badge in top-right corner
+		tWString sBadge = mbLive3DLanternOn ? _W("LIVE 3D | LANTERN") : _W("LIVE 3D");
+		float fBadgeW = mbLive3DLanternOn ? 104.0f : 52.0f;
+		float fBx = fMonX + fMonW - fBadgeW - 6.0f;
+		float fBy = fMonY + 6.0f;
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fBx, fBy, fZ + 0.30f), cVector2f(fBadgeW, 15.0f), cColor(0.03f, 0.08f, 0.06f, 0.65f));
+		DrawRectBorder(cVector3f(fBx, fBy, fZ + 0.32f), cVector2f(fBadgeW, 15.0f),
+			mbLive3DLanternOn ? cColor(0.95f, 0.78f, 0.32f, 0.85f) : cColor(0.20f, 0.85f, 0.50f, 0.75f));
+		mpSet->DrawFont(sBadge, pFont, cVector3f(fBx + fBadgeW * 0.5f, fBy + 2.0f, fZ + 0.35f),
+			cVector2f(9.0f, 9.0f), mbLive3DLanternOn ? cColor(1.0f, 0.90f, 0.55f, 0.95f) : cColor(0.45f, 1.0f, 0.70f, 0.95f), eFontAlign_Center);
+
+		// Authentic Amnesia-style bottom subtitle (soft drop shadow, warm off-white text)
+		if(!sActiveSubtitle.empty())
+		{
+			float fSubY = fMonY + fMonH - 26.0f;
+			tWString sSubFit = FitTextToWidth(pFont, cString::To16Char(sActiveSubtitle), cVector2f(12.5f, 12.5f), fMonW - 32.0f);
+			mpSet->DrawFont(sSubFit, pFont, cVector3f(fMonX + fMonW * 0.5f + 1.0f, fSubY + 1.0f, fZ + 0.36f), cVector2f(12.5f, 12.5f),
+				cColor(0.0f, 0.0f, 0.0f, 0.88f), eFontAlign_Center);
+			mpSet->DrawFont(sSubFit, pFont, cVector3f(fMonX + fMonW * 0.5f, fSubY, fZ + 0.38f), cVector2f(12.5f, 12.5f),
+				cColor(0.96f, 0.93f, 0.82f, 0.98f), eFontAlign_Center);
+		}
+		else if(pSeq == NULL)
+		{
+			mpSet->DrawFont(_W("EVENT CREATOR — Click '+ New' or '+ Preset' to direct a live 3D Amnesia sequence"), pFont,
+				cVector3f(fMonX + fMonW * 0.5f, fMonY + fMonH - 22.0f, fZ + 0.38f), cVector2f(11.0f, 11.0f), cColor(0.85f, 0.88f, 0.92f, 0.85f), eFontAlign_Center);
+		}
+
+		// Crisp outer monitor frame
+		DrawRectBorder(cVector3f(fMonX, fMonY, fZ + 0.40f), cVector2f(fMonW, fMonH),
+			mbPlaying ? pal.mAccent : pal.mBorderStrong);
+		return;
 	}
 
-	float fHorizonY = fMonY + fMonH * 0.54f - cMath::Clamp(fHeadY * 14.0f, -22.0f, 22.0f);
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY, fZ), cVector2f(fMonW, cMath::Clamp(fHorizonY - fMonY, 2.0f, fMonH)), colSky);
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fHorizonY, fZ), cVector2f(fMonW, cMath::Max(0.0f, fMonY + fMonH - fHorizonY)), colFloor);
+	// Fallback stylized 2D stage backdrop when 3D Live is toggled off or no map is loaded
+	{
+		cColor colSky(0.08f, 0.095f, 0.13f, 1.0f);
+		cColor colFloor(0.055f, 0.062f, 0.082f, 1.0f);
+		if(colLightPulse.a > 0.01f)
+		{
+			colSky = BlendCol(colSky, colLightPulse, 0.35f);
+			colFloor = BlendCol(colFloor, colLightPulse, 0.28f);
+		}
+		if(fSepia > 0.01f)
+		{
+			cColor sepTint(0.32f, 0.24f, 0.13f, 1.0f);
+			colSky = BlendCol(colSky, sepTint, fSepia * 0.65f);
+			colFloor = BlendCol(colFloor, sepTint * 0.65f, fSepia * 0.65f);
+		}
 
-	// Horizon line (tilts live when Camera Roll is active!)
-	cColor colGrid(0.35f, 0.42f, 0.55f, 0.28f);
-	if(cMath::Abs(fRollDeg) > 0.5f)
-	{
-		float fRad = cMath::Clamp(fRollDeg, -60.0f, 60.0f) * 3.14159265f / 180.0f;
-		float fDy = sinf(fRad) * (fMonW * 0.36f);
-		DrawLineSegment(cVector2f(fMonX + 14.0f, fHorizonY - fDy), cVector2f(fMonX + fMonW - 14.0f, fHorizonY + fDy),
-			fZ + 0.08f, 1.5f, cColor(0.28f, 0.80f, 0.98f, 0.55f));
-	}
-	else
-	{
-		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fHorizonY, fZ + 0.05f), cVector2f(fMonW, 1.0f), colGrid);
+		float fHorizonY = fMonY + fMonH * 0.54f - cMath::Clamp(fHeadY * 14.0f, -22.0f, 22.0f);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fMonY, fZ), cVector2f(fMonW, cMath::Clamp(fHorizonY - fMonY, 2.0f, fMonH)), colSky);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fHorizonY, fZ), cVector2f(fMonW, cMath::Max(0.0f, fMonY + fMonH - fHorizonY)), colFloor);
+
+		// Horizon line (tilts live when Camera Roll is active!)
+		cColor colGrid(0.35f, 0.42f, 0.55f, 0.28f);
+		if(cMath::Abs(fRollDeg) > 0.5f)
+		{
+			float fRad = cMath::Clamp(fRollDeg, -60.0f, 60.0f) * 3.14159265f / 180.0f;
+			float fDy = sinf(fRad) * (fMonW * 0.36f);
+			DrawLineSegment(cVector2f(fMonX + 14.0f, fHorizonY - fDy), cVector2f(fMonX + fMonW - 14.0f, fHorizonY + fDy),
+				fZ + 0.08f, 1.5f, cColor(0.28f, 0.80f, 0.98f, 0.55f));
+		}
+		else
+		{
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX, fHorizonY, fZ + 0.05f), cVector2f(fMonW, 1.0f), colGrid);
+		}
 	}
 
 	// Live Camera Dolly motion rail in preview monitor!
@@ -3076,11 +3222,21 @@ void cScriptEventWorkspace::StartPlayback()
 
 	mbPlaying = true;
 	msetTriggeredClipsInPlay.clear();
-	// Mark clips strictly before current playhead as already passed
+	// Mark clips strictly before current playhead as already passed — AND resume/seek any audio clip
+	// currently spanning the playhead right at its exact mid-clip offset!
 	for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
 	{
-		if(pSeq->mvClips[i].mfStartTime < mfPlayheadTime - 0.02f)
-			msetTriggeredClipsInPlay.insert(pSeq->mvClips[i].mlId);
+		const cScriptEventClip& cl = pSeq->mvClips[i];
+		if(cl.mfStartTime < mfPlayheadTime - 0.02f)
+		{
+			msetTriggeredClipsInPlay.insert(cl.mlId);
+			if(cl.IsAudioClip() &&
+			   msetMutedLanes.count(cl.mlLane) == 0 &&
+			   mfPlayheadTime < cl.mfStartTime + cl.mfDuration - 0.02f)
+			{
+				TriggerAudioForClip(cl, true, mfPlayheadTime - cl.mfStartTime);
+			}
+		}
 	}
 	if(mpBtnPlayPause) mpBtnPlayPause->SetText(_W("Pause"));
 }
@@ -3121,7 +3277,7 @@ void cScriptEventWorkspace::StopAllPreviewAudio()
 	mvActiveAudio.clear();
 }
 
-void cScriptEventWorkspace::TriggerAudioForClip(const cScriptEventClip& aClip, bool abApplyEnvelope)
+void cScriptEventWorkspace::TriggerAudioForClip(const cScriptEventClip& aClip, bool abApplyEnvelope, float afSeekOffsetSec)
 {
 	if(mpEditor == NULL || mpEditor->GetEngine() == NULL || aClip.msFile.empty()) return;
 
@@ -3159,8 +3315,38 @@ void cScriptEventWorkspace::TriggerAudioForClip(const cScriptEventClip& aClip, b
 
 	if(pEntry)
 	{
+		// Mid-clip resume / seek directly to the playhead offset!
+		if(afSeekOffsetSec > 0.01f && pEntry->GetChannel())
+		{
+			iSoundChannel* pCh = pEntry->GetChannel();
+			double dTotal = pCh->GetTotalTime();
+			if(dTotal > 0.05)
+			{
+				if(bLoop)
+				{
+					pCh->SetElapsedTime(fmod((double)afSeekOffsetSec, dTotal));
+				}
+				else if((double)afSeekOffsetSec < dTotal - 0.03)
+				{
+					pCh->SetElapsedTime((double)afSeekOffsetSec);
+				}
+				else
+				{
+					pEntry->Stop();
+					return;
+				}
+			}
+			else
+			{
+				pCh->SetElapsedTime((double)afSeekOffsetSec);
+			}
+		}
+
 		if(abApplyEnvelope)
-			pEntry->SetVolumeMul(cMath::Clamp(aClip.EvaluateEnvelope(0.0f), 0.0f, 1.0f));
+		{
+			float fInitNorm = cMath::Clamp(afSeekOffsetSec / cMath::Max(0.1f, aClip.mfDuration), 0.0f, 1.0f);
+			pEntry->SetVolumeMul(cMath::Clamp(aClip.EvaluateEnvelope(fInitNorm), 0.0f, 1.0f));
+		}
 		sActiveAudioHandle h;
 		h.mpEntry = pEntry;
 		h.mlId = pEntry->GetId();
@@ -3169,6 +3355,746 @@ void cScriptEventWorkspace::TriggerAudioForClip(const cScriptEventClip& aClip, b
 		h.mfDuration = cMath::Max(0.1f, aClip.mfDuration);
 		h.mbApplyEnvelope = abApplyEnvelope;
 		mvActiveAudio.push_back(h);
+	}
+}
+
+//--------------------------------------------------------------------
+// Live 3D In-Game Scene Preview (Renders Open Level Editor Map!)
+//--------------------------------------------------------------------
+
+bool cScriptEventWorkspace::EnsureLive3DPreviewResources()
+{
+	if(mpLive3DViewport != NULL && mpLive3DGfx != NULL) return true;
+	if(mpEditor == NULL || mpEditor->GetEngine() == NULL) return false;
+
+	cEngine* pEng = mpEditor->GetEngine();
+	cGraphics* pGfx = pEng->GetGraphics();
+	cScene* pScene = pEng->GetScene();
+	cGui* pGui = pEng->GetGui();
+	if(pGfx == NULL || pScene == NULL || pGui == NULL) return false;
+
+	// Crisp 16:9 Live 3D render target (960x540, clamped to screen dimensions & even pixels)
+	cVector2l vPhysScreen = pGfx->GetLowLevel()->GetScreenSizeInt();
+	int lW = cMath::Min(960, vPhysScreen.x);
+	int lH = cMath::Min(540, vPhysScreen.y);
+	if((float)lW / (float)cMath::Max(1, lH) > 16.0f / 9.0f) lW = (int)(lH * (16.0f / 9.0f));
+	else lH = (int)(lW * (9.0f / 16.0f));
+	lW = cMath::Max(320, lW & ~1);
+	lH = cMath::Max(180, lH & ~1);
+
+	mpLive3DTex = pGfx->CreateTexture("EventCreatorLive3DRT", eTextureType_Rect, eTextureUsage_RenderTarget);
+	if(mpLive3DTex == NULL) return false;
+	mpLive3DTex->SetWrapR(eTextureWrap_ClampToEdge);
+	mpLive3DTex->SetWrapS(eTextureWrap_ClampToEdge);
+	mpLive3DTex->CreateFromRawData(cVector3l(lW, lH, 0), ePixelFormat_RGBA, 0);
+
+	mpLive3DDepth = pGfx->CreateDepthStencilBuffer(cVector2l(lW, lH), 24, 8, false);
+	mpLive3DFB = pGfx->CreateFrameBuffer("EventCreatorLive3DFB");
+	if(mpLive3DFB == NULL) { DestroyLive3DPreviewResources(); return false; }
+	mpLive3DFB->SetTexture2D(0, mpLive3DTex);
+	if(mpLive3DDepth) mpLive3DFB->SetDepthStencilBuffer(mpLive3DDepth);
+	if(!mpLive3DFB->CompileAndValidate()) { DestroyLive3DPreviewResources(); return false; }
+
+	mpLive3DCam = pScene->CreateCamera(eCameraMoveMode_Fly);
+	if(mpLive3DCam == NULL) { DestroyLive3DPreviewResources(); return false; }
+	mpLive3DCam->SetFOV(cMath::ToRad(70.0f));
+	mpLive3DCam->SetAspect((float)lW / (float)lH);
+	mpLive3DCam->SetNearClipPlane(0.05f);
+	mpLive3DCam->SetFarClipPlane(1000.0f);
+
+	mpLive3DViewport = pScene->CreateViewport(mpLive3DCam, NULL, true);
+	if(mpLive3DViewport == NULL) { DestroyLive3DPreviewResources(); return false; }
+	mpLive3DViewport->SetFrameBuffer(mpLive3DFB);
+	mpLive3DViewport->SetRenderer(pGfx->GetRenderer(eRenderer_Main));
+	mpLive3DViewport->SetPosition(cVector2l(0, 0));
+	mpLive3DViewport->SetSize(cVector2l(lW, lH));
+	mpLive3DViewport->SetActive(false);
+	mpLive3DViewport->SetVisible(false);
+
+	mpLive3DGfx = pGui->CreateGfxTexture(mpLive3DTex, false, eGuiMaterial_Diffuse, cColor(1, 1, 1, 1), true, cVector2f(0, 0), cVector2f(1, 1));
+	return (mpLive3DGfx != NULL);
+}
+
+void cScriptEventWorkspace::RestoreLive3DWorldState()
+{
+	// Only touch engine pointers if mpLive3DWorld still matches the live Level Editor world
+	iEditorBase* pLvlEd = (mpEditor && mpEditor->GetToolhubHost()) ? mpEditor->GetToolhubHost()->GetToolhubEditor(0) : NULL;
+	iEditorWorld* pLvlEdWorld = pLvlEd ? pLvlEd->GetEditorWorld() : NULL;
+	cWorld* pLvlWorld = pLvlEdWorld ? pLvlEdWorld->GetWorld() : NULL;
+	bool bWorldAlive = (mpLive3DWorld != NULL && mpLive3DWorld == pLvlWorld);
+
+	if(bWorldAlive)
+	{
+		for(std::map<iLight*, sSavedLightState>::iterator it = mmapSavedPreviewLights.begin(); it != mmapSavedPreviewLights.end(); ++it)
+		{
+			iLight* pL = it->first;
+			if(pL)
+			{
+				pL->SetDiffuseColor(it->second.mColor);
+				pL->SetRadius(it->second.mfRadius);
+				pL->SetVisible(it->second.mbVisible);
+			}
+		}
+		for(std::map<cMeshEntity*, sSavedEntityState>::iterator it = mmapSavedPreviewMeshes.begin(); it != mmapSavedPreviewMeshes.end(); ++it)
+		{
+			cMeshEntity* pM = it->first;
+			if(pM)
+			{
+				pM->SetVisible(it->second.mbVisible);
+				if(it->second.mbHasMatrix)
+					pM->SetMatrix(it->second.mMatrix);
+			}
+		}
+		if(mpLive3DLanternLight)
+		{
+			mpLive3DWorld->DestroyLight(mpLive3DLanternLight);
+			mpLive3DLanternLight = NULL;
+		}
+		if(mbSavedLevelFullbright && pLvlEdWorld)
+		{
+			pLvlEdWorld->SetFullbrightMode(true);
+		}
+	}
+
+	mmapSavedPreviewLights.clear();
+	mmapSavedPreviewMeshes.clear();
+	mpLive3DLanternLight = NULL;
+	mbSavedLevelFullbright = false;
+}
+
+void cScriptEventWorkspace::DestroyLive3DPreviewResources()
+{
+	RestoreLive3DWorldState();
+	if(mpEditor == NULL || mpEditor->GetEngine() == NULL) return;
+	cEngine* pEng = mpEditor->GetEngine();
+
+	if(mpLive3DViewport)
+	{
+		mpLive3DViewport->SetActive(false);
+		mpLive3DViewport->SetVisible(false);
+		mpLive3DViewport->SetWorld(NULL);
+		mpLive3DViewport->SetFrameBuffer(NULL);
+		pEng->GetScene()->DestroyViewport(mpLive3DViewport);
+		mpLive3DViewport = NULL;
+	}
+	if(mpLive3DCam)
+	{
+		pEng->GetScene()->DestroyCamera(mpLive3DCam);
+		mpLive3DCam = NULL;
+	}
+	if(mpLive3DGfx)
+	{
+		pEng->GetGui()->DestroyGfx(mpLive3DGfx);
+		mpLive3DGfx = NULL;
+	}
+	if(mpLive3DFB)
+	{
+		if(pEng->GetGraphics() && pEng->GetGraphics()->GetLowLevel())
+			pEng->GetGraphics()->GetLowLevel()->SetCurrentFrameBuffer(NULL);
+		pEng->GetGraphics()->DestroyFrameBuffer(mpLive3DFB);
+		mpLive3DFB = NULL;
+	}
+	if(mpLive3DDepth)
+	{
+		pEng->GetGraphics()->DestoroyDepthStencilBuffer(mpLive3DDepth);
+		mpLive3DDepth = NULL;
+	}
+	if(mpLive3DTex)
+	{
+		pEng->GetGraphics()->DestroyTexture(mpLive3DTex);
+		mpLive3DTex = NULL;
+	}
+	mpLive3DWorld = NULL;
+}
+
+void cScriptEventWorkspace::DeactivateLive3DPreview()
+{
+	RestoreLive3DWorldState();
+	if(mpLive3DViewport)
+	{
+		mpLive3DViewport->SetActive(false);
+		mpLive3DViewport->SetVisible(false);
+	}
+}
+
+void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
+{
+	if(!mbVisible || !mbLive3DEnabled || mpEditor == NULL || mpEditor->GetToolhubHost() == NULL)
+	{
+		DeactivateLive3DPreview();
+		return;
+	}
+
+	iEditorBase* pLvlEd = mpEditor->GetToolhubHost()->GetToolhubEditor(0); // eToolhubTab_Level
+	iEditorWorld* pLvlEdWorld = pLvlEd ? pLvlEd->GetEditorWorld() : NULL;
+	cWorld* pLvlWorld = pLvlEdWorld ? pLvlEdWorld->GetWorld() : NULL;
+	if(pLvlWorld == NULL)
+	{
+		mmapSavedPreviewLights.clear();
+		mmapSavedPreviewMeshes.clear();
+		mpLive3DLanternLight = NULL;
+		mbSavedLevelFullbright = false;
+		mpLive3DWorld = NULL;
+		DeactivateLive3DPreview();
+		return;
+	}
+
+	if(!EnsureLive3DPreviewResources()) return;
+
+	if(mpLive3DWorld != pLvlWorld)
+	{
+		// World changed (new/loaded map) — drop stale pointers and bind new world
+		mmapSavedPreviewLights.clear();
+		mmapSavedPreviewMeshes.clear();
+		mpLive3DLanternLight = NULL;
+		mbSavedLevelFullbright = false;
+		mpLive3DViewport->SetWorld(pLvlWorld);
+		mpLive3DWorld = pLvlWorld;
+	}
+
+	// Temporarily bypass Level Editor Fullbright mode while Live 3D is active so you see
+	// authentic dark Amnesia shadows, fog, and moody lighting (restored when leaving tab!)
+	if(pLvlEdWorld->GetFullbrightMode())
+	{
+		mbSavedLevelFullbright = true;
+		pLvlEdWorld->SetFullbrightMode(false);
+	}
+
+	mpLive3DViewport->SetActive(true);
+	mpLive3DViewport->SetVisible(true);
+	mfLive3DAmbientTime += cMath::Clamp(afTimeStep, 0.0f, 0.1f);
+
+	// Helper math for silky shortest-arc camera interpolation
+	auto Smooth01 = [](float x) -> float
+	{
+		x = cMath::Clamp(x, 0.0f, 1.0f);
+		return x * x * (3.0f - 2.0f * x);
+	};
+	auto WrapAngle = [](float a) -> float
+	{
+		while(a >  kPif) a -= k2Pif;
+		while(a < -kPif) a += k2Pif;
+		return a;
+	};
+	auto LerpAngle = [&WrapAngle](float a, float b, float t) -> float
+	{
+		float d = WrapAngle(b - a);
+		return a + d * cMath::Clamp(t, 0.0f, 1.0f);
+	};
+	auto ComputeAimAngles = [](const cVector3f& avCamPos, const cVector3f& avTargetPos, float& afOutYaw, float& afOutPitch) -> bool
+	{
+		cVector3f vDir = avTargetPos - avCamPos;
+		if(vDir.Length() < 0.02f) return false;
+		vDir.Normalize();
+		afOutYaw   = atan2f(-vDir.x, -vDir.z);
+		afOutPitch = asinf(cMath::Clamp(vDir.y, -0.95f, 0.95f));
+		return true;
+	};
+
+	auto LookupEntityPose = [pLvlEdWorld](const tString& asName, cVector3f& avOutPos, float& afOutYaw, bool* abOutIsPlayerStart = NULL) -> bool
+	{
+		if(asName.empty() || pLvlEdWorld == NULL) return false;
+		iEntityWrapper* pEnt = pLvlEdWorld->GetEntityByName(asName);
+		if(pEnt == NULL) return false;
+		avOutPos = pEnt->GetPosition();
+		afOutYaw = pEnt->GetRotation().y + kPif; // PlayerStart arrow (+Z at rotY=0) -> camera faces -Z at yaw=0
+		if(abOutIsPlayerStart)
+		{
+			*abOutIsPlayerStart = (pEnt->GetTypeID() == eEditorEntityType_Area &&
+				static_cast<cEntityWrapperArea*>(pEnt)->GetAreaType() == "PlayerStart");
+		}
+		return true;
+	};
+
+	auto LookupTargetAimPos = [pLvlEdWorld](const tString& asName, cVector3f& avOutPos) -> bool
+	{
+		if(asName.empty() || pLvlEdWorld == NULL) return false;
+		iEntityWrapper* pEnt = pLvlEdWorld->GetEntityByName(asName);
+		if(pEnt == NULL) return false;
+		if(pEnt->GetEngineEntity() && pEnt->GetEngineEntity()->GetMeshEntity())
+		{
+			cBoundingVolume* pBV = pEnt->GetEngineEntity()->GetMeshEntity()->GetBoundingVolume();
+			if(pBV)
+			{
+				avOutPos = pBV->GetWorldCenter();
+				return true;
+			}
+		}
+		avOutPos = pEnt->GetPosition() + cVector3f(0.0f, 1.0f, 0.0f);
+		return true;
+	};
+
+	// Reset previously preview-modified lights/meshes to their saved baseline before re-evaluating at mfPlayheadTime
+	for(std::map<iLight*, sSavedLightState>::iterator it = mmapSavedPreviewLights.begin(); it != mmapSavedPreviewLights.end(); ++it)
+	{
+		if(it->first)
+		{
+			it->first->SetDiffuseColor(it->second.mColor);
+			it->first->SetRadius(it->second.mfRadius);
+			it->first->SetVisible(it->second.mbVisible);
+		}
+	}
+	for(std::map<cMeshEntity*, sSavedEntityState>::iterator it = mmapSavedPreviewMeshes.begin(); it != mmapSavedPreviewMeshes.end(); ++it)
+	{
+		if(it->first)
+		{
+			it->first->SetVisible(it->second.mbVisible);
+			if(it->second.mbHasMatrix)
+				it->first->SetMatrix(it->second.mMatrix);
+		}
+	}
+
+	auto SnapshotLight = [this](iLight* apLight) -> const sSavedLightState&
+	{
+		std::map<iLight*, sSavedLightState>::iterator it = mmapSavedPreviewLights.find(apLight);
+		if(it == mmapSavedPreviewLights.end())
+		{
+			sSavedLightState st;
+			st.mColor = apLight->GetDiffuseColor();
+			st.mfRadius = apLight->GetRadius();
+			st.mbVisible = apLight->IsVisible();
+			it = mmapSavedPreviewLights.insert(std::make_pair(apLight, st)).first;
+		}
+		return it->second;
+	};
+	auto SnapshotMesh = [this](cMeshEntity* apMesh) -> const sSavedEntityState&
+	{
+		std::map<cMeshEntity*, sSavedEntityState>::iterator it = mmapSavedPreviewMeshes.find(apMesh);
+		if(it == mmapSavedPreviewMeshes.end())
+		{
+			sSavedEntityState st;
+			st.mbVisible = apMesh->IsVisible();
+			st.mMatrix = apMesh->GetLocalMatrix();
+			st.mbHasMatrix = true;
+			it = mmapSavedPreviewMeshes.insert(std::make_pair(apMesh, st)).first;
+		}
+		return it->second;
+	};
+
+	// 1. Default camera pose: first PlayerStart area in map (eye height +1.55m),
+	//    or fallback to Level Editor's active Perspective camera!
+	cVector3f vCamPos(0.0f, 1.55f, 3.0f);
+	float fCamYaw = 0.0f;
+	float fCamPitch = 0.0f;
+	float fCamRoll = 0.0f;
+	float fFovMul = 1.0f;
+	float fHeadY = 0.0f;
+	float fShake = 0.0f;
+	bool bHasDefaultPose = false;
+
+	const tEntityWrapperMap& mapEnts = pLvlEdWorld->GetEntities();
+	cEntityWrapperArea* pBestStart = NULL;
+	for(tEntityWrapperMapConstIt it = mapEnts.begin(); it != mapEnts.end(); ++it)
+	{
+		iEntityWrapper* pEnt = it->second;
+		if(pEnt && pEnt->GetTypeID() == eEditorEntityType_Area)
+		{
+			cEntityWrapperArea* pArea = static_cast<cEntityWrapperArea*>(pEnt);
+			if(pArea->GetAreaType() == "PlayerStart")
+			{
+				if(pBestStart == NULL) pBestStart = pArea;
+				if(cString::ToLowerCase(pArea->GetName()) == "playerstartarea_1")
+				{
+					pBestStart = pArea;
+					break;
+				}
+			}
+		}
+	}
+	if(pBestStart)
+	{
+		vCamPos = pBestStart->GetPosition() + cVector3f(0.0f, 1.55f, 0.0f);
+		fCamYaw = pBestStart->GetRotation().y + kPif;
+		fCamPitch = 0.0f;
+		bHasDefaultPose = true;
+	}
+	if(!bHasDefaultPose && pLvlEd->GetFocusedViewport() && pLvlEd->GetFocusedViewport()->GetCamera())
+	{
+		cCamera* pSrcCam = pLvlEd->GetFocusedViewport()->GetCamera();
+		vCamPos = pSrcCam->GetPosition();
+		fCamYaw = pSrcCam->GetYaw();
+		fCamPitch = pSrcCam->GetPitch();
+	}
+
+	// 2. Evaluate all Camera / FX / World clips chronologically up to mfPlayheadTime!
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq)
+	{
+		std::vector<const cScriptEventClip*> vOrdered;
+		vOrdered.reserve(pSeq->mvClips.size());
+		for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+			vOrdered.push_back(&pSeq->mvClips[i]);
+		std::sort(vOrdered.begin(), vOrdered.end(), [](const cScriptEventClip* a, const cScriptEventClip* b)
+		{
+			if(a->mfStartTime != b->mfStartTime) return a->mfStartTime < b->mfStartTime;
+			return a->mlId < b->mlId;
+		});
+
+		const float t = mfPlayheadTime;
+		const cVector3f vEyeOff(0.0f, 1.55f, 0.0f);
+
+		for(size_t i = 0; i < vOrdered.size(); ++i)
+		{
+			const cScriptEventClip& cl = *vOrdered[i];
+			float fDur = cMath::Max(0.1f, cl.mfDuration);
+			float tEnd = cl.mfStartTime + fDur;
+			bool bActive = (t >= cl.mfStartTime && t <= tEnd);
+
+			if(cl.mType == eEventClip_TeleportPlayer && t >= cl.mfStartTime)
+			{
+				cVector3f vP;
+				float fY = 0.0f;
+				if(LookupEntityPose(cl.msTarget, vP, fY))
+				{
+					vCamPos = vP + vEyeOff;
+					fCamYaw = fY;
+					fCamPitch = 0.0f;
+				}
+			}
+			else if(cl.mType == eEventClip_CameraCut && t >= cl.mfStartTime)
+			{
+				cVector3f vP;
+				float fY = 0.0f;
+				if(LookupEntityPose(cl.msTarget, vP, fY))
+				{
+					vCamPos = vP + vEyeOff;
+					fCamYaw = fY;
+					fCamPitch = 0.0f;
+				}
+				if(!cl.msTextEntry.empty())
+				{
+					cVector3f vAim;
+					float fTY = fCamYaw, fTP = fCamPitch;
+					if(LookupTargetAimPos(cl.msTextEntry, vAim) && ComputeAimAngles(vCamPos, vAim, fTY, fTP))
+					{
+						float fElapsed = cMath::Max(0.0f, t - cl.mfStartTime);
+						float fRate = cMath::Clamp(cl.mfVal1, 0.5f, 12.0f) * 0.9f;
+						float fA = 1.0f - expf(-fRate * fElapsed);
+						fCamYaw   = LerpAngle(fCamYaw, fTY, fA);
+						fCamPitch = fCamPitch + (fTP - fCamPitch) * fA;
+					}
+				}
+			}
+			else if(cl.mType == eEventClip_CameraMove && t >= cl.mfStartTime)
+			{
+				cVector3f vFrom = vCamPos - vEyeOff;
+				float fFromYaw = fCamYaw;
+				float fFromPitch = fCamPitch;
+				bool bFromIsPS = false;
+				if(!cl.msFile.empty() && cl.msFile != "<Current Player Pos>")
+				{
+					cVector3f vFP;
+					float fFY = fFromYaw;
+					if(LookupEntityPose(cl.msFile, vFP, fFY, &bFromIsPS))
+					{
+						vFrom = vFP;
+						if(cl.mbFlag2) { fFromYaw = fFY; fFromPitch = 0.0f; }
+					}
+				}
+
+				cVector3f vTo = cl.mToPos;
+				float fToYaw = fFromYaw;
+				bool bToIsPS = false;
+				LookupEntityPose(cl.msTarget, vTo, fToYaw, &bToIsPS);
+
+				float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+				float sT = cl.mbFlag1 ? Smooth01(u) : u;
+				vCamPos = vFrom + (vTo - vFrom) * sT + vEyeOff;
+
+				if(!cl.msTextEntry.empty())
+				{
+					// Smoothly pan onto the LookAt target and keep tracking it smoothly throughout the dolly!
+					cVector3f vAim;
+					float fTY = fFromYaw, fTP = fFromPitch;
+					if(LookupTargetAimPos(cl.msTextEntry, vAim) && ComputeAimAngles(vCamPos, vAim, fTY, fTP))
+					{
+						float fElapsed = cMath::Max(0.0f, t - cl.mfStartTime);
+						float fRate = cMath::Clamp(cl.mfVal1, 0.5f, 12.0f) * 0.85f;
+						float fA = 1.0f - expf(-fRate * fElapsed);
+						fCamYaw   = LerpAngle(fFromYaw, fTY, fA);
+						fCamPitch = fFromPitch + (fTP - fFromPitch) * fA;
+					}
+				}
+				else
+				{
+					// Smooth cinematic pan between From Area's facing angle and To Area's facing angle!
+					float fYawDiff = cMath::Abs(WrapAngle(fToYaw - fFromYaw));
+					if(bToIsPS && fYawDiff > 0.04f)
+					{
+						fCamYaw = LerpAngle(fFromYaw, fToYaw, sT);
+						fCamPitch = fFromPitch * (1.0f - sT);
+					}
+					else
+					{
+						cVector3f vMove = vTo - vFrom;
+						if(vMove.Length() > 0.08f)
+						{
+							vMove.Normalize();
+							float fMoveYaw = atan2f(-vMove.x, -vMove.z);
+							float fMovePitch = asinf(cMath::Clamp(vMove.y, -0.75f, 0.75f));
+							// Smoothly turn along the dolly path instead of snapping!
+							float fBlend = Smooth01(cMath::Clamp((t - cl.mfStartTime) / cMath::Min(0.85f, fDur * 0.45f), 0.0f, 1.0f));
+							fCamYaw = LerpAngle(fFromYaw, fMoveYaw, fBlend);
+							fCamPitch = fFromPitch + (fMovePitch - fFromPitch) * fBlend;
+						}
+						else
+						{
+							fCamYaw = LerpAngle(fFromYaw, fToYaw, sT);
+						}
+					}
+				}
+			}
+			else if(cl.mType == eEventClip_LookAt && t >= cl.mfStartTime && !cl.msTarget.empty())
+			{
+				// Authentic smooth exponential StartPlayerLookAt turn (never instant snap!)
+				cVector3f vAim;
+				float fTY = fCamYaw, fTP = fCamPitch;
+				if(LookupTargetAimPos(cl.msTarget, vAim) && ComputeAimAngles(vCamPos + cVector3f(0.0f, fHeadY, 0.0f), vAim, fTY, fTP))
+				{
+					float fElapsed = cMath::Min(t - cl.mfStartTime, fDur);
+					float fRate = cMath::Clamp(cl.mfVal1, 0.35f, 12.0f) * 0.95f;
+					float fA = 1.0f - expf(-fRate * cMath::Max(0.0f, fElapsed));
+					fCamYaw   = LerpAngle(fCamYaw, fTY, fA);
+					fCamPitch = fCamPitch + (fTP - fCamPitch) * fA;
+				}
+			}
+			else if(cl.mType == eEventClip_CameraRoll && t >= cl.mfStartTime)
+			{
+				float fTargetRoll = cMath::ToRad(cl.mfVal1);
+				float fRampIn = cMath::Clamp(18.0f / cMath::Max(1.0f, cl.mfVal2 * 9.0f), 0.15f, cMath::Min(1.2f, fDur * 0.45f));
+				float fInA = Smooth01((t - cl.mfStartTime) / fRampIn);
+				if(t <= tEnd)
+				{
+					fCamRoll = fCamRoll + (fTargetRoll - fCamRoll) * fInA;
+				}
+				else if(cl.mbFlag1) // Auto straighten back to 0 smoothly after clip end
+				{
+					float fOutA = Smooth01((t - tEnd) / 0.65f);
+					fCamRoll = fTargetRoll * (1.0f - fOutA);
+				}
+				else
+				{
+					fCamRoll = fTargetRoll;
+				}
+			}
+			else if(cl.mType == eEventClip_HeadMove && t >= cl.mfStartTime)
+			{
+				float fRampIn = cMath::Clamp(0.45f / cMath::Max(0.2f, cl.mfVal2 * 0.5f), 0.15f, cMath::Min(1.0f, fDur * 0.45f));
+				float fInA = Smooth01((t - cl.mfStartTime) / fRampIn);
+				if(t <= tEnd)
+				{
+					fHeadY = fHeadY + (cl.mfVal1 - fHeadY) * fInA;
+				}
+				else if(cl.mbFlag1)
+				{
+					float fOutA = Smooth01((t - tEnd) / 0.55f);
+					fHeadY = cl.mfVal1 * (1.0f - fOutA);
+				}
+				else
+				{
+					fHeadY = cl.mfVal1;
+				}
+			}
+			else if(cl.mType == eEventClip_FadeFOV && t >= cl.mfStartTime)
+			{
+				float fTargetFov = cMath::Clamp(cl.mfVal1, 0.45f, 1.45f);
+				float fRampIn = cMath::Clamp(0.55f / cMath::Max(0.2f, cl.mfVal2), 0.15f, cMath::Min(1.4f, fDur * 0.5f));
+				float fInA = Smooth01((t - cl.mfStartTime) / fRampIn);
+				if(t <= tEnd)
+				{
+					fFovMul = fFovMul + (fTargetFov - fFovMul) * fInA;
+				}
+				else if(cl.mbFlag1)
+				{
+					float fOutA = Smooth01((t - tEnd) / 0.65f);
+					fFovMul = fTargetFov + (1.0f - fTargetFov) * fOutA;
+				}
+				else
+				{
+					fFovMul = fTargetFov;
+				}
+			}
+			else if(cl.mType == eEventClip_ScreenShake && bActive)
+			{
+				float fFadeIn  = cMath::Max(0.05f, cl.mfVal2);
+				float fFadeOut = cMath::Max(0.05f, cl.mfVal3);
+				float fEnvIn  = cMath::Clamp((t - cl.mfStartTime) / fFadeIn, 0.0f, 1.0f);
+				float fEnvOut = cMath::Clamp((tEnd - t) / fFadeOut, 0.0f, 1.0f);
+				fShake = cMath::Max(fShake, cl.mfVal1 * fEnvIn * fEnvOut);
+			}
+			else if(cl.mType == eEventClip_SanityHit && t >= cl.mfStartTime && t <= cl.mfStartTime + 1.25f)
+			{
+				float uS = (t - cl.mfStartTime) / 1.25f;
+				float fEnv = sinf(uS * kPif);
+				fCamRoll  += sinf(uS * k2Pif * 1.5f) * 0.11f * fEnv;
+				fCamPitch -= 0.06f * fEnv;
+				fFovMul   *= (1.0f - 0.08f * fEnv);
+			}
+			// --- Real-Time Non-Destructive World FX Simulation ---
+			else if(cl.mType == eEventClip_FadeLight && t >= cl.mfStartTime && !cl.msTarget.empty())
+			{
+				iEntityWrapper* pEnt = pLvlEdWorld->GetEntityByName(cl.msTarget);
+				if(pEnt && pEnt->GetTypeID() == eEditorEntityType_Light && pEnt->GetEngineEntity())
+				{
+					iLight* pEngLight = static_cast<iLight*>(pEnt->GetEngineEntity()->GetEntity());
+					if(pEngLight)
+					{
+						const sSavedLightState& base = SnapshotLight(pEngLight);
+						float u = Smooth01((t - cl.mfStartTime) / fDur);
+						cColor cur = pEngLight->GetDiffuseColor();
+						cColor dst = cl.mColor;
+						cColor col(
+							cur.r + (dst.r - cur.r) * u,
+							cur.g + (dst.g - cur.g) * u,
+							cur.b + (dst.b - cur.b) * u,
+							cur.a + (dst.a - cur.a) * u);
+						pEngLight->SetDiffuseColor(col);
+						if(cl.mfVal1 > 0.05f)
+							pEngLight->SetRadius(base.mfRadius + (cl.mfVal1 - base.mfRadius) * u);
+						pEngLight->SetVisible(true);
+					}
+				}
+			}
+			else if(cl.mType == eEventClip_ToggleLamp && t >= cl.mfStartTime && !cl.msTarget.empty())
+			{
+				iEntityWrapper* pEnt = pLvlEdWorld->GetEntityByName(cl.msTarget);
+				if(pEnt && pEnt->GetTypeID() == eEditorEntityType_Entity)
+				{
+					cEntityWrapperEntity* pLamp = static_cast<cEntityWrapperEntity*>(pEnt);
+					float fFadeT = cl.mbFlag2 ? Smooth01((t - cl.mfStartTime) / 0.45f) : 1.0f;
+					float fLitMul = cl.mbFlag1 ? fFadeT : (1.0f - fFadeT);
+					const std::vector<iLight*>& vLampLights = pLamp->GetAttachedLights();
+					for(size_t li = 0; li < vLampLights.size(); ++li)
+					{
+						if(vLampLights[li] == NULL) continue;
+						const sSavedLightState& base = SnapshotLight(vLampLights[li]);
+						vLampLights[li]->SetDiffuseColor(cColor(base.mColor.r * fLitMul, base.mColor.g * fLitMul, base.mColor.b * fLitMul, base.mColor.a * fLitMul));
+						vLampLights[li]->SetVisible(fLitMul > 0.01f);
+					}
+					// Also toggle the lamp's ConnectedLight (if any)!
+					if(cEditorVarInstance* pConn = pLamp->GetVar(_W("ConnectedLight")))
+					{
+						tString sConn = cString::To8Char(pConn->GetValue());
+						if(!sConn.empty())
+						{
+							iEntityWrapper* pConnEnt = pLvlEdWorld->GetEntityByName(sConn);
+							if(pConnEnt && pConnEnt->GetTypeID() == eEditorEntityType_Light && pConnEnt->GetEngineEntity())
+							{
+								iLight* pCL = static_cast<iLight*>(pConnEnt->GetEngineEntity()->GetEntity());
+								if(pCL)
+								{
+									const sSavedLightState& base = SnapshotLight(pCL);
+									cColor lampCol = pLamp->GetPrimaryLampLightColor();
+									float fAmt = 0.7f;
+									if(cEditorVarInstance* pAmt = pLamp->GetVar(_W("ConnectionLightAmount")))
+										fAmt = cString::ToFloat(cString::To8Char(pAmt->GetValue()).c_str(), 0.7f);
+									cColor targetOn(base.mColor.r + lampCol.r * fAmt, base.mColor.g + lampCol.g * fAmt, base.mColor.b + lampCol.b * fAmt, base.mColor.a);
+									cColor cNow(
+										base.mColor.r + (targetOn.r - base.mColor.r) * fLitMul,
+										base.mColor.g + (targetOn.g - base.mColor.g) * fLitMul,
+										base.mColor.b + (targetOn.b - base.mColor.b) * fLitMul,
+										base.mColor.a);
+									pCL->SetDiffuseColor(cNow);
+								}
+							}
+						}
+					}
+				}
+			}
+			else if(cl.mType == eEventClip_SetEntityActive && t >= cl.mfStartTime && !cl.msTarget.empty())
+			{
+				iEntityWrapper* pEnt = pLvlEdWorld->GetEntityByName(cl.msTarget);
+				if(pEnt && pEnt->GetEngineEntity())
+				{
+					if(cMeshEntity* pMesh = pEnt->GetEngineEntity()->GetMeshEntity())
+					{
+						SnapshotMesh(pMesh);
+						pMesh->SetVisible(cl.mbFlag1);
+					}
+					if(pEnt->GetTypeID() == eEditorEntityType_Entity)
+					{
+						const std::vector<iLight*>& vL = static_cast<cEntityWrapperEntity*>(pEnt)->GetAttachedLights();
+						for(size_t li = 0; li < vL.size(); ++li)
+						{
+							if(vL[li] == NULL) continue;
+							SnapshotLight(vL[li]);
+							vL[li]->SetVisible(cl.mbFlag1);
+						}
+					}
+				}
+			}
+			else if(cl.mType == eEventClip_DoorSlam && t >= cl.mfStartTime && t <= cl.mfStartTime + 0.55f && !cl.msTarget.empty())
+			{
+				iEntityWrapper* pEnt = pLvlEdWorld->GetEntityByName(cl.msTarget);
+				if(pEnt && pEnt->GetEngineEntity() && pEnt->GetEngineEntity()->GetMeshEntity())
+				{
+					cMeshEntity* pMesh = pEnt->GetEngineEntity()->GetMeshEntity();
+					const sSavedEntityState& base = SnapshotMesh(pMesh);
+					float uD = (t - cl.mfStartTime) / 0.55f;
+					float fJolt = sinf(uD * k2Pif * 2.5f) * (1.0f - uD) * 0.14f;
+					cMatrixf mSlam = cMath::MatrixMul(base.mMatrix, cMath::MatrixRotateY(fJolt));
+					pMesh->SetMatrix(mSlam);
+				}
+			}
+		}
+	}
+
+	// Organic subtle first-person Amnesia breathing / idle sway during playback
+	if(mbPlaying)
+	{
+		float fBreathT = mfPlayheadTime;
+		vCamPos.y += sinf(fBreathT * 1.85f) * 0.014f;
+		fCamYaw   += sinf(fBreathT * 0.92f) * 0.0045f;
+		fCamRoll  += cosf(fBreathT * 1.15f) * 0.0035f;
+	}
+
+	// Apply live HeadMove & smooth 3D ScreenShake offsets
+	vCamPos.y += fHeadY;
+	if(fShake > 0.001f)
+	{
+		float fAmp = cMath::Min(0.18f, fShake * 1.35f);
+		float sTime = mfPlayheadTime;
+		vCamPos.x += sinf(sTime * 41.0f) * fAmp * 0.25f;
+		vCamPos.y += cosf(sTime * 53.0f) * fAmp * 0.22f;
+		fCamYaw   += sinf(sTime * 43.0f) * fAmp * 0.42f;
+		fCamPitch += cosf(sTime * 57.0f) * fAmp * 0.34f;
+		fCamRoll  += sinf(sTime * 37.0f) * fAmp * 0.28f;
+	}
+
+	mpLive3DCam->SetPosition(vCamPos);
+	mpLive3DCam->SetYaw(fCamYaw);
+	mpLive3DCam->SetPitch(fCamPitch);
+	mpLive3DCam->SetRoll(fCamRoll);
+	mpLive3DCam->SetFOV(cMath::ToRad(cMath::Clamp(70.0f * fFovMul, 30.0f, 110.0f)));
+
+	// Optional flickering Amnesia player lantern attached right to the Live 3D camera!
+	if(mbLive3DLanternOn)
+	{
+		if(mpLive3DLanternLight == NULL)
+		{
+			mpLive3DLanternLight = pLvlWorld->CreateLightPoint("ToolhubEventPreviewLantern", "", false);
+			if(mpLive3DLanternLight)
+			{
+				mpLive3DLanternLight->SetCastShadows(false);
+				mpLive3DLanternLight->SetVisible(true);
+			}
+		}
+		if(mpLive3DLanternLight)
+		{
+			float fFlicker = 0.94f + 0.04f * sinf(mfLive3DAmbientTime * 11.3f) + 0.02f * cosf(mfLive3DAmbientTime * 23.7f);
+			cVector3f vFwd(-sinf(fCamYaw) * cosf(fCamPitch), sinf(fCamPitch), -cosf(fCamYaw) * cosf(fCamPitch));
+			cVector3f vRight(cosf(fCamYaw), 0.0f, -sinf(fCamYaw));
+			cVector3f vLanternPos = vCamPos + vFwd * 0.32f + vRight * 0.22f - cVector3f(0.0f, 0.14f, 0.0f);
+			mpLive3DLanternLight->SetPosition(vLanternPos);
+			mpLive3DLanternLight->SetRadius(9.0f * (0.97f + 0.03f * fFlicker));
+			mpLive3DLanternLight->SetDiffuseColor(cColor(0.96f * fFlicker, 0.78f * fFlicker, 0.48f * fFlicker, 0.65f));
+			mpLive3DLanternLight->SetVisible(true);
+		}
+	}
+	else if(mpLive3DLanternLight)
+	{
+		pLvlWorld->DestroyLight(mpLive3DLanternLight);
+		mpLive3DLanternLight = NULL;
 	}
 }
 
@@ -3196,7 +4122,16 @@ float cScriptEventWorkspace::ProbeAudioDurationSeconds(const tWString& asFilePat
 
 void cScriptEventWorkspace::Update(float afTimeStep)
 {
-	if(!mbVisible || !mbPlaying) return;
+	if(!mbVisible)
+	{
+		DeactivateLive3DPreview();
+		return;
+	}
+
+	// Keep Live 3D In-Game Preview camera synced both while scrubbing AND playing!
+	UpdateLive3DPreview(afTimeStep);
+
+	if(!mbPlaying) return;
 
 	const cScriptEventSequence* pSeq = GetActiveSequence();
 	if(pSeq == NULL) { StopPlayback(); return; }
@@ -3432,6 +4367,24 @@ bool cScriptEventWorkspace::BtnFit_Pressed(iWidget* apWidget, const cGuiMessageD
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnFit_Pressed);
+
+bool cScriptEventWorkspace::BtnLive3D_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mbLive3DEnabled = mpBtnLive3D ? mpBtnLive3D->IsPressed() : !mbLive3DEnabled;
+	if(!mbLive3DEnabled)
+		DeactivateLive3DPreview();
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnLive3D_Pressed);
+
+bool cScriptEventWorkspace::BtnLantern_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mbLive3DLanternOn = mpBtnLantern ? mpBtnLantern->IsPressed() : !mbLive3DLanternOn;
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnLantern_Pressed);
 
 bool cScriptEventWorkspace::BtnSyncLang_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {

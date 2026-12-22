@@ -115,6 +115,14 @@ public:
 	bool GetTypeChanged() { return mbTypeChanged; }
 	void SetTypeChanged(bool abX) { mbTypeChanged = abX; }
 
+	cColor GetPrimaryLampLightColor() const
+	{
+		if(!mvLights.empty() && mvLights[0] != NULL)
+			return mvLights[0]->GetDiffuseColor();
+		return cColor(0.95f, 0.72f, 0.42f, 1.0f);
+	}
+	const std::vector<iLight*>& GetAttachedLights() const { return mvLights; }
+
 	cEditorWindowEntityEditBox* CreateEditBox(cEditorEditModeSelect* apEditMode);
 
 	bool IsAffectedByDecal(bool abAffectsStaticObject, bool abAffectsPrimitive, bool abAffectsEntity);

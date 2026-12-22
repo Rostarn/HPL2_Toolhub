@@ -209,7 +209,12 @@ void cEditorWindowEntityEditBoxEntity::BuildLightTab()
 	mpInpLightActive = CreateInputBool(vP, _W("Light Active"), "", mpGroupLightProps);
 	vP.y += mpInpLightActive->GetSize().y + 6.0f;
 
-	mpInpLightDiffuse = CreateInputColorFrame(vP, _W("Diffuse Color"), "", mpGroupLightProps);
+	mpInpLightDiffuse = CreateInputColorFrame(vP, _W("Base Diffuse"), "", mpGroupLightProps);
+	if(mpInpLightDiffuse && mpInpLightDiffuse->GetHandle())
+	{
+		mpInpLightDiffuse->GetHandle()->SetToolTip(_W("Base light color when lamp is OFF. Keep black (0,0,0,0) so Conn. Amount controls brightness cleanly in-game!"));
+		mpInpLightDiffuse->GetHandle()->SetToolTipEnabled(true);
+	}
 	vP.y += mpInpLightDiffuse->GetSize().y + 6.0f;
 
 	mpInpLightRadius = CreateInputNumber(vP, _W("Radius"), "", mpGroupLightProps, 70, 0.25f);
@@ -291,7 +296,25 @@ void cEditorWindowEntityEditBoxEntity::UpdateLightTab()
 		mpInpLightDiffuse->SetValue(pLight->GetDiffuseColor(), false);
 		mpInpLightRadius->SetValue(pLight->GetRadius(), false);
 		mpInpLightPos->SetValue(pLight->GetPosition(), false);
-		mpInpLightShadows->SetValue(pLight->GetCastShadows(), false);
+
+		// In HPL2, only SpotLights can cast real-time shadows (PointLights & BoxLights cannot!)
+		bool bCanCastShadows = (pLight->GetLightType() == eEditorEntityLightType_Spot);
+		mpInpLightShadows->SetValue(bCanCastShadows ? pLight->GetCastShadows() : false, false);
+		mpInpLightShadows->GetHandle()->SetVisible(bCanCastShadows);
+		mpInpLightShadows->GetHandle()->SetEnabled(bCanCastShadows);
+
+		float fFlickerY = mpInpLightPos->GetPosition().y + mpInpLightPos->GetSize().y + 8.0f;
+		if(bCanCastShadows)
+		{
+			mpInpLightShadows->SetPosition(cVector3f(0.0f, fFlickerY, 0.1f));
+			fFlickerY += mpInpLightShadows->GetSize().y + 6.0f;
+		}
+		mpInpLightFlicker->SetPosition(cVector3f(0.0f, fFlickerY, 0.1f));
+		fFlickerY += mpInpLightFlicker->GetSize().y + 6.0f;
+		mpInpLightFlickerOffRadius->SetPosition(cVector3f(0.0f, fFlickerY, 0.1f));
+		fFlickerY += mpInpLightFlickerOffRadius->GetSize().y + 6.0f;
+		mpInpLightFlickerOffColor->SetPosition(cVector3f(0.0f, fFlickerY, 0.1f));
+
 		mpInpLightFlicker->SetValue(pLight->GetFlickerActive(), false);
 		mpInpLightFlickerOffRadius->SetValue(pLight->GetFlickerOffRadius(), false);
 		mpInpLightFlickerOffColor->SetValue(pLight->GetFlickerOffColor(), false);
@@ -356,7 +379,11 @@ bool cEditorWindowEntityEditBoxEntity::VarInputCallback(iEditorVarInput* apInput
 			iEditorAction* pLampAct = mpEntity->CreateActionSetUserVariable(_W("Lit"), sVal);
 			if(pLampAct) pCompound->AddAction(pLampAct);
 
-			if(pLight->IsActive() != bLit)
+			// Only toggle Light Active when Base Diffuse is non-black; black-base connected lights
+			// stay Active=true so in-game tinderboxes can ignite them while EditorWorld previews Lit=false as dark!
+			cColor baseCol = pLight->GetDiffuseColor();
+			bool bIsBlackBase = (baseCol.r + baseCol.g + baseCol.b) <= 0.01f;
+			if(!bIsBlackBase && pLight->IsActive() != bLit)
 			{
 				iEditorAction* pLightAct = pLight->CreateSetPropertyActionBool(eObjBool_Active, bLit);
 				if(pLightAct) pCompound->AddAction(pLightAct);
