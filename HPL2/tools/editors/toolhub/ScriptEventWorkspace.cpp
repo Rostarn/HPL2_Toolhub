@@ -169,6 +169,9 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 	mfMeterLevelR = 0.0f;
 	mfMeterPeakHold = 0.0f;
 	mfMeterPeakTimer = 0.0f;
+	mfPreviewMasterVol = 0.55f;
+	mbPreviewMuted = false;
+	mbDragPreviewVol = false;
 	mbDragEnvUnlocked = false;
 	mfDragEnvPressX = 0.0f;
 	mfDragEnvPressY = 0.0f;
@@ -227,6 +230,7 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 	mpPillShowAuto = NULL;
 	mpPillEnvSnap = NULL;
 	mpPillRipple = NULL;
+	mpPillPreviewVol = NULL;
 	mpBtnAddMarker = NULL;
 	mpBtnStretch = NULL;
 	mbCloseStretchDialogPending = false;
@@ -468,6 +472,15 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpBtnStretch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnStretch_Pressed));
 
 	// Right-aligned buttons (positioned dynamically in UpdateInnerLayout)
+	mpPillPreviewVol = mpSet->CreateWidgetFrame(cVector3f(0, 6.0f, 1.0f), cVector2f(78.0f, 24.0f), false, mpTopBar, false, false);
+	mpPillPreviewVol->SetDrawBackground(false);
+	mpPillPreviewVol->SetToolTip(_W("Preview Master Volume (drag or scroll to adjust, right-click to mute; affects editor preview only, not exported .hps)"));
+	mpPillPreviewVol->SetToolTipEnabled(true);
+	mpPillPreviewVol->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillPreviewVol_OnDraw));
+	mpPillPreviewVol->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillPreviewVol_OnMouseDown));
+	mpPillPreviewVol->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillPreviewVol_OnMouseMove));
+	mpPillPreviewVol->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(PillPreviewVol_OnMouseUp));
+
 	mpBtnSyncLang = mpSet->CreateWidgetButton(cVector3f(0, 6.0f, 1.0f), cVector2f(82.0f, 24.0f), _W("Sync .lang"), mpTopBar);
 	SetBtnIcon(mpBtnSyncLang, "ui_sync");
 	mpBtnSyncLang->SetToolTip(_W("Write all Event Creator subtitle & voice text entries into your story's extra_english.lang"));
@@ -765,8 +778,10 @@ void cScriptEventWorkspace::UpdateInnerLayout()
 	mpTopBar->SetSize(cVector2f(vTot.x, kTopBarH));
 	mpTopBarDiv->SetSize(cVector2f(vTot.x, 1.0f));
 
-	float fCopyX = cMath::Max(vTot.x - 84.0f, (mpBtnStretch ? (mpBtnStretch->GetLocalPosition().x + mpBtnStretch->GetSize().x + 88.0f) : 0.0f));
+	float fCopyX = cMath::Max(vTot.x - 84.0f, (mpBtnStretch ? (mpBtnStretch->GetLocalPosition().x + mpBtnStretch->GetSize().x + 170.0f) : 0.0f));
 	float fSyncX = fCopyX - 86.0f;
+	float fVolX  = fSyncX - 84.0f;
+	if(mpPillPreviewVol) mpPillPreviewVol->SetPosition(cVector3f(fVolX, 6.0f, 1.0f));
 	mpBtnCopyCall->SetPosition(cVector3f(fCopyX, 6.0f, 1.0f));
 	mpBtnSyncLang->SetPosition(cVector3f(fSyncX, 6.0f, 1.0f));
 
@@ -5584,9 +5599,14 @@ void cScriptEventWorkspace::TriggerAudioForClip(const cScriptEventClip& aClip, b
 	cResources* pRes = mpEditor->GetEngine()->GetResources();
 	if(pSH == NULL || pRes == NULL) return;
 
-	float fPeakVol = 0.9f, fIn = 0.0f, fOut = 0.0f;
+	float fPeakVol = 0.55f, fIn = 0.0f, fOut = 0.0f;
 	aClip.GetEnvelopeSummary(fPeakVol, fIn, fOut);
-	float fBaseVol = abApplyEnvelope ? 1.0f : cMath::Clamp(fPeakVol, 0.05f, 1.0f);
+	float fMasterVol = mbPreviewMuted ? 0.0f : cMath::Clamp(mfPreviewMasterVol, 0.0f, 1.0f);
+	if(fMasterVol <= 0.001f) return;
+	// Soft headroom scaling for raw 2D GUI sounds so previewing doesn't blast ears at 0 dBFS
+	float fTypeHeadroom = (aClip.mType == eEventClip_PlayGuiSound) ? 0.72f : 0.88f;
+	float fBaseVol = abApplyEnvelope ? fTypeHeadroom : cMath::Clamp(fPeakVol * fTypeHeadroom * fMasterVol, 0.0f, 1.0f);
+	if(!abApplyEnvelope && fBaseVol <= 0.001f) return;
 	bool bLoop = (aClip.mType == eEventClip_PlayMusic && aClip.mbFlag1);
 
 	tString sExt = cString::ToLowerCase(cString::GetFileExt(aClip.msFile));
@@ -5599,11 +5619,22 @@ void cScriptEventWorkspace::TriggerAudioForClip(const cScriptEventClip& aClip, b
 		{
 			tString sMainSnd = pData->GetRandomSoundName(eSoundEntityType_Main, false);
 			if(!sMainSnd.empty())
-				pEntry = pSH->PlayGui(sMainSnd, false, cMath::Clamp(pData->GetVolume() * fBaseVol, 0.05f, 1.0f));
+			{
+				float fSntVol = cMath::Clamp(pData->GetVolume(), 0.0f, 1.0f);
+				float fPlayVol = cMath::Clamp(fSntVol * fBaseVol, 0.0f, 1.0f);
+				// Prefer clean streaming Vorbis path (same path as Play Music), falling back to sample for .wav
+				pEntry = pSH->PlayGuiStream(sMainSnd, false, fPlayVol);
+				if(pEntry == NULL)
+					pEntry = pSH->PlayGui(sMainSnd, false, fPlayVol);
+			}
 			pRes->GetSoundEntityManager()->Destroy(pData);
 		}
-		if(pEntry == NULL)
-			pEntry = pSH->PlayGui(aClip.msFile, false, fBaseVol);
+		if(pEntry == NULL && sExt.empty())
+		{
+			pEntry = pSH->PlayGuiStream(aClip.msFile, false, fBaseVol);
+			if(pEntry == NULL)
+				pEntry = pSH->PlayGui(aClip.msFile, false, fBaseVol);
+		}
 	}
 	else if(sExt == "ogg" || sExt == "wav")
 	{
@@ -5644,7 +5675,7 @@ void cScriptEventWorkspace::TriggerAudioForClip(const cScriptEventClip& aClip, b
 		if(abApplyEnvelope)
 		{
 			float fInitNorm = cMath::Clamp(afSeekOffsetSec / cMath::Max(0.1f, aClip.mfDuration), 0.0f, 1.0f);
-			pEntry->SetVolumeMul(cMath::Clamp(aClip.EvaluateEnvelope(fInitNorm), 0.0f, 1.0f));
+			pEntry->SetVolumeMul(cMath::Clamp(aClip.EvaluateEnvelope(fInitNorm) * fMasterVol, 0.0f, 1.0f));
 		}
 		sActiveAudioHandle h;
 		h.mpEntry = pEntry;
@@ -6888,6 +6919,23 @@ void cScriptEventWorkspace::Update(float afTimeStep)
 
 	if(!mbPlaying)
 	{
+		// Keep any active one-shot Test preview sounds responsive to the Master Preview Volume / Mute control
+		if(!mvActiveAudio.empty() && mpEditor && mpEditor->GetEngine() && mpEditor->GetEngine()->GetSound())
+		{
+			cSoundHandler* pSH = mpEditor->GetEngine()->GetSound()->GetSoundHandler();
+			float fMasterVol = mbPreviewMuted ? 0.0f : cMath::Clamp(mfPreviewMasterVol, 0.0f, 1.0f);
+			for(int i = (int)mvActiveAudio.size() - 1; i >= 0; --i)
+			{
+				sActiveAudioHandle& h = mvActiveAudio[i];
+				if(pSH == NULL || !pSH->IsValid(h.mpEntry, h.mlId))
+				{
+					mvActiveAudio.erase(mvActiveAudio.begin() + i);
+					continue;
+				}
+				if(mbPreviewMuted || fMasterVol <= 0.001f)
+					h.mpEntry->SetVolumeMul(0.0f);
+			}
+		}
 		mfMeterLevelL = cMath::Max(0.0f, mfMeterLevelL - afTimeStep * 3.2f);
 		mfMeterLevelR = cMath::Max(0.0f, mfMeterLevelR - afTimeStep * 3.2f);
 		if(mfMeterPeakTimer > 0.0f) mfMeterPeakTimer -= afTimeStep;
@@ -6937,7 +6985,9 @@ void cScriptEventWorkspace::Update(float afTimeStep)
 				continue;
 			}
 			float fNorm = cMath::Clamp((mfPlayheadTime - h.mfStartTime) / cMath::Max(0.05f, h.mfDuration), 0.0f, 1.0f);
-			float fGain = cMath::Clamp(pClip->EvaluateEnvelope(fNorm), 0.0f, 1.0f);
+			float fEnvGain = cMath::Clamp(pClip->EvaluateEnvelope(fNorm), 0.0f, 1.0f);
+			float fMasterVol = mbPreviewMuted ? 0.0f : cMath::Clamp(mfPreviewMasterVol, 0.0f, 1.0f);
+			float fGain = cMath::Clamp(fEnvGain * fMasterVol, 0.0f, 1.0f);
 			h.mpEntry->SetVolumeMul(fGain);
 
 			float fWavePeak = 0.65f;
@@ -7335,6 +7385,99 @@ bool cScriptEventWorkspace::PillRipple_OnMouseMove(iWidget* apWidget, const cGui
 	return false;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillRipple_OnMouseMove);
+
+bool cScriptEventWorkspace::PillPreviewVol_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet == NULL || mpWhiteGfx == NULL || mpPillPreviewVol == NULL) return true;
+	cVector3f vP = mpPillPreviewVol->GetGlobalPosition();
+	cVector2f vS = mpPillPreviewVol->GetSize();
+	float fZ = vP.z + 0.5f;
+	float fVal = mbPreviewMuted ? 0.0f : cMath::Clamp(mfPreviewMasterVol, 0.0f, 1.0f);
+
+	// Track background & border
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vP.x, vP.y + 2.0f, fZ), cVector2f(vS.x, vS.y - 4.0f), cColor(0.08f, 0.11f, 0.15f, 0.96f));
+	cColor colFill = mbPreviewMuted ? cColor(0.55f, 0.22f, 0.24f, 0.85f)
+		: (fVal > 0.80f ? cColor(0.92f, 0.60f, 0.18f, 0.85f) : cColor(0.18f, 0.68f, 0.62f, 0.85f));
+	float fFillW = (vS.x - 4.0f) * fVal;
+	if(fFillW > 1.0f)
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(vP.x + 2.0f, vP.y + 4.0f, fZ + 0.04f), cVector2f(fFillW, vS.y - 8.0f), colFill);
+	DrawRectBorder(cVector3f(vP.x, vP.y + 2.0f, fZ + 0.06f), cVector2f(vS.x, vS.y - 4.0f),
+		mbPreviewMuted ? cColor(0.78f, 0.30f, 0.32f, 0.95f) : cColor(0.28f, 0.42f, 0.56f, 0.90f));
+
+	iFontData* pFont = mpUiFont ? mpUiFont : mpCodeFont;
+	if(pFont)
+	{
+		char buf[32];
+		if(mbPreviewMuted)
+			snprintf(buf, sizeof(buf), "Vol MUTE");
+		else
+			snprintf(buf, sizeof(buf), "Vol %d%%", (int)(fVal * 100.0f + 0.5f));
+		mpSet->DrawFont(cString::To16Char(buf), pFont, cVector3f(vP.x + vS.x * 0.5f, vP.y + 6.0f, fZ + 0.10f),
+			cVector2f(9.5f, 9.5f), cColor(0.95f, 0.98f, 1.0f, 1.0f), eFontAlign_Center);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillPreviewVol_OnDraw);
+
+bool cScriptEventWorkspace::PillPreviewVol_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpPillPreviewVol == NULL) return true;
+	if(aData.mlVal & eGuiMouseButton_Right)
+	{
+		mbPreviewMuted = !mbPreviewMuted;
+		return true;
+	}
+	if(aData.mlVal & eGuiMouseButton_WheelUp)
+	{
+		mbPreviewMuted = false;
+		mfPreviewMasterVol = cMath::Clamp(mfPreviewMasterVol + 0.05f, 0.0f, 1.0f);
+		return true;
+	}
+	if(aData.mlVal & eGuiMouseButton_WheelDown)
+	{
+		mbPreviewMuted = false;
+		mfPreviewMasterVol = cMath::Clamp(mfPreviewMasterVol - 0.05f, 0.0f, 1.0f);
+		return true;
+	}
+	if(aData.mlVal & eGuiMouseButton_Left)
+	{
+		mbDragPreviewVol = true;
+		mbPreviewMuted = false;
+		cVector3f vP = mpPillPreviewVol->GetGlobalPosition();
+		float fW = cMath::Max(10.0f, mpPillPreviewVol->GetSize().x - 4.0f);
+		mfPreviewMasterVol = cMath::Clamp((aData.mvPos.x - (vP.x + 2.0f)) / fW, 0.0f, 1.0f);
+		if(mpSet) mpSet->SetAttentionWidget(mpPillPreviewVol);
+		return true;
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillPreviewVol_OnMouseDown);
+
+bool cScriptEventWorkspace::PillPreviewVol_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+	if(mbDragPreviewVol && mpPillPreviewVol)
+	{
+		cVector3f vP = mpPillPreviewVol->GetGlobalPosition();
+		float fW = cMath::Max(10.0f, mpPillPreviewVol->GetSize().x - 4.0f);
+		mfPreviewMasterVol = cMath::Clamp((aData.mvPos.x - (vP.x + 2.0f)) / fW, 0.0f, 1.0f);
+		return true;
+	}
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillPreviewVol_OnMouseMove);
+
+bool cScriptEventWorkspace::PillPreviewVol_OnMouseUp(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbDragPreviewVol)
+	{
+		mbDragPreviewVol = false;
+		if(mpSet && mpSet->GetAttentionWidget() == mpPillPreviewVol)
+			mpSet->SetAttentionWidget(NULL);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillPreviewVol_OnMouseUp);
 
 bool cScriptEventWorkspace::BtnAddMarker_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
@@ -9055,7 +9198,35 @@ bool cScriptEventWorkspace::InspectorBrowse_Pressed(iWidget* apWidget, const cGu
 
 	if(!cPlatform::FolderExists(sStart)) sStart = sWorkDir;
 	cGuiPopUpFilePicker* pPicker = mpSet->CreatePopUpLoadFilePicker(mvPickerFiles, false, sStart, false, this, kGuiCallback(InspectorBrowse_Callback));
-	if(pPicker) pPicker->AddCategory(sCat, sFilter);
+	if(pPicker)
+	{
+		if(pClip->mType == eEventClip_PlaySound || pClip->mType == eEventClip_PlayGuiSound || pClip->mType == eEventClip_OverlayFlash)
+		{
+			int lAllSnd = pPicker->AddCategory(_W("Sounds"), _W("*.snt"));
+			pPicker->AddFilter(lAllSnd, _W("*.ogg"));
+			pPicker->AddFilter(lAllSnd, _W("*.wav"));
+			pPicker->AddCategory(_W("Sound Entities"), _W("*.snt"));
+			pPicker->AddCategory(_W("All Files"), _W("*.*"));
+		}
+		else if(pClip->mType == eEventClip_PlayMusic || pClip->mType == eEventClip_VoiceLine)
+		{
+			int lAud = pPicker->AddCategory(_W("Audio"), _W("*.ogg"));
+			pPicker->AddFilter(lAud, _W("*.wav"));
+			pPicker->AddCategory(_W("All Files"), _W("*.*"));
+		}
+		else if(pClip->mType == eEventClip_OverlayMask)
+		{
+			int lImg = pPicker->AddCategory(_W("Overlay Images"), _W("*.png"));
+			pPicker->AddFilter(lImg, _W("*.tga"));
+			pPicker->AddFilter(lImg, _W("*.dds"));
+			pPicker->AddCategory(_W("All Files"), _W("*.*"));
+		}
+		else
+		{
+			pPicker->AddCategory(sCat, sFilter);
+			pPicker->AddCategory(_W("All Files"), _W("*.*"));
+		}
+	}
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, InspectorBrowse_Pressed);

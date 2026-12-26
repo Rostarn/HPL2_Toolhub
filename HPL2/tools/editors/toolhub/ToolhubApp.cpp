@@ -57,7 +57,7 @@
 #include <limits.h>
 #endif
 
-#define HPL2_TOOLHUB_VERSION "1.5"
+#define HPL2_TOOLHUB_VERSION "1.5.1"
 #define HPL2_TOOLHUB_BUILD_DATE __DATE__ " " __TIME__
 
 static const float kfCompactTabWidth = 126.0f;

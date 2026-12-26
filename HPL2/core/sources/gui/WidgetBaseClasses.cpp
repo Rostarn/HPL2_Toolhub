@@ -365,7 +365,25 @@ namespace hpl {
 	{
 		if(alCategoryId>=0 && alCategoryId<(int)mvCategories.size())
 		{
-			mvCategories[alCategoryId]->mvFilters.push_back(asFilter);
+			// Support semicolon-separated filter strings (e.g. "*.ogg;*.wav") cleanly everywhere
+			tWStringVec vParts;
+			tWString sSep = _W(";");
+			cString::GetStringVecW(asFilter, vParts, &sSep);
+			if(vParts.empty())
+			{
+				mvCategories[alCategoryId]->mvFilters.push_back(asFilter);
+			}
+			else
+			{
+				for(size_t i = 0; i < vParts.size(); ++i)
+				{
+					tWString sTrim = vParts[i];
+					while(!sTrim.empty() && sTrim[0] == _W(' ')) sTrim.erase(sTrim.begin());
+					while(!sTrim.empty() && sTrim[sTrim.size()-1] == _W(' ')) sTrim.erase(sTrim.end()-1);
+					if(!sTrim.empty())
+						mvCategories[alCategoryId]->mvFilters.push_back(sTrim);
+				}
+			}
 			
 			OnAddFilter();
 		}

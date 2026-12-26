@@ -196,8 +196,12 @@ namespace hpl {
 		}
 
 		//////////////////////////////
-		//If relative, update position according to listener
-		if(mpSound->GetPositionIsRelative())
+		//If relative, update position according to listener (for 2D/non-3D sounds keep centered at 0 relative to listener!)
+		if(!mb3D)
+		{
+			// Non-3D GUI sounds use AL_SOURCE_RELATIVE = AL_TRUE at (0,0,0) so they never get corrupted by camera/listener matrices
+		}
+		else if(mpSound->GetPositionIsRelative())
 		{
 			cVector3f vPos = cMath::MatrixMul(	mpSoundHandler->mpLowLevelSound->GetListenerMatrix(),mpSound->GetRelPosition() );
 			mpSound->SetPosition(vPos);
@@ -601,7 +605,12 @@ namespace hpl {
 		//////////////////////////////////////////////////////////////////
 		// Setup Position
 		pSound->SetPositionIsRelative(abRelative);
-		if(abRelative)
+		if(!ab3D)
+		{
+			pSound->SetRelPosition(avPos);
+			pSound->SetPosition(avPos);
+		}
+		else if(abRelative)
 		{
 			pSound->SetRelPosition(avPos);
 			cVector3f vPos = cMath::MatrixMul(mpLowLevelSound->GetListenerMatrix(), avPos);

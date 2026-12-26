@@ -146,7 +146,13 @@ namespace hpl {
 
 	void cOpenALSoundChannel::Set3D(bool ab3D)
 	{
-		mb3D = ab3D;		
+		mb3D = ab3D;
+		if(!mb3D)
+		{
+			OAL_Source_SetPositionRelative(mlChannel, true);
+			float vZero[3] = { 0.0f, 0.0f, 0.0f };
+			OAL_Source_SetAttributes(mlChannel, vZero, vZero);
+		}
 	}
 	
 	//-----------------------------------------------------------------------
@@ -154,7 +160,10 @@ namespace hpl {
 	void cOpenALSoundChannel::SetPositionIsRelative(bool abRelative)
 	{
 		mbPositionRelative = abRelative;
-//		OAL_Source_SetPositionRelative ( mlChannel, abRelative );
+		if(!mb3D)
+			OAL_Source_SetPositionRelative(mlChannel, true);
+		else
+			OAL_Source_SetPositionRelative(mlChannel, false);
 	}
 
 	//-----------------------------------------------------------------------

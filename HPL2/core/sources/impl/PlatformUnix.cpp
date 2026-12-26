@@ -244,25 +244,24 @@ namespace hpl {
 	}
 	void cPlatform::FindFilesInDir(tWStringList &alstStrings,const tWString& asDir, const tWString& asMask, bool abAddHidden)
 	{
-		//Get the search string
-		wchar_t sSpec[256];
-		wchar_t end = asDir[asDir.size()-1];
-		//The needed structs
+		tString sDir8 = cString::To8Char(asDir);
+		if(sDir8.empty()) return;
+		if(sDir8[sDir8.size()-1] != '/')
+			sDir8 += "/";
+
 		DIR *dirhandle;
 		dirent *_entry;
 		struct stat statbuff;
 		tWString fileentry;
 		
-		if ((dirhandle = opendir(cString::To8Char(asDir).c_str()))==NULL) return;
+		if ((dirhandle = opendir(sDir8.c_str()))==NULL) return;
 		
 		while ((_entry = readdir(dirhandle)) != NULL) {
-			if (end==_W('/'))
-				swprintf(sSpec,256,_W("%ls%s"),asDir.c_str(),_entry->d_name);
-			else
-				swprintf(sSpec,256,_W("%ls/%s"),asDir.c_str(),_entry->d_name);
+			if (!abAddHidden && _entry->d_name[0] == '.') continue;
+			tString sFullPath = sDir8 + _entry->d_name;
 			
 			// skip unreadable
-			if (stat(cString::To8Char(sSpec).c_str(),&statbuff) ==-1) continue;
+			if (stat(sFullPath.c_str(),&statbuff) ==-1) continue;
 			// skip directories
 			if (S_ISDIR(statbuff.st_mode)) continue;
 			

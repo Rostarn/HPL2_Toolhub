@@ -258,6 +258,15 @@ protected:
 	bool PillRipple_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PillRipple_OnMouseMove);
 
+	bool PillPreviewVol_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillPreviewVol_OnDraw);
+	bool PillPreviewVol_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillPreviewVol_OnMouseDown);
+	bool PillPreviewVol_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillPreviewVol_OnMouseMove);
+	bool PillPreviewVol_OnMouseUp(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillPreviewVol_OnMouseUp);
+
 	bool BtnAddMarker_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnAddMarker_Pressed);
 	bool BtnStretch_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
@@ -435,6 +444,9 @@ protected:
 	float mfMeterLevelR;
 	float mfMeterPeakHold;
 	float mfMeterPeakTimer;
+	float mfPreviewMasterVol;
+	bool mbPreviewMuted;
+	bool mbDragPreviewVol;
 	std::map<int, float> mmapRippleOrigTimes; // downstream clipId -> origStart during Ripple drag/resize
 	bool mbDragEnvUnlocked;
 	float mfDragEnvPressX;
@@ -576,6 +588,7 @@ protected:
 	cWidgetFrame* mpPillShowAuto;
 	cWidgetFrame* mpPillEnvSnap;
 	cWidgetFrame* mpPillRipple;
+	cWidgetFrame* mpPillPreviewVol;
 	cWidgetButton* mpBtnAddMarker;
 	cWidgetButton* mpBtnStretch;
 	cWidgetButton* mpBtnSyncLang;

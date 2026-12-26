@@ -355,7 +355,7 @@ void cScriptEventClip::EnsureDefaultEnvelope()
 	}
 	else if(mType == eEventClip_PlaySound)
 	{
-		fVol = 0.90f;
+		fVol = 0.75f;
 		fFadeIn = cMath::Clamp(mfVal1, 0.0f, fDur * 0.45f);
 	}
 	else if(mType == eEventClip_VoiceLine)
@@ -1022,11 +1022,11 @@ static void InitDefaultClipParams(cScriptEventClip& aClip)
 		break;
 	case eEventClip_PlayGuiSound:
 		aClip.msFile = "react_scare.snt";
-		aClip.mfVal1 = 0.9f;   // Volume
+		aClip.mfVal1 = 0.55f;  // Volume (comfortable default; adjust up to 1.0 if desired)
 		break;
 	case eEventClip_PlayMusic:
 		aClip.msFile = "04_amb.ogg";
-		aClip.mfVal1 = 0.8f;   // Volume
+		aClip.mfVal1 = 0.65f;  // Volume
 		aClip.mfVal2 = 2.0f;   // Priority
 		aClip.mfVal3 = 1.5f;   // FadeTime
 		aClip.mbFlag1 = true;  // Loop

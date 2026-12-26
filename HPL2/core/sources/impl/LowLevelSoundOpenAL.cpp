@@ -24,6 +24,7 @@
 #include "impl/OpenALSoundEnvironment.h"
 
 #include "math/Math.h"
+#include <cmath>
 
 #include "system/LowLevelSystem.h"
 
@@ -143,28 +144,43 @@ namespace hpl {
 	void cLowLevelSoundOpenAL::SetListenerAttributes(const cVector3f &avPos,const cVector3f &avVel,
 							const cVector3f &avForward,const cVector3f &avUp)
 	{
-		mvListenerPosition = avPos;
-		mvListenerVelocity = avVel;
-		mvListenerForward = avForward;
-		mvListenerUp = avUp;
+		cVector3f vPos = (avPos.x == avPos.x && avPos.y == avPos.y && avPos.z == avPos.z) ? avPos : cVector3f(0.0f);
+		cVector3f vVel = (avVel.x == avVel.x && avVel.y == avVel.y && avVel.z == avVel.z) ? avVel : cVector3f(0.0f);
+		cVector3f vFwd = avForward;
+		cVector3f vUp  = avUp;
+		if(!(vFwd.x == vFwd.x && vFwd.y == vFwd.y && vFwd.z == vFwd.z) || vFwd.SqrLength() < 1e-6f)
+			vFwd = cVector3f(0.0f, 0.0f, -1.0f);
+		else
+			vFwd.Normalize();
+		if(!(vUp.x == vUp.x && vUp.y == vUp.y && vUp.z == vUp.z) || vUp.SqrLength() < 1e-6f)
+			vUp = cVector3f(0.0f, 1.0f, 0.0f);
+		else
+			vUp.Normalize();
 
-		mvListenerRight = cMath::Vector3Cross(mvListenerForward,mvListenerUp);
+		cVector3f vRight = cMath::Vector3Cross(vFwd, vUp);
+		if(vRight.SqrLength() < 1e-6f)
+		{
+			cVector3f vFallbackUp = (fabsf(vFwd.y) > 0.9f) ? cVector3f(0.0f, 0.0f, 1.0f) : cVector3f(0.0f, 1.0f, 0.0f);
+			vRight = cMath::Vector3Cross(vFwd, vFallbackUp);
+		}
+		vRight.Normalize();
+		vUp = cMath::Vector3Cross(vRight, vFwd);
+		vUp.Normalize();
 
-//		m_mtxListener = cMatrixf(
-//				-mvListenerRight.x, -mvListenerRight.y,-mvListenerRight.z, avPos.x,
-//				-mvListenerUp.x, -mvListenerUp.y,-mvListenerUp.z, avPos.y,
-//				-mvListenerForward.x, -mvListenerForward.y,-mvListenerForward.z, avPos.z,
-//				0, 0,0, 1
-//			);
+		mvListenerPosition = vPos;
+		mvListenerVelocity = vVel;
+		mvListenerForward = vFwd;
+		mvListenerUp = vUp;
+		mvListenerRight = vRight;
+
 		m_mtxListener = cMatrixf::Identity;
 		m_mtxListener.SetRight(mvListenerRight);
 		m_mtxListener.SetUp(mvListenerUp);
-		m_mtxListener.SetForward(mvListenerForward*-1);
+		m_mtxListener.SetForward(mvListenerForward * -1.0f);
 		m_mtxListener = cMath::MatrixInverse(m_mtxListener);
 		m_mtxListener.SetTranslation(mvListenerPosition);
 
-		float fVel[3]={0,0,0};
-		OAL_Listener_SetAttributes ( avPos.v, avVel.v, (avForward*(-1)).v, avUp.v );
+		OAL_Listener_SetAttributes ( mvListenerPosition.v, mvListenerVelocity.v, (mvListenerForward * -1.0f).v, mvListenerUp.v );
 	}
 
 	//-----------------------------------------------------------------------
@@ -425,14 +441,8 @@ namespace hpl {
 		#endif
 			      
 				
-		//Default listener settings.
-		float Pos[3] = {0,0,0};
-		float Vel[3] = {0,0,0};
-				
-		mvListenerForward = cVector3f(0,0,1);
-		mvListenerUp = cVector3f(0,1,0);
-
-		OAL_Listener_SetAttributes ( Pos, Vel, mvListenerForward.v, mvListenerUp.v );
+		//Default listener settings (also initializes m_mtxListener cleanly to Identity!)
+		SetListenerAttributes(cVector3f(0.0f), cVector3f(0.0f), cVector3f(0.0f, 0.0f, -1.0f), cVector3f(0.0f, 1.0f, 0.0f));
 
 		//Default volume:
 		SetVolume(1.0f);

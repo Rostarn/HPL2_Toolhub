@@ -1,5 +1,16 @@
 # Changelog
 
+## HPL2_Toolhub V1.5.1 (`v1.5.1`) — Event Creator Audio & File Browser Patch
+
+Small maintenance patch fixing mono audio playback in the Event Creator and semicolon file filters across the file browser.
+
+### Fixes & Improvements
+- **Fixed Mono SFX / GUI Sound Audio Corruption (OpenAL Listener NaN Fix)** — Fixed an original HPL2 engine bug where `iLowLevelSound::m_mtxListener` started uninitialized (or became `NaN` from degenerate Ortho camera vectors), causing mono `.snt` clips (`Play GUI Sound` & `Play 3D Sound`) to inject `NaN` positions into OpenAL and blast static or mute/click over the entire mix until the clip ended. Non-3D GUI sounds now also use true `AL_SOURCE_RELATIVE = AL_TRUE` centered at `(0, 0, 0)`.
+- **Event Creator Preview Master Volume & Sensible Defaults** — Added a live **`Vol`** preview master slider in the Event Creator top bar (click/drag `0%–100%`, mouse wheel `±5%`, right-click to mute; affects editor preview only, never exported `.hps`), lowered default `Play GUI Sound` / `Play Music` / `Play 3D Sound` starting volumes to comfortable levels, and routed `.snt` `.ogg` preview playback through the clean streaming path.
+- **Fixed File Browser Multi-Extension Filters (`0 files` Bug)** — Updated `iFileBrowser::AddFilter()` globally to split `;`-separated masks (`*.ogg;*.wav`, `*.png;*.tga;*.dds`), fixed Linux `cPlatform::FindFilesInDir()` UTF-8/long-path handling, and added `.snt` / `.ogg` / `.wav` / `All Files` categories to the Event Creator file picker.
+
+---
+
 ## HPL2_Toolhub V1.5 (`v1.5.0`) — Pro NLE Event Creator, Visual Node Studio, Model Editor Overhaul & Screen Overlays
 
 Major studio update transforming the **Event Creator** into a full-featured NLE cutscene editor, overhauling the **Model Editor** with smart hybrid auto-shapes, live 3D joint gizmos, and vanilla overwrite protection, upgrading the **Visual Node Scripter** with an interactive minimap, graph validator, and live debug tracing, and introducing a **Screen Overlays** system across both editors.

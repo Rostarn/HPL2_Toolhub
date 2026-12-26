@@ -41,6 +41,12 @@ namespace hpl {
 		mbListenerAttenuation=true;
 		mbHardwareAcc = false;
 		mbEnvAudioEnabled = false;
+		mvListenerPosition = cVector3f(0.0f);
+		mvListenerVelocity = cVector3f(0.0f);
+		mvListenerForward = cVector3f(0.0f, 0.0f, -1.0f);
+		mvListenerUp = cVector3f(0.0f, 1.0f, 0.0f);
+		mvListenerRight = cVector3f(1.0f, 0.0f, 0.0f);
+		m_mtxListener = cMatrixf::Identity;
 	}
 
 	//-----------------------------------------------------------------------
