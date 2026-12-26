@@ -74,6 +74,12 @@ public:
 	void SetUpClassDefinitions(cEditorUserClassDefinitionManager* apManager);
 
 	void OpenMultiJointWindow();
+	void OpenUserSettingsWindow();
+	void OpenAnimationsWindow();
+	void OpenModelDoctorWindow();
+	bool ConfirmSaveFilename(const tWString& asFilename, bool abQuitAfter=false);
+	bool IsVanillaAssetPath(const tWString& asFilename, tWString* apOutRelPath=NULL);
+	void HandleVanillaOverwriteChoice(int alChoice);
 	const tWString& GetSaveFilename() const { return msSaveFilename; }
 
 protected:
@@ -81,6 +87,18 @@ protected:
 	// Own functions
 	bool MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(MainMenu_ItemClick);
+
+	bool Sidebar_UserSettings(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_UserSettings);
+
+	bool Sidebar_Animations(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_Animations);
+
+	bool Sidebar_ModelDoctor(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_ModelDoctor);
+
+	bool VanillaOverwrite_Callback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(VanillaOverwrite_Callback);
 
 	bool QuitCallback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(QuitCallback);
@@ -145,18 +163,21 @@ protected:
 	cWidgetMenuItem* mpMainMenuSearch;
 	cWidgetMenuItem* mpMainMenuGroup;
 	
-	// Settings menu
-	cWidgetMenuItem* mpMainMenuUserSettings;
-	cWidgetMenuItem* mpMainMenuAnimations;
-
 	// View menu
 	cWidgetMenuItem* mpMainMenuOutline;
 	
 	///////////////////////////////////
-	// Test window
+	// Test & Entity popups
 	iEditorWindow* mpTestWindow;
 	int mlLastTestAnimation;
+	iEditorWindow* mpWindowUserSettings;
 	iEditorWindow* mpWindowAnimations;
+	iEditorWindow* mpWindowModelDoctor;
+	iEditorWindow* mpWindowVanillaWarning;
+	bool mbPendingQuitAfterVanillaOverwrite;
+	bool mbPendingVanillaWarning;
+	tWString msPendingVanillaSavePath;
+	tWString msPendingVanillaRelPath;
 	
 	///////////////////////
 	// Config stuff

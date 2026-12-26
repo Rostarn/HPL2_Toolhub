@@ -114,6 +114,7 @@ namespace hpl {
 		int GetCaps(eGraphicCaps aType);
 
 		void ShowCursor(bool abX);
+		void SetSystemCursor(eSystemCursor aCursor);
 
         void SetWindowGrab(bool abX);
 
@@ -379,6 +380,8 @@ namespace hpl {
 #if SDL_VERSION_ATLEAST(2, 0, 0)
         SDL_Window *mpScreen;
         SDL_GLContext mGLContext;
+        SDL_Cursor *mvSystemCursors[eSystemCursor_LastEnum];
+        eSystemCursor mCurrentSystemCursor;
 #else
 		SDL_Surface *mpScreen;
 #endif

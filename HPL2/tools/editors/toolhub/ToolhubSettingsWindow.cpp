@@ -925,7 +925,7 @@ void cToolhubSettingsWindow::UpdateAssetPackStatusUI()
 		}
 		else if(packs.IsAmfpEnabled())
 		{
-			mpLblAmfpStatus->SetText(_W("Status: Enabled, but folder not found — click Auto or Browse"));
+			mpLblAmfpStatus->SetText(_W("Status: Enabled, but folder not found - click Auto or Browse"));
 			mpLblAmfpStatus->SetDefaultFontColor(colWarn);
 		}
 		else if(!packs.GetAmfpDir().empty())
@@ -935,7 +935,7 @@ void cToolhubSettingsWindow::UpdateAssetPackStatusUI()
 		}
 		else
 		{
-			mpLblAmfpStatus->SetText(_W("Status: Not configured — click Auto to scan Steam / GOG / Heroic"));
+			mpLblAmfpStatus->SetText(_W("Status: Not configured - click Auto to scan Steam / GOG / Heroic"));
 			mpLblAmfpStatus->SetDefaultFontColor(pal.mTextMuted);
 		}
 	}
@@ -958,7 +958,7 @@ void cToolhubSettingsWindow::UpdateAssetPackStatusUI()
 		}
 		else
 		{
-			mpLblCustomPackStatus->SetText(_W("Status: Optional — mount Justine or any community asset pack"));
+			mpLblCustomPackStatus->SetText(_W("Status: Optional - mount Justine or any community asset pack"));
 			mpLblCustomPackStatus->SetDefaultFontColor(pal.mTextMuted);
 		}
 	}
@@ -1384,7 +1384,7 @@ bool cToolhubSettingsWindow::AmfpAutoDetect_Pressed(iWidget* apWidget, const cGu
 	else
 	{
 		UpdateAssetPackStatusUI();
-		SetFooterStatus(_W("AMFP not found automatically — click Browse"), true);
+		SetFooterStatus(_W("AMFP not found automatically - click Browse"), true);
 	}
 	return true;
 }
@@ -1572,7 +1572,7 @@ bool cToolhubSettingsWindow::ScanAmfp_Pressed(iWidget* apWidget, const cGuiMessa
 		st.mlConvertedEntities, st.mlSounds, st.mlParticles);
 	if(mpLblPackInfo)
 		mpLblPackInfo->SetText(cString::To16Char(szBuf));
-	SetFooterStatus(_W("AMFP scan complete — ") + cString::ToStringW(st.mlIncompatibleEntities) + _W(" convertible entities found"));
+	SetFooterStatus(_W("AMFP scan complete - ") + cString::ToStringW(st.mlIncompatibleEntities) + _W(" convertible entities found"));
 	UpdateAssetPackStatusUI();
 	return true;
 }
@@ -1669,7 +1669,7 @@ void cToolhubSettingsWindow::UpdateSelectedKeybindUI()
 	if(!bHas)
 	{
 		if(mpLblKeySelTitle) mpLblKeySelTitle->SetText(_W("No matching shortcut selected"));
-		if(mpLblKeySelInfo)  mpLblKeySelInfo->SetText(_W("Clear the search filter to browse all 37 shortcuts"));
+		if(mpLblKeySelInfo)  mpLblKeySelInfo->SetText(_W("Clear the search filter to browse all ") + cString::ToStringW(cEditorKeybindings::Get().GetActionCount()) + _W(" shortcuts"));
 		return;
 	}
 
@@ -1684,7 +1684,7 @@ void cToolhubSettingsWindow::UpdateSelectedKeybindUI()
 			mpLblKeySelTitle->SetDefaultFontColor(pal.mAccent);
 		}
 		if(mpLblKeySelInfo)
-			mpLblKeySelInfo->SetText(_W("Hold Ctrl / Shift / Alt + any key to assign  •  Press Esc to cancel"));
+			mpLblKeySelInfo->SetText(_W("Hold Ctrl / Shift / Alt + any key to assign  |  Press Esc to cancel"));
 		if(mpBtnKeyRebind) mpBtnKeyRebind->SetText(_W("Listening..."));
 	}
 	else

@@ -46,6 +46,8 @@ namespace
 		{ eEventClip_FlashbackFX,     eEventTrack_CameraPlayer, "flashback_fx",  "Flashback FX",       true,  6.0f },
 		{ eEventClip_FadeFOV,         eEventTrack_CameraPlayer, "fade_fov",      "Fade FOV Zoom",      true,  2.5f },
 		{ eEventClip_TeleportPlayer,  eEventTrack_CameraPlayer, "teleport",      "Teleport Player",    false, 0.5f },
+		{ eEventClip_PlayerMotion,    eEventTrack_CameraPlayer, "player_motion", "Player Speed/Crouch",true,  3.5f },
+		{ eEventClip_PostFX,          eEventTrack_CameraPlayer, "post_fx",       "Radial Blur / Sepia",true,  3.0f },
 
 		// Audio & Music (all resizable with waveform & automation envelope!)
 		{ eEventClip_PlaySound,       eEventTrack_AudioMusic,   "play_sound",    "Play 3D Sound",     true,  2.5f },
@@ -59,11 +61,21 @@ namespace
 		// World & Scares
 		{ eEventClip_SetEntityActive, eEventTrack_WorldScares,  "set_active",    "Set Entity Active", false, 0.75f },
 		{ eEventClip_DoorSlam,        eEventTrack_WorldScares,  "door_slam",     "Door Slam / Lock",  false, 0.75f },
+		{ eEventClip_DoorMotion,      eEventTrack_WorldScares,  "door_motion",   "Door Open / Close", true,  3.5f },
+		{ eEventClip_PropImpulse,     eEventTrack_WorldScares,  "prop_impulse",  "Fling Prop Impulse",false, 0.75f },
+		{ eEventClip_MoveObject,      eEventTrack_WorldScares,  "move_object",   "Move Object / Gate",false, 1.0f },
+		{ eEventClip_EnemyPatrol,     eEventTrack_WorldScares,  "enemy_patrol",  "Enemy Patrol Path", false, 1.0f },
 		{ eEventClip_FadeLight,       eEventTrack_WorldScares,  "fade_light",    "Fade Light",        true,  1.5f },
 		{ eEventClip_ToggleLamp,      eEventTrack_WorldScares,  "toggle_lamp",   "Toggle Lamp",       false, 0.75f },
 		{ eEventClip_Particle,        eEventTrack_WorldScares,  "particle",      "Spawn Particle",    false, 1.0f },
 		{ eEventClip_SanityHit,       eEventTrack_WorldScares,  "sanity_hit",    "Sanity Hit",        false, 0.75f },
-		{ eEventClip_CustomHps,       eEventTrack_WorldScares,  "custom_hps",    "Custom HPS Line",   false, 1.0f }
+		{ eEventClip_CustomHps,       eEventTrack_WorldScares,  "custom_hps",    "Custom HPS Line",   false, 1.0f },
+
+		// Screen Overlays
+		{ eEventClip_OverlayBlackBars,eEventTrack_Overlays,     "ovl_blackbars", "Black Bars [FC/Asp]", true,  4.0f },
+		{ eEventClip_OverlayMask,     eEventTrack_Overlays,     "ovl_mask",      "Screen Mask [FC]",     true,  4.0f },
+		{ eEventClip_OverlayBlood,    eEventTrack_Overlays,     "ovl_blood",     "Blood / Claws [Van]",  true,  1.8f },
+		{ eEventClip_OverlayFlash,    eEventTrack_Overlays,     "ovl_flash",     "Screen Flash [Van]",   true,  1.6f }
 	};
 
 	static tString EscapeHpsStr(const tString& asRaw)
@@ -161,6 +173,7 @@ cScriptEventClip::cScriptEventClip()
 	, mfStartTime(0.0f)
 	, mfDuration(2.0f)
 	, mlLane(0)
+	, mlLinkGroupId(0)
 	, mfVal1(1.0f)
 	, mfVal2(1.0f)
 	, mfVal3(0.5f)
@@ -180,10 +193,150 @@ bool cScriptEventClip::IsAudioClip() const
 		   mType == eEventClip_VoiceLine;
 }
 
+bool cScriptEventClip::HasAutomationCurve() const
+{
+	return IsAudioClip() ||
+		   mType == eEventClip_CameraMove ||
+		   mType == eEventClip_LookAt ||
+		   mType == eEventClip_CameraRoll ||
+		   mType == eEventClip_HeadMove ||
+		   mType == eEventClip_FadeFOV ||
+		   mType == eEventClip_ScreenShake ||
+		   mType == eEventClip_ScreenFade ||
+		   mType == eEventClip_FlashbackFX ||
+		   mType == eEventClip_PlayerMotion ||
+		   mType == eEventClip_PostFX ||
+		   mType == eEventClip_FadeLight ||
+		   mType == eEventClip_DoorMotion ||
+		   mType == eEventClip_OverlayBlackBars ||
+		   mType == eEventClip_OverlayMask ||
+		   mType == eEventClip_OverlayFlash;
+}
+
+const char* cScriptEventClip::GetAutomationParamLabel() const
+{
+	if(IsAudioClip()) return "Vol";
+	if(mType == eEventClip_CameraMove) return "Pos";
+	if(mType == eEventClip_LookAt) return "Look";
+	if(mType == eEventClip_FadeFOV) return "Zoom";
+	if(mType == eEventClip_CameraRoll) return "Tilt";
+	if(mType == eEventClip_HeadMove) return "Head";
+	if(mType == eEventClip_ScreenShake) return "Shake";
+	if(mType == eEventClip_ScreenFade) return "Fade";
+	if(mType == eEventClip_FlashbackFX) return "Sepia";
+	if(mType == eEventClip_PlayerMotion) return "Speed";
+	if(mType == eEventClip_PostFX) return "FX";
+	if(mType == eEventClip_FadeLight) return "Light";
+	if(mType == eEventClip_DoorMotion) return "Open";
+	if(mType == eEventClip_OverlayBlackBars) return "Bars";
+	if(mType == eEventClip_OverlayMask) return "Alpha";
+	if(mType == eEventClip_OverlayFlash) return "Flash";
+	return "Amt";
+}
+
 void cScriptEventClip::EnsureDefaultEnvelope()
 {
-	if(!IsAudioClip()) return;
+	if(!HasAutomationCurve()) return;
 	if(mvEnvPoints.size() >= 2) return;
+
+	if(mType == eEventClip_CameraMove || mType == eEventClip_DoorMotion)
+	{
+		// Smooth cinematic progress curve (0% Closed/Start -> 100% Open/End)
+		mvEnvPoints.clear();
+		if(mbFlag1)
+		{
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.25f, 0.16f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.75f, 0.84f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, 1.00f));
+		}
+		else
+		{
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, 1.00f));
+		}
+		return;
+	}
+
+	if(!IsAudioClip())
+	{
+		// Camera FX / Fade / Flashback / Overlay / Light automation curve (0%..100% strength over clip duration)
+		mvEnvPoints.clear();
+		if(mType == eEventClip_FadeLight)
+		{
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, 1.00f));
+		}
+		else if(mType == eEventClip_LookAt)
+		{
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.28f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.85f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, 1.00f));
+		}
+		else if(mType == eEventClip_ScreenFade)
+		{
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.25f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.75f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, mbFlag1 ? 0.00f : 1.00f));
+		}
+		else if(mType == eEventClip_FlashbackFX)
+		{
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.15f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.85f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, 0.00f));
+		}
+		else if(mType == eEventClip_OverlayFlash)
+		{
+			float fIn = cMath::Max(0.02f, mfVal1);
+			float fHold = cMath::Max(0.02f, mfVal2);
+			float fOut = cMath::Max(0.05f, mfVal3);
+			float fTot = cMath::Max(0.1f, fIn + fHold + fOut);
+			float t1 = cMath::Clamp(fIn / fTot, 0.05f, 0.45f);
+			float t2 = cMath::Clamp((fIn + fHold) / fTot, t1 + 0.05f, 0.90f);
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(t1,    1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(t2,    1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, 0.00f));
+		}
+		else if(mType == eEventClip_OverlayBlackBars)
+		{
+			float fDur = cMath::Max(0.25f, mfDuration);
+			float t1 = cMath::Clamp(mfVal2 / fDur, 0.08f, 0.40f);
+			float t2 = cMath::Clamp(1.0f - (mfVal3 / fDur), t1 + 0.10f, 0.92f);
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(t1,    1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(t2,    1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, 0.00f));
+		}
+		else if(mType == eEventClip_OverlayMask)
+		{
+			float fDur = cMath::Max(0.25f, mfDuration);
+			float t1 = cMath::Clamp(mfVal2 / fDur, 0.08f, 0.40f);
+			float t2 = cMath::Clamp(1.0f - (mfVal3 / fDur), t1 + 0.10f, 0.92f);
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(t1,    1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(t2,    1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, mbFlag2 ? 0.00f : 1.00f));
+		}
+		else if(mType == eEventClip_PlayerMotion)
+		{
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.18f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.82f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, mbFlag2 ? 0.00f : 1.00f));
+		}
+		else
+		{
+			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.18f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(0.82f, 1.00f));
+			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, mbFlag1 ? 0.00f : 1.00f));
+		}
+		return;
+	}
 
 	float fDur = cMath::Max(0.25f, mfDuration);
 	float fVol = 0.85f;
@@ -221,7 +374,15 @@ void cScriptEventClip::EnsureDefaultEnvelope()
 	mvEnvPoints.push_back(cAudioEnvPoint(1.0f,     (fFadeOut > 0.02f) ? 0.0f : fVol));
 }
 
-float cScriptEventClip::EvaluateEnvelope(float afNormTime) const
+bool cScriptEventClip::UsesSmoothEnvelope() const
+{
+	if(IsAudioClip()) return false;
+	if(mType == eEventClip_CameraMove || mType == eEventClip_DoorMotion)
+		return mbFlag1;
+	return true;
+}
+
+float cScriptEventClip::EvaluateEnvelope(float afNormTime, bool abSmoothSegments) const
 {
 	if(mvEnvPoints.empty()) return 1.0f;
 	float t = cMath::Clamp(afNormTime, 0.0f, 1.0f);
@@ -239,6 +400,7 @@ float cScriptEventClip::EvaluateEnvelope(float afNormTime) const
 			float fSpan = b.mfNormTime - a.mfNormTime;
 			if(fSpan < 0.0001f) return cMath::Clamp(b.mfValue, 0.0f, 1.0f);
 			float k = (t - a.mfNormTime) / fSpan;
+			if(abSmoothSegments) k = k * k * (3.0f - 2.0f * k);
 			return cMath::Clamp(a.mfValue + (b.mfValue - a.mfValue) * k, 0.0f, 1.0f);
 		}
 	}
@@ -265,10 +427,14 @@ void cScriptEventClip::GetEnvelopeSummary(float& afOutPeakVol, float& afOutFadeI
 	if(mvEnvPoints[0].mfValue + 0.05f < mvEnvPoints[1].mfValue)
 		afOutFadeInSec = cMath::Max(0.0f, (mvEnvPoints[1].mfNormTime - mvEnvPoints[0].mfNormTime) * fDur);
 
+	// Scan backwards past flat trailing plateau points (e.g., after extending a clip!) to find the true fade-out ramp
 	afOutFadeOutSec = 0.0f;
 	size_t n = mvEnvPoints.size();
-	if(mvEnvPoints[n - 1].mfValue + 0.05f < mvEnvPoints[n - 2].mfValue)
-		afOutFadeOutSec = cMath::Max(0.0f, (mvEnvPoints[n - 1].mfNormTime - mvEnvPoints[n - 2].mfNormTime) * fDur);
+	size_t lEndIdx = n - 1;
+	while(lEndIdx >= 2 && cMath::Abs(mvEnvPoints[lEndIdx].mfValue - mvEnvPoints[lEndIdx - 1].mfValue) < 0.005f)
+		--lEndIdx;
+	if(lEndIdx >= 1 && mvEnvPoints[lEndIdx].mfValue + 0.05f < mvEnvPoints[lEndIdx - 1].mfValue)
+		afOutFadeOutSec = cMath::Max(0.0f, (mvEnvPoints[lEndIdx].mfNormTime - mvEnvPoints[lEndIdx - 1].mfNormTime) * fDur);
 }
 
 cScriptEventSequence::cScriptEventSequence()
@@ -280,7 +446,207 @@ cScriptEventSequence::cScriptEventSequence()
 	, mbReturnPlayerAtEnd(false)
 	, mfLength(10.0f)
 	, mlNextClipId(1)
+	, mlNextMarkerId(1)
+	, mlNextLinkGroupId(1)
+	, mbLoopRegionEnabled(false)
+	, mfLoopInTime(0.0f)
+	, mfLoopOutTime(4.0f)
 {
+}
+
+cEventCueMarker* cScriptEventSequence::FindMarker(int alMarkerId)
+{
+	for(size_t i = 0; i < mvMarkers.size(); ++i)
+		if(mvMarkers[i].mlId == alMarkerId) return &mvMarkers[i];
+	return NULL;
+}
+
+cEventCueMarker* cScriptEventSequence::AddMarker(float afTime, const tString& asLabel)
+{
+	static const cColor kMarkerPalette[5] = {
+		cColor(0.98f, 0.76f, 0.22f, 1.0f), // Gold
+		cColor(0.24f, 0.86f, 0.96f, 1.0f), // Cyan
+		cColor(0.94f, 0.38f, 0.44f, 1.0f), // Coral
+		cColor(0.32f, 0.88f, 0.54f, 1.0f), // Emerald
+		cColor(0.82f, 0.48f, 0.96f, 1.0f)  // Violet
+	};
+	cEventCueMarker m;
+	m.mlId = mlNextMarkerId++;
+	m.mfTime = cMath::Max(0.0f, afTime);
+	m.msLabel = asLabel.empty() ? ("Cue " + cString::ToString(m.mlId)) : asLabel;
+	m.mColor = kMarkerPalette[(m.mlId - 1) % 5];
+	mvMarkers.push_back(m);
+	return &mvMarkers.back();
+}
+
+bool cScriptEventSequence::RemoveMarker(int alMarkerId)
+{
+	for(size_t i = 0; i < mvMarkers.size(); ++i)
+	{
+		if(mvMarkers[i].mlId == alMarkerId)
+		{
+			mvMarkers.erase(mvMarkers.begin() + i);
+			return true;
+		}
+	}
+	return false;
+}
+
+void cScriptEventSequence::CollectLinkedClipIds(const std::set<int>& asetSeedIds, std::set<int>& asetOut) const
+{
+	asetOut = asetSeedIds;
+	std::set<int> setGroups;
+	for(std::set<int>::const_iterator it = asetSeedIds.begin(); it != asetSeedIds.end(); ++it)
+	{
+		const cScriptEventClip* pC = FindClip(*it);
+		if(pC && pC->mlLinkGroupId > 0)
+			setGroups.insert(pC->mlLinkGroupId);
+	}
+	if(setGroups.empty()) return;
+	for(size_t i = 0; i < mvClips.size(); ++i)
+	{
+		if(mvClips[i].mlLinkGroupId > 0 && setGroups.count(mvClips[i].mlLinkGroupId) > 0)
+			asetOut.insert(mvClips[i].mlId);
+	}
+}
+
+int cScriptEventSequence::ToggleLinkClips(const std::set<int>& asetClipIds)
+{
+	if(asetClipIds.size() < 2)
+	{
+		// Single linked clip selected -> unlink it
+		if(asetClipIds.size() == 1)
+		{
+			cScriptEventClip* pC = FindClip(*asetClipIds.begin());
+			if(pC && pC->mlLinkGroupId > 0) { pC->mlLinkGroupId = 0; return 0; }
+		}
+		return -1;
+	}
+
+	// If all selected clips already share one non-zero link group -> unlink all!
+	int lCommonGroup = -1;
+	bool bAllSameGroup = true;
+	for(std::set<int>::const_iterator it = asetClipIds.begin(); it != asetClipIds.end(); ++it)
+	{
+		cScriptEventClip* pC = FindClip(*it);
+		if(!pC) continue;
+		if(pC->mlLinkGroupId <= 0) { bAllSameGroup = false; break; }
+		if(lCommonGroup < 0) lCommonGroup = pC->mlLinkGroupId;
+		else if(pC->mlLinkGroupId != lCommonGroup) { bAllSameGroup = false; break; }
+	}
+
+	if(bAllSameGroup && lCommonGroup > 0)
+	{
+		for(std::set<int>::const_iterator it = asetClipIds.begin(); it != asetClipIds.end(); ++it)
+			if(cScriptEventClip* pC = FindClip(*it)) pC->mlLinkGroupId = 0;
+		return 0;
+	}
+
+	int lNewGroup = mlNextLinkGroupId++;
+	for(std::set<int>::const_iterator it = asetClipIds.begin(); it != asetClipIds.end(); ++it)
+		if(cScriptEventClip* pC = FindClip(*it)) pC->mlLinkGroupId = lNewGroup;
+	return lNewGroup;
+}
+
+bool cScriptEventSequence::IsLaneLeader(int alLane) const
+{
+	if(alLane < 0 || alLane >= kEventTimelineLaneCount) return false;
+	for(int i = 0; i < kEventTimelineLaneCount; ++i)
+		if(i != alLane && mvTracks[i].mlParentLane == alLane)
+			return true;
+	return false;
+}
+
+int cScriptEventSequence::GetLaneSubtrackCount(int alLane) const
+{
+	if(alLane < 0 || alLane >= kEventTimelineLaneCount) return 0;
+	int lCnt = 0;
+	for(int i = 0; i < kEventTimelineLaneCount; ++i)
+		if(i != alLane && mvTracks[i].mlParentLane == alLane)
+			++lCnt;
+	return lCnt;
+}
+
+bool cScriptEventSequence::IsLaneHiddenByCollapse(int alLane) const
+{
+	if(alLane < 0 || alLane >= kEventTimelineLaneCount) return false;
+	int lPar = mvTracks[alLane].mlParentLane;
+	if(lPar < 0 || lPar >= kEventTimelineLaneCount || lPar == alLane) return false;
+	return mvTracks[lPar].mbCollapsed;
+}
+
+bool cScriptEventSequence::IsLaneEffectivelyMuted(int alLane, const std::set<int>& asetMuted) const
+{
+	if(alLane < 0 || alLane >= kEventTimelineLaneCount) return false;
+	if(asetMuted.count(alLane) > 0) return true;
+	int lPar = mvTracks[alLane].mlParentLane;
+	if(lPar >= 0 && lPar < kEventTimelineLaneCount && lPar != alLane && asetMuted.count(lPar) > 0)
+		return true;
+	return false;
+}
+
+int cScriptEventSequence::GroupLanes(const std::set<int>& asetLanes)
+{
+	if(asetLanes.size() < 2) return -1;
+	int lLeader = -1;
+	for(std::set<int>::const_iterator it = asetLanes.begin(); it != asetLanes.end(); ++it)
+	{
+		if(*it >= 0 && *it < kEventTimelineLaneCount)
+		{
+			lLeader = *it;
+			break;
+		}
+	}
+	if(lLeader < 0) return -1;
+
+	// Leader becomes top-level expanded group header
+	mvTracks[lLeader].mlParentLane = -1;
+	mvTracks[lLeader].mbCollapsed = false;
+
+	// If leader has no custom color yet, assign a crisp distinct group color so the group stands out!
+	if(!mvTracks[lLeader].mbHasColor)
+	{
+		static const cColor kGroupPalette[6] = {
+			cColor(0.24f, 0.72f, 0.96f, 1.0f), // Cyan
+			cColor(0.95f, 0.66f, 0.22f, 1.0f), // Amber
+			cColor(0.32f, 0.84f, 0.56f, 1.0f), // Emerald
+			cColor(0.86f, 0.44f, 0.92f, 1.0f), // Violet
+			cColor(0.94f, 0.42f, 0.46f, 1.0f), // Coral
+			cColor(0.94f, 0.84f, 0.30f, 1.0f)  // Gold
+		};
+		mvTracks[lLeader].mbHasColor = true;
+		mvTracks[lLeader].mColor = kGroupPalette[lLeader % 6];
+	}
+
+	// All other selected tracks become sub-tracks under the leader!
+	for(std::set<int>::const_iterator it = asetLanes.begin(); it != asetLanes.end(); ++it)
+	{
+		int l = *it;
+		if(l < 0 || l >= kEventTimelineLaneCount || l == lLeader) continue;
+		// If this track used to lead another group, detach its old children first to prevent 2-level cycles
+		for(int k = 0; k < kEventTimelineLaneCount; ++k)
+			if(mvTracks[k].mlParentLane == l)
+				mvTracks[k].mlParentLane = -1;
+		mvTracks[l].mlParentLane = lLeader;
+		mvTracks[l].mbCollapsed = false;
+	}
+	return lLeader;
+}
+
+void cScriptEventSequence::UngroupLanes(const std::set<int>& asetLanes)
+{
+	for(std::set<int>::const_iterator it = asetLanes.begin(); it != asetLanes.end(); ++it)
+	{
+		int l = *it;
+		if(l < 0 || l >= kEventTimelineLaneCount) continue;
+		// Detach from parent if sub-track
+		mvTracks[l].mlParentLane = -1;
+		mvTracks[l].mbCollapsed = false;
+		// Also release any sub-tracks if this lane was a leader
+		for(int k = 0; k < kEventTimelineLaneCount; ++k)
+			if(mvTracks[k].mlParentLane == l)
+				mvTracks[k].mlParentLane = -1;
+	}
 }
 
 cScriptEventClip* cScriptEventSequence::FindClip(int alClipId)
@@ -332,10 +698,28 @@ bool cScriptEventSequence::HasOverlap(int alLane, float afStart, float afDur, in
 
 int cScriptEventSequence::FindFreeLane(int alPreferredLane, float afStart, float afDur, int alIgnoreClipId) const
 {
+	auto IsTrackEffectivelyLocked = [this](int l) -> bool
+	{
+		if(l < 0 || l >= kEventTimelineLaneCount) return true;
+		if(mvTracks[l].mbLocked) return true;
+		int par = mvTracks[l].mlParentLane;
+		return (par >= 0 && par < kEventTimelineLaneCount && par != l && mvTracks[par].mbLocked);
+	};
+
 	int lPref = cMath::Clamp(alPreferredLane, 0, kEventTimelineLaneCount - 1);
-	if(!HasOverlap(lPref, afStart, afDur, alIgnoreClipId))
+	if(!IsTrackEffectivelyLocked(lPref) && !HasOverlap(lPref, afStart, afDur, alIgnoreClipId))
 		return lPref;
 
+	for(int delta = 1; delta < kEventTimelineLaneCount; ++delta)
+	{
+		if(lPref + delta < kEventTimelineLaneCount && !IsTrackEffectivelyLocked(lPref + delta) && !HasOverlap(lPref + delta, afStart, afDur, alIgnoreClipId))
+			return lPref + delta;
+		if(lPref - delta >= 0 && !IsTrackEffectivelyLocked(lPref - delta) && !HasOverlap(lPref - delta, afStart, afDur, alIgnoreClipId))
+			return lPref - delta;
+	}
+	// Fallback if every non-overlapping lane is locked
+	if(!HasOverlap(lPref, afStart, afDur, alIgnoreClipId))
+		return lPref;
 	for(int delta = 1; delta < kEventTimelineLaneCount; ++delta)
 	{
 		if(lPref + delta < kEventTimelineLaneCount && !HasOverlap(lPref + delta, afStart, afDur, alIgnoreClipId))
@@ -365,10 +749,20 @@ float cScriptEventSequence::ClampDurationToAvoidOverlap(int alLane, float afStar
 
 void cScriptEventSequence::ResolveAllOverlaps()
 {
+	auto IsTrackEffectivelyLocked = [this](int l) -> bool
+	{
+		if(l < 0 || l >= kEventTimelineLaneCount) return true;
+		if(mvTracks[l].mbLocked) return true;
+		int par = mvTracks[l].mlParentLane;
+		return (par >= 0 && par < kEventTimelineLaneCount && par != l && mvTracks[par].mbLocked);
+	};
+
 	for(size_t i = 0; i < mvClips.size(); ++i)
 	{
 		cScriptEventClip& cl = mvClips[i];
 		cl.mlLane = cMath::Clamp(cl.mlLane, 0, kEventTimelineLaneCount - 1);
+		if(IsTrackEffectivelyLocked(cl.mlLane)) continue;
+
 		float fA0 = cl.mfStartTime;
 		float fA1 = fA0 + GetCollisionDuration(cl);
 
@@ -384,19 +778,25 @@ void cScriptEventSequence::ResolveAllOverlaps()
 		}
 		if(!bConflict) continue;
 
-		// Move to nearest earlier-free lane
-		for(int lane = 0; lane < kEventTimelineLaneCount; ++lane)
+		// Move to nearest earlier-free unlocked lane
+		for(int pass = 0; pass < 2; ++pass)
 		{
-			bool bLaneBusy = false;
-			for(size_t j = 0; j < i; ++j)
+			bool bMoved = false;
+			for(int lane = 0; lane < kEventTimelineLaneCount; ++lane)
 			{
-				const cScriptEventClip& ex = mvClips[j];
-				if(ex.mlLane != lane) continue;
-				float fB0 = ex.mfStartTime;
-				float fB1 = fB0 + GetCollisionDuration(ex);
-				if(fA0 < fB1 - 0.005f && fA1 > fB0 + 0.005f) { bLaneBusy = true; break; }
+				if(pass == 0 && IsTrackEffectivelyLocked(lane)) continue;
+				bool bLaneBusy = false;
+				for(size_t j = 0; j < i; ++j)
+				{
+					const cScriptEventClip& ex = mvClips[j];
+					if(ex.mlLane != lane) continue;
+					float fB0 = ex.mfStartTime;
+					float fB1 = fB0 + GetCollisionDuration(ex);
+					if(fA0 < fB1 - 0.005f && fA1 > fB0 + 0.005f) { bLaneBusy = true; break; }
+				}
+				if(!bLaneBusy) { cl.mlLane = lane; bMoved = true; break; }
 			}
-			if(!bLaneBusy) { cl.mlLane = lane; break; }
+			if(bMoved) break;
 		}
 	}
 }
@@ -429,6 +829,7 @@ const char* cScriptEventProject::GetTrackName(eEventTrack aTrack)
 	case eEventTrack_AudioMusic:   return "Audio & Voice";
 	case eEventTrack_Subtitles:    return "Subtitles & Text";
 	case eEventTrack_WorldScares:  return "World & Scares";
+	case eEventTrack_Overlays:     return "Screen Overlays";
 	default:                       return "Track";
 	}
 }
@@ -441,6 +842,7 @@ cColor cScriptEventProject::GetTrackColor(eEventTrack aTrack)
 	case eEventTrack_AudioMusic:   return cColor(0.92f, 0.64f, 0.18f, 1.0f); // Warm Amber
 	case eEventTrack_Subtitles:    return cColor(0.22f, 0.78f, 0.52f, 1.0f); // Emerald
 	case eEventTrack_WorldScares:  return cColor(0.88f, 0.36f, 0.44f, 1.0f); // Horror Coral
+	case eEventTrack_Overlays:     return cColor(0.92f, 0.30f, 0.62f, 1.0f); // Cinema Magenta
 	default:                       return cColor(0.55f, 0.58f, 0.66f, 1.0f);
 	}
 }
@@ -600,6 +1002,18 @@ static void InitDefaultClipParams(cScriptEventClip& aClip)
 	case eEventClip_TeleportPlayer:
 		aClip.msTarget = "PlayerStartArea_1";
 		break;
+	case eEventClip_PlayerMotion:
+		aClip.mfVal1 = 0.45f;  // Walk Speed Mul
+		aClip.mfVal2 = 0.50f;  // Run Speed Mul
+		aClip.mbFlag1 = false; // Force Crouching
+		aClip.mbFlag2 = true;  // Auto-revert to 1.0 & stand at end
+		break;
+	case eEventClip_PostFX:
+		aClip.mfVal1 = 0.75f;  // Sepia Color (0..1)
+		aClip.mfVal2 = 0.08f;  // Radial Blur (0..0.3)
+		aClip.mfVal3 = 0.60f;  // Image Trail (0..2)
+		aClip.mbFlag1 = true;  // Auto-clear FX at clip end
+		break;
 	case eEventClip_PlaySound:
 		aClip.msFile = "scare_slam_door.snt";
 		aClip.msTarget = "Player";
@@ -641,6 +1055,31 @@ static void InitDefaultClipParams(cScriptEventClip& aClip)
 		aClip.mfVal1 = 0.0f;   // Optional impulse X
 		aClip.mfVal2 = 0.0f;   // Optional impulse Z
 		break;
+	case eEventClip_DoorMotion:
+		aClip.msTarget = "mansion_door_1";
+		aClip.mfVal1 = 85.0f;  // Max Open Angle (deg, for Live 3D preview)
+		aClip.mfVal2 = 380.0f; // Push Force Strength (in-game physics)
+		aClip.mfVal3 = 1.0f;   // Swing Direction (+1 or -1)
+		aClip.mbFlag1 = true;  // Smooth Ease In/Out curve
+		aClip.mbFlag2 = true;  // Auto-latch closed if curve ends at 0%
+		break;
+	case eEventClip_PropImpulse:
+		aClip.msTarget = "chair_nice01_1";
+		aClip.mfVal1 = 0.0f;   // Impulse X
+		aClip.mfVal2 = 3.5f;   // Impulse Y (upward kick)
+		aClip.mfVal3 = 8.0f;   // Impulse Z
+		break;
+	case eEventClip_MoveObject:
+		aClip.msTarget = "safety_normal_vert_1";
+		aClip.mfVal1 = 1.0f;   // Target State (0=Closed, 1=Open)
+		break;
+	case eEventClip_EnemyPatrol:
+		aClip.msTarget = "servant_grunt_1";
+		aClip.msFile = "PathNodeArea_1,PathNodeArea_2,PathNodeArea_3";
+		aClip.mfVal1 = 0.0f;   // Wait sec per node
+		aClip.mbFlag1 = true;  // Clear existing patrol nodes first
+		aClip.mbFlag2 = false; // ShowEnemyPlayerPosition
+		break;
 	case eEventClip_FadeLight:
 		aClip.msTarget = "PointLight_1";
 		aClip.mColor = cColor(0.85f, 0.25f, 0.20f, 1.0f);
@@ -661,6 +1100,42 @@ static void InitDefaultClipParams(cScriptEventClip& aClip)
 		break;
 	case eEventClip_CustomHps:
 		aClip.msFile = "AddDebugMessage(\"Event cue fired!\", false);";
+		break;
+	case eEventClip_OverlayBlackBars:
+		aClip.mfVal1 = 14.0f; // Bar height % (each top & bottom)
+		aClip.mfVal2 = 0.55f; // Slide/Fade In sec
+		aClip.mfVal3 = 0.55f; // Slide/Fade Out sec
+		aClip.mbFlag1 = true; // Hide Crosshair during cutscene
+		aClip.mbFlag2 = true; // Vanilla Aspect Ratio fallback (1.18x)
+		aClip.mColor = cColor(0.0f, 0.0f, 0.0f, 1.0f);
+		break;
+	case eEventClip_OverlayMask:
+		aClip.msTextEntry = "DarkVignette"; // DarkVignette | Keyhole | GasMask | Binoculars | CustomImage
+		aClip.msFile = "";                  // Custom .png/.tga path when CustomImage
+		aClip.mfVal1 = 0.95f;               // Opacity (0..1)
+		aClip.mfVal2 = 0.45f;               // Fade In sec
+		aClip.mfVal3 = 0.45f;               // Fade Out sec
+		aClip.mbFlag1 = false;              // Vanilla RadialBlur boost
+		aClip.mbFlag2 = true;               // Auto-stop at clip end
+		aClip.mColor = cColor(1.0f, 1.0f, 1.0f, 1.0f);
+		break;
+	case eEventClip_OverlayBlood:
+		aClip.msTextEntry = "BloodSplat";   // BloodSplat | Claws | Slash
+		aClip.mfVal1 = 0.0f;                // Damage (0 = pure visual overlay!)
+		aClip.mfVal2 = 0.85f;               // Preview intensity
+		aClip.mbFlag1 = false;              // Spin Player Head
+		aClip.mbFlag2 = false;              // Lethal
+		aClip.mColor = cColor(0.75f, 0.04f, 0.05f, 1.0f);
+		break;
+	case eEventClip_OverlayFlash:
+		aClip.mfVal1 = 0.15f;               // Fade In sec
+		aClip.mfVal2 = 0.35f;               // Hold Peak sec
+		aClip.mfVal3 = 1.10f;               // Fade Out sec
+		aClip.mbFlag1 = false;              // Emotion Flash (.lang text + sound)
+		aClip.msTextCat = "Messages";
+		aClip.msTextEntry = "MemoryFlash_01";
+		aClip.msFile = "scare_tingeling.snt";
+		aClip.mColor = cColor(1.0f, 1.0f, 1.0f, 1.0f);
 		break;
 	default:
 		break;
@@ -713,6 +1188,7 @@ cScriptEventClip* cScriptEventProject::DuplicateClip(int alSeqIdx, int alClipId)
 
 	cScriptEventClip copy = *pSrc;
 	copy.mlId = pSeq->mlNextClipId++;
+	copy.mlLinkGroupId = 0;
 	copy.mfStartTime += 0.5f;
 	copy.mlLane = pSeq->FindFreeLane(copy.mlLane, copy.mfStartTime, cScriptEventSequence::GetCollisionDuration(copy), -1);
 	pSeq->mvClips.push_back(copy);
@@ -971,6 +1447,23 @@ static void EmitClipStartAndEndLines(const cScriptEventClip& aClip, const tStrin
 			: "GetPlayerPosX(), GetPlayerPosY(), GetPlayerPosZ()";
 		tString sToArgs = FormatFloatCode(aClip.mToPos.x) + ", " + FormatFloatCode(aClip.mToPos.y) + ", " + FormatFloatCode(aClip.mToPos.z);
 
+		if(aClip.mvEnvPoints.size() >= 2)
+		{
+			size_t nPts = aClip.mvEnvPoints.size();
+			avStartLines.push_back("SetLocalVarInt(\"_th_ccnt\", " + cString::ToString((int)nPts) + ");");
+			for(size_t p = 0; p < nPts; ++p)
+			{
+				tString sIdx = cString::ToString((int)p);
+				avStartLines.push_back(
+					"SetLocalVarFloat(\"_th_ct" + sIdx + "\", " + FormatFloatCode(aClip.mvEnvPoints[p].mfNormTime) + "); " +
+					"SetLocalVarFloat(\"_th_cv" + sIdx + "\", " + FormatFloatCode(aClip.mvEnvPoints[p].mfValue) + ");");
+			}
+		}
+		else
+		{
+			avStartLines.push_back("SetLocalVarInt(\"_th_ccnt\", 0);");
+		}
+
 		avStartLines.push_back("_ToolhubCamStart(" + sFromArgs + ", " + sToArgs + ", " +
 			FormatFloatCode(cMath::Max(0.1f, aClip.mfDuration)) + ", " + (aClip.mbFlag1 ? "1" : "0") + ");");
 
@@ -1057,6 +1550,35 @@ static void EmitClipStartAndEndLines(const cScriptEventClip& aClip, const tStrin
 		avStartLines.push_back("TeleportPlayer(\"" + EscapeHpsStr(aClip.msTarget) + "\");");
 		break;
 
+	case eEventClip_PlayerMotion:
+		avStartLines.push_back("SetPlayerMoveSpeedMul(" + FormatFloatCode(aClip.mfVal1) + ");");
+		avStartLines.push_back("SetPlayerRunSpeedMul(" + FormatFloatCode(aClip.mfVal2) + ");");
+		if(aClip.mbFlag1)
+			avStartLines.push_back("SetPlayerCrouching(true);");
+		if(aClip.mbFlag2)
+		{
+			avEndLines.push_back("SetPlayerMoveSpeedMul(1.00f);");
+			avEndLines.push_back("SetPlayerRunSpeedMul(1.00f);");
+			if(aClip.mbFlag1)
+				avEndLines.push_back("SetPlayerCrouching(false);");
+		}
+		break;
+
+	case eEventClip_PostFX:
+		if(aClip.mfVal1 > 0.001f)
+			avStartLines.push_back("FadeSepiaColorTo(" + FormatFloatCode(aClip.mfVal1) + ", 0.80f);");
+		if(aClip.mfVal2 > 0.001f)
+			avStartLines.push_back("FadeRadialBlurTo(" + FormatFloatCode(aClip.mfVal2) + ", 0.50f);");
+		if(aClip.mfVal3 > 0.001f)
+			avStartLines.push_back("FadeImageTrailTo(" + FormatFloatCode(aClip.mfVal3) + ", 1.00f);");
+		if(aClip.mbFlag1)
+		{
+			if(aClip.mfVal1 > 0.001f) avEndLines.push_back("FadeSepiaColorTo(0.00f, 0.80f);");
+			if(aClip.mfVal2 > 0.001f) avEndLines.push_back("FadeRadialBlurTo(0.00f, 0.50f);");
+			if(aClip.mfVal3 > 0.001f) avEndLines.push_back("FadeImageTrailTo(0.00f, 1.00f);");
+		}
+		break;
+
 	case eEventClip_PlaySound:
 	{
 		float fPeakVol = 1.0f, fFadeIn = 0.0f, fFadeOut = 0.0f;
@@ -1124,6 +1646,72 @@ static void EmitClipStartAndEndLines(const cScriptEventClip& aClip, const tStrin
 				FormatFloatCode(aClip.mfVal1) + ", 0.00f, " + FormatFloatCode(aClip.mfVal2) + ", \"world\");");
 		break;
 
+	case eEventClip_DoorMotion:
+	{
+		tString sId = "_th_door_" + asSeqFn + "_" + cString::ToString(aClip.mlId);
+		tString sDoor = EscapeHpsStr(aClip.msTarget);
+		float fDur = cMath::Max(0.15f, aClip.mfDuration);
+		float fForce = cMath::Max(20.0f, aClip.mfVal2);
+		float fDir = (aClip.mfVal3 < 0.0f) ? -1.0f : 1.0f;
+		if(aClip.mvEnvPoints.size() >= 2)
+		{
+			avStartLines.push_back("SetLocalVarInt(\"" + sId + "_cnt\", " + cString::ToString((int)aClip.mvEnvPoints.size()) + ");");
+			for(size_t pi = 0; pi < aClip.mvEnvPoints.size(); ++pi)
+			{
+				avStartLines.push_back("SetLocalVarFloat(\"" + sId + "_t" + cString::ToString((int)pi) + "\", " +
+					FormatFloatCode(aClip.mvEnvPoints[pi].mfNormTime) + "); SetLocalVarFloat(\"" + sId + "_v" +
+					cString::ToString((int)pi) + "\", " + FormatFloatCode(aClip.mvEnvPoints[pi].mfValue) + ");");
+			}
+		}
+		else
+		{
+			avStartLines.push_back("SetLocalVarInt(\"" + sId + "_cnt\", 0);");
+		}
+		avStartLines.push_back("_ToolhubDoorStart(\"" + sId + "\", \"" + sDoor + "\", " +
+			FormatFloatCode(fDur) + ", " + FormatFloatCode(fForce) + ", " +
+			FormatFloatCode(fDir) + ", " + (aClip.mbFlag1 ? "1" : "0") + ", " + (aClip.mbFlag2 ? "1" : "0") + ");");
+		break;
+	}
+
+	case eEventClip_PropImpulse:
+		avStartLines.push_back("AddPropImpulse(\"" + EscapeHpsStr(aClip.msTarget) + "\", " +
+			FormatFloatCode(aClip.mfVal1) + ", " + FormatFloatCode(aClip.mfVal2) + ", " +
+			FormatFloatCode(aClip.mfVal3) + ", \"world\");");
+		break;
+
+	case eEventClip_MoveObject:
+		avStartLines.push_back("SetMoveObjectState(\"" + EscapeHpsStr(aClip.msTarget) + "\", " +
+			FormatFloatCode(aClip.mfVal1) + ");");
+		break;
+
+	case eEventClip_EnemyPatrol:
+	{
+		tString sEnemy = EscapeHpsStr(aClip.msTarget);
+		avStartLines.push_back("SetEntityActive(\"" + sEnemy + "\", true);");
+		if(aClip.mbFlag1)
+			avStartLines.push_back("ClearEnemyPatrolNodes(\"" + sEnemy + "\");");
+		// Split comma-separated PathNode names
+		size_t pos = 0;
+		while(pos < aClip.msFile.size())
+		{
+			size_t comma = aClip.msFile.find(',', pos);
+			tString sTok = (comma == tString::npos) ? aClip.msFile.substr(pos) : aClip.msFile.substr(pos, comma - pos);
+			pos = (comma == tString::npos) ? aClip.msFile.size() : (comma + 1);
+			// Trim spaces
+			size_t a = 0; while(a < sTok.size() && sTok[a] == ' ') ++a;
+			size_t b = sTok.size(); while(b > a && sTok[b - 1] == ' ') --b;
+			sTok = sTok.substr(a, b - a);
+			if(!sTok.empty())
+			{
+				avStartLines.push_back("AddEnemyPatrolNode(\"" + sEnemy + "\", \"" +
+					EscapeHpsStr(sTok) + "\", " + FormatFloatCode(aClip.mfVal1) + ", \"\");");
+			}
+		}
+		if(aClip.mbFlag2)
+			avStartLines.push_back("ShowEnemyPlayerPosition(\"" + sEnemy + "\");");
+		break;
+	}
+
 	case eEventClip_FadeLight:
 		avStartLines.push_back("FadeLightTo(\"" + EscapeHpsStr(aClip.msTarget) + "\", " +
 			FormatFloatCode(aClip.mColor.r) + ", " + FormatFloatCode(aClip.mColor.g) + ", " +
@@ -1149,6 +1737,69 @@ static void EmitClipStartAndEndLines(const cScriptEventClip& aClip, const tStrin
 	case eEventClip_CustomHps:
 		if(!aClip.msFile.empty())
 			avStartLines.push_back(aClip.msFile);
+		break;
+
+	case eEventClip_OverlayBlackBars:
+		if(aClip.mbFlag1)
+			avStartLines.push_back("ShowPlayerCrossHairIcons(false);");
+		if(aClip.mbFlag2)
+			avStartLines.push_back("FadePlayerAspectMulTo(1.18f, 1.50f);");
+		avStartLines.push_back("StartInsanityEvent(\"Toolhub_BlackBars\");");
+		avEndLines.push_back("StopCurrentInsanityEvent();");
+		if(aClip.mbFlag2)
+			avEndLines.push_back("FadePlayerAspectMulTo(1.00f, 1.50f);");
+		if(aClip.mbFlag1)
+			avEndLines.push_back("ShowPlayerCrossHairIcons(true);");
+		break;
+
+	case eEventClip_OverlayMask:
+	{
+		tString sStyle = aClip.msTextEntry.empty() ? "DarkVignette" : aClip.msTextEntry;
+		tString sEvName = "Toolhub_" + cScriptEventProject::SanitizeIdentifier(sStyle);
+		if(sStyle == "CustomImage" && !aClip.msFile.empty())
+		{
+			tString sBase = cString::SetFileExt(cString::GetFileName(aClip.msFile), "");
+			sEvName = "Toolhub_Custom_" + cScriptEventProject::SanitizeIdentifier(sBase);
+		}
+		avStartLines.push_back("StartInsanityEvent(\"" + EscapeHpsStr(sEvName) + "\");");
+		if(aClip.mbFlag1)
+		{
+			avStartLines.push_back("SetRadialBlurStartDist(0.32f);");
+			avStartLines.push_back("FadeRadialBlurTo(0.08f, 2.00f);");
+		}
+		if(aClip.mbFlag2)
+		{
+			avEndLines.push_back("StopCurrentInsanityEvent();");
+			if(aClip.mbFlag1)
+				avEndLines.push_back("FadeRadialBlurTo(0.00f, 2.00f);");
+		}
+		break;
+	}
+
+	case eEventClip_OverlayBlood:
+	{
+		tString sStyle = aClip.msTextEntry;
+		if(sStyle != "BloodSplat" && sStyle != "Claws" && sStyle != "Slash")
+			sStyle = "BloodSplat";
+		avStartLines.push_back("GivePlayerDamage(" + FormatFloatCode(cMath::Max(0.0f, aClip.mfVal1)) + ", \"" +
+			sStyle + "\", " + (aClip.mbFlag1 ? "true" : "false") + ", " +
+			(aClip.mbFlag2 ? "true" : "false") + ");");
+		break;
+	}
+
+	case eEventClip_OverlayFlash:
+		if(aClip.mbFlag1)
+		{
+			avStartLines.push_back("StartEffectEmotionFlash(\"" + EscapeHpsStr(aClip.msTextCat) + "\", \"" +
+				EscapeHpsStr(aClip.msTextEntry) + "\", \"" + EscapeHpsStr(aClip.msFile) + "\");");
+		}
+		else
+		{
+			avStartLines.push_back("StartEffectFlash(" +
+				FormatFloatCode(cMath::Max(0.02f, aClip.mfVal1)) + ", " +
+				FormatFloatCode(cMath::Max(0.0f, aClip.mfVal2)) + ", " +
+				FormatFloatCode(cMath::Max(0.05f, aClip.mfVal3)) + ");");
+		}
 		break;
 
 	default:
@@ -1215,6 +1866,33 @@ tString cScriptEventProject::SerializeMetadataBlock() const
 				 FormatFloatPlain(cl.mColor.r) + "|" + FormatFloatPlain(cl.mColor.g) + "|" +
 				 FormatFloatPlain(cl.mColor.b) + "|" + FormatFloatPlain(cl.mColor.a) + "|" +
 				 cString::ToString(cl.mlLane) + "|" + sEnv + "|" + sCamPos + "\n";
+		}
+		for(int ln = 0; ln < kEventTimelineLaneCount; ++ln)
+		{
+			const cEventTrackInfo& tr = seq.mvTracks[ln];
+			if(tr.IsDefault()) continue;
+			s += "TRK|" + cString::ToString(ln) + "|" + EscapeMetaField(tr.msName) + "|" +
+				 FormatFloatPlain(tr.mfHeight) + "|" + (tr.mbHasColor ? "1" : "0") + "|" +
+				 FormatFloatPlain(tr.mColor.r) + "|" + FormatFloatPlain(tr.mColor.g) + "|" +
+				 FormatFloatPlain(tr.mColor.b) + "|" + cString::ToString(tr.mlParentLane) + "|" +
+				 (tr.mbCollapsed ? "1" : "0") + "|" + (tr.mbLocked ? "1" : "0") + "\n";
+		}
+		if(seq.mbLoopRegionEnabled || seq.mfLoopInTime > 0.001f || cMath::Abs(seq.mfLoopOutTime - 4.0f) > 0.001f)
+		{
+			s += "LOOP|" + tString(seq.mbLoopRegionEnabled ? "1" : "0") + "|" +
+				 FormatFloatPlain(seq.mfLoopInTime) + "|" + FormatFloatPlain(seq.mfLoopOutTime) + "\n";
+		}
+		for(size_t m = 0; m < seq.mvMarkers.size(); ++m)
+		{
+			const cEventCueMarker& mk = seq.mvMarkers[m];
+			s += "MRK|" + cString::ToString(mk.mlId) + "|" + FormatFloatPlain(mk.mfTime) + "|" +
+				 FormatFloatPlain(mk.mColor.r) + "|" + FormatFloatPlain(mk.mColor.g) + "|" +
+				 FormatFloatPlain(mk.mColor.b) + "|" + EscapeMetaField(mk.msLabel) + "\n";
+		}
+		for(size_t c = 0; c < seq.mvClips.size(); ++c)
+		{
+			if(seq.mvClips[c].mlLinkGroupId > 0)
+				s += "LNK|" + cString::ToString(seq.mvClips[c].mlId) + "|" + cString::ToString(seq.mvClips[c].mlLinkGroupId) + "\n";
 		}
 	}
 	s += kMetaEnd;
@@ -1334,6 +2012,53 @@ bool cScriptEventProject::DeserializeFromHpsText(const tString& asHpsText)
 			cl.EnsureDefaultEnvelope();
 			pCurSeq->mvClips.push_back(cl);
 		}
+		else if(vFields[0] == "TRK" && pCurSeq != NULL && vFields.size() >= 10)
+		{
+			int ln = cString::ToInt(vFields[1].c_str(), -1);
+			if(ln >= 0 && ln < kEventTimelineLaneCount)
+			{
+				cEventTrackInfo& tr = pCurSeq->mvTracks[ln];
+				tr.msName = vFields[2];
+				tr.mfHeight = cMath::Clamp(cString::ToFloat(vFields[3].c_str(), kEventDefaultLaneH), kEventMinLaneH, kEventMaxLaneH);
+				tr.mbHasColor = (vFields[4] != "0");
+				tr.mColor.r = cMath::Clamp(cString::ToFloat(vFields[5].c_str(), 0.30f), 0.0f, 1.0f);
+				tr.mColor.g = cMath::Clamp(cString::ToFloat(vFields[6].c_str(), 0.62f), 0.0f, 1.0f);
+				tr.mColor.b = cMath::Clamp(cString::ToFloat(vFields[7].c_str(), 0.92f), 0.0f, 1.0f);
+				tr.mColor.a = 1.0f;
+				int lPar = cString::ToInt(vFields[8].c_str(), -1);
+				tr.mlParentLane = (lPar >= 0 && lPar < kEventTimelineLaneCount && lPar != ln) ? lPar : -1;
+				tr.mbCollapsed = (vFields[9] != "0");
+				if(vFields.size() >= 11)
+					tr.mbLocked = (vFields[10] != "0");
+			}
+		}
+		else if(vFields[0] == "LOOP" && pCurSeq != NULL && vFields.size() >= 4)
+		{
+			pCurSeq->mbLoopRegionEnabled = (vFields[1] != "0");
+			pCurSeq->mfLoopInTime = cMath::Max(0.0f, cString::ToFloat(vFields[2].c_str(), 0.0f));
+			pCurSeq->mfLoopOutTime = cMath::Max(pCurSeq->mfLoopInTime + 0.25f, cString::ToFloat(vFields[3].c_str(), 4.0f));
+		}
+		else if(vFields[0] == "MRK" && pCurSeq != NULL && vFields.size() >= 7)
+		{
+			cEventCueMarker mk;
+			mk.mlId = cString::ToInt(vFields[1].c_str(), pCurSeq->mlNextMarkerId);
+			if(mk.mlId >= pCurSeq->mlNextMarkerId) pCurSeq->mlNextMarkerId = mk.mlId + 1;
+			mk.mfTime = cMath::Max(0.0f, cString::ToFloat(vFields[2].c_str(), 0.0f));
+			mk.mColor.r = cMath::Clamp(cString::ToFloat(vFields[3].c_str(), 0.98f), 0.0f, 1.0f);
+			mk.mColor.g = cMath::Clamp(cString::ToFloat(vFields[4].c_str(), 0.76f), 0.0f, 1.0f);
+			mk.mColor.b = cMath::Clamp(cString::ToFloat(vFields[5].c_str(), 0.22f), 0.0f, 1.0f);
+			mk.mColor.a = 1.0f;
+			mk.msLabel = vFields[6];
+			pCurSeq->mvMarkers.push_back(mk);
+		}
+		else if(vFields[0] == "LNK" && pCurSeq != NULL && vFields.size() >= 3)
+		{
+			int lCid = cString::ToInt(vFields[1].c_str(), -1);
+			int lGid = cString::ToInt(vFields[2].c_str(), 0);
+			if(lGid >= pCurSeq->mlNextLinkGroupId) pCurSeq->mlNextLinkGroupId = lGid + 1;
+			if(cScriptEventClip* pCl = pCurSeq->FindClip(lCid))
+				pCl->mlLinkGroupId = lGid;
+		}
 	}
 
 	for(size_t i = 0; i < mvSequences.size(); ++i)
@@ -1429,12 +2154,27 @@ tString cScriptEventProject::CompileRegionToHps(int alTabSpaces) const
 		s += sInd + "SetPlayerPos(ax0, ay0, az0);\n";
 		s += sInd + "AddTimer(\"_th_cam_move\", 0.016f, \"_ToolhubCamStep\");\n";
 		s += "}\n\n";
+		s += "float _ToolhubEvalCamCurve(float u, int alEase)\n{\n";
+		s += sInd + "int n = GetLocalVarInt(\"_th_ccnt\");\n";
+		s += sInd + "if(n < 2) return (alEase == 1) ? (u * u * (3.0f - 2.0f * u)) : u;\n";
+		s += sInd + "if(u <= GetLocalVarFloat(\"_th_ct0\")) return GetLocalVarFloat(\"_th_cv0\");\n";
+		s += sInd + "for(int i = 0; i < n - 1; ++i)\n" + sInd + "{\n";
+		s += sInd + sInd + "float t0 = GetLocalVarFloat(\"_th_ct\" + i); float t1 = GetLocalVarFloat(\"_th_ct\" + (i + 1));\n";
+		s += sInd + sInd + "if(u <= t1 || i == n - 2)\n" + sInd + sInd + "{\n";
+		s += sInd + sInd + sInd + "float v0 = GetLocalVarFloat(\"_th_cv\" + i); float v1 = GetLocalVarFloat(\"_th_cv\" + (i + 1));\n";
+		s += sInd + sInd + sInd + "float span = t1 - t0; float f = (span > 0.0001f) ? ((u - t0) / span) : 1.0f;\n";
+		s += sInd + sInd + sInd + "if(f < 0.0f) f = 0.0f; if(f > 1.0f) f = 1.0f;\n";
+		s += sInd + sInd + sInd + "if(alEase == 1) f = f * f * (3.0f - 2.0f * f);\n";
+		s += sInd + sInd + sInd + "return v0 + (v1 - v0) * f;\n";
+		s += sInd + sInd + "}\n" + sInd + "}\n";
+		s += sInd + "return GetLocalVarFloat(\"_th_cv\" + (n - 1));\n";
+		s += "}\n\n";
 		s += "void _ToolhubCamStep(string &in asTimer)\n{\n";
 		s += sInd + "float fDur = GetLocalVarFloat(\"_th_cdur\");\n";
 		s += sInd + "float fT = GetLocalVarFloat(\"_th_ct\") + 0.016f;\n";
 		s += sInd + "float u = fT / fDur;\n";
 		s += sInd + "if(u > 1.0f) u = 1.0f;\n";
-		s += sInd + "float k = (GetLocalVarInt(\"_th_cease\") == 1) ? (u * u * (3.0f - 2.0f * u)) : u;\n";
+		s += sInd + "float k = _ToolhubEvalCamCurve(u, GetLocalVarInt(\"_th_cease\"));\n";
 		s += sInd + "float x = GetLocalVarFloat(\"_th_cx0\") + (GetLocalVarFloat(\"_th_cx1\") - GetLocalVarFloat(\"_th_cx0\")) * k;\n";
 		s += sInd + "float y = GetLocalVarFloat(\"_th_cy0\") + (GetLocalVarFloat(\"_th_cy1\") - GetLocalVarFloat(\"_th_cy0\")) * k;\n";
 		s += sInd + "float z = GetLocalVarFloat(\"_th_cz0\") + (GetLocalVarFloat(\"_th_cz1\") - GetLocalVarFloat(\"_th_cz0\")) * k;\n";
@@ -1443,6 +2183,65 @@ tString cScriptEventProject::CompileRegionToHps(int alTabSpaces) const
 		s += sInd + "{\n";
 		s += sInd + sInd + "SetLocalVarFloat(\"_th_ct\", fT);\n";
 		s += sInd + sInd + "AddTimer(\"_th_cam_move\", 0.016f, \"_ToolhubCamStep\");\n";
+		s += sInd + "}\n";
+		s += "}\n\n";
+	}
+
+	// 1c. Emit shared 25Hz automation-curve SwingDoor open/close helper if any sequence uses Door Open / Close!
+	bool bNeedsDoorHelper = false;
+	for(size_t i = 0; i < mvSequences.size() && !bNeedsDoorHelper; ++i)
+		for(size_t c = 0; c < mvSequences[i].mvClips.size(); ++c)
+			if(mvSequences[i].mvClips[c].mType == eEventClip_DoorMotion) { bNeedsDoorHelper = true; break; }
+
+	if(bNeedsDoorHelper)
+	{
+		s += "void _ToolhubDoorStart(string &in asId, string &in asDoor, float afDur, float afForce, float afDir, int alEase, int alLatch)\n{\n";
+		s += sInd + "RemoveTimer(asId);\n";
+		s += sInd + "SetLocalVarString(asId + \"_d\", asDoor);\n";
+		s += sInd + "SetLocalVarFloat(asId + \"_dur\", afDur > 0.1f ? afDur : 0.1f);\n";
+		s += sInd + "SetLocalVarFloat(asId + \"_t\", 0.0f);\n";
+		s += sInd + "SetLocalVarFloat(asId + \"_f\", afForce);\n";
+		s += sInd + "SetLocalVarFloat(asId + \"_dir\", afDir);\n";
+		s += sInd + "SetLocalVarInt(asId + \"_ease\", alEase);\n";
+		s += sInd + "SetLocalVarInt(asId + \"_latch\", alLatch);\n";
+		s += sInd + "SetSwingDoorDisableAutoClose(asDoor, true);\n";
+		s += sInd + "SetSwingDoorClosed(asDoor, false, false);\n";
+		s += sInd + "AddTimer(asId, 0.04f, \"_ToolhubDoorStep\");\n";
+		s += "}\n\n";
+		s += "float _ToolhubEvalDoorCurve(string &in asId, float u, int alEase)\n{\n";
+		s += sInd + "int n = GetLocalVarInt(asId + \"_cnt\");\n";
+		s += sInd + "if(n < 2) return (alEase == 1) ? (u * u * (3.0f - 2.0f * u)) : u;\n";
+		s += sInd + "if(u <= GetLocalVarFloat(asId + \"_t0\")) return GetLocalVarFloat(asId + \"_v0\");\n";
+		s += sInd + "for(int i = 0; i < n - 1; ++i)\n" + sInd + "{\n";
+		s += sInd + sInd + "float t0 = GetLocalVarFloat(asId + \"_t\" + i); float t1 = GetLocalVarFloat(asId + \"_t\" + (i + 1));\n";
+		s += sInd + sInd + "if(u <= t1 || i == n - 2)\n" + sInd + sInd + "{\n";
+		s += sInd + sInd + sInd + "float v0 = GetLocalVarFloat(asId + \"_v\" + i); float v1 = GetLocalVarFloat(asId + \"_v\" + (i + 1));\n";
+		s += sInd + sInd + sInd + "float span = t1 - t0; float f = (span > 0.0001f) ? ((u - t0) / span) : 1.0f;\n";
+		s += sInd + sInd + sInd + "if(f < 0.0f) f = 0.0f; if(f > 1.0f) f = 1.0f;\n";
+		s += sInd + sInd + sInd + "if(alEase == 1) f = f * f * (3.0f - 2.0f * f);\n";
+		s += sInd + sInd + sInd + "return v0 + (v1 - v0) * f;\n";
+		s += sInd + sInd + "}\n" + sInd + "}\n";
+		s += sInd + "return GetLocalVarFloat(asId + \"_v\" + (n - 1));\n";
+		s += "}\n\n";
+		s += "void _ToolhubDoorStep(string &in asTimer)\n{\n";
+		s += sInd + "string sDoor = GetLocalVarString(asTimer + \"_d\");\n";
+		s += sInd + "float fDur = GetLocalVarFloat(asTimer + \"_dur\");\n";
+		s += sInd + "float fPrevT = GetLocalVarFloat(asTimer + \"_t\");\n";
+		s += sInd + "float fT = fPrevT + 0.04f;\n";
+		s += sInd + "float u0 = fPrevT / fDur; if(u0 > 1.0f) u0 = 1.0f;\n";
+		s += sInd + "float u1 = fT / fDur; if(u1 > 1.0f) u1 = 1.0f;\n";
+		s += sInd + "int lEase = GetLocalVarInt(asTimer + \"_ease\");\n";
+		s += sInd + "float v0 = _ToolhubEvalDoorCurve(asTimer, u0, lEase);\n";
+		s += sInd + "float v1 = _ToolhubEvalDoorCurve(asTimer, u1, lEase);\n";
+		s += sInd + "float fVel = (v1 - v0) / 0.04f;\n";
+		s += sInd + "float fForce = GetLocalVarFloat(asTimer + \"_f\") * GetLocalVarFloat(asTimer + \"_dir\");\n";
+		s += sInd + "if(fVel > 0.001f || fVel < -0.001f)\n";
+		s += sInd + sInd + "AddPropForce(sDoor, 0.0f, 0.0f, fVel * fForce, \"local\");\n";
+		s += sInd + "if(u1 < 1.0f)\n" + sInd + "{\n";
+		s += sInd + sInd + "SetLocalVarFloat(asTimer + \"_t\", fT);\n";
+		s += sInd + sInd + "AddTimer(asTimer, 0.04f, \"_ToolhubDoorStep\");\n";
+		s += sInd + "}\n" + sInd + "else if(GetLocalVarInt(asTimer + \"_latch\") == 1 && v1 <= 0.04f)\n" + sInd + "{\n";
+		s += sInd + sInd + "SetSwingDoorClosed(sDoor, true, true);\n";
 		s += sInd + "}\n";
 		s += "}\n\n";
 	}
@@ -1602,7 +2401,7 @@ tString cScriptEventProject::MergeIntoHpsDocument(const tString& asExistingHps, 
 {
 	tString sDoc = asExistingHps;
 
-	// 1. Remove any existing Event Creator region
+	// 1. Remove any existing Event Creator region (preserving blank line separator if text exists on both sides)
 	size_t lBeg = sDoc.find(kRegionBegin);
 	if(lBeg != tString::npos)
 	{
@@ -1612,7 +2411,11 @@ tString cScriptEventProject::MergeIntoHpsDocument(const tString& asExistingHps, 
 			lEnd += strlen(kRegionEnd);
 			while(lEnd < sDoc.size() && (sDoc[lEnd] == '\r' || sDoc[lEnd] == '\n')) ++lEnd;
 			while(lBeg > 0 && (sDoc[lBeg - 1] == '\r' || sDoc[lBeg - 1] == '\n')) --lBeg;
+			bool bHasBefore = (lBeg > 0);
+			bool bHasAfter = (lEnd < sDoc.size());
 			sDoc.erase(lBeg, lEnd - lBeg);
+			if(bHasBefore && bHasAfter)
+				sDoc.insert(lBeg, "\n\n");
 		}
 	}
 
@@ -1702,7 +2505,9 @@ bool cScriptEventProject::SyncSubtitlesToLangFile(const tWString& asLangPath, in
 		for(size_t c = 0; c < seq.mvClips.size(); ++c)
 		{
 			const cScriptEventClip& cl = seq.mvClips[c];
-			if(cl.mType != eEventClip_Subtitle && cl.mType != eEventClip_VoiceLine)
+			bool bIsLangClip = (cl.mType == eEventClip_Subtitle || cl.mType == eEventClip_VoiceLine ||
+								(cl.mType == eEventClip_OverlayFlash && cl.mbFlag1));
+			if(!bIsLangClip)
 				continue;
 			if(cl.msTextCat.empty() || cl.msTextEntry.empty() || cl.msTextBody.empty())
 				continue;

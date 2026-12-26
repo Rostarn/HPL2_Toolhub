@@ -157,6 +157,7 @@ public:
 	void Update(float afTimeStep);
 	void OnDraw(float afFrameTime) {}
 	void OnStart() {}
+	void OnQuit();
 	void OnExit() {}
 
 	void AppGotInputFocus();

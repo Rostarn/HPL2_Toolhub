@@ -156,6 +156,17 @@ cEditorKeybindings::cEditorKeybindings()
 	Def(eKeyAct_Event_Delete,      eKeybindCat_EventCreator, "ev_del",          "Delete Selected Clips",     eKeyModifier_None, eKey_Delete);
 	Def(eKeyAct_Event_Undo,        eKeybindCat_EventCreator, "ev_undo",         "Undo Timeline Edit",        eKeyModifier_Ctrl, eKey_Z);
 	Def(eKeyAct_Event_Redo,        eKeybindCat_EventCreator, "ev_redo",         "Redo Timeline Edit",        eKeyModifier_Ctrl, eKey_Y);
+	Def(eKeyAct_Event_AddMarker,   eKeybindCat_EventCreator, "ev_marker_add",   "Add Cue Marker",            eKeyModifier_None, eKey_M);
+	Def(eKeyAct_Event_PrevMarker,  eKeybindCat_EventCreator, "ev_marker_prev",  "Jump to Previous Marker",   eKeyModifier_None, eKey_LeftBracket);
+	Def(eKeyAct_Event_NextMarker,  eKeybindCat_EventCreator, "ev_marker_next",  "Jump to Next Marker",       eKeyModifier_None, eKey_RightBracket);
+	Def(eKeyAct_Event_SetLoopIn,   eKeybindCat_EventCreator, "ev_loop_in",      "Set Loop Region In",        eKeyModifier_None, eKey_I);
+	Def(eKeyAct_Event_SetLoopOut,  eKeybindCat_EventCreator, "ev_loop_out",     "Set Loop Region Out",       eKeyModifier_None, eKey_O);
+	Def(eKeyAct_Event_ToggleRipple,eKeybindCat_EventCreator, "ev_ripple",       "Toggle Ripple Edit Mode",   eKeyModifier_None, eKey_R);
+	Def(eKeyAct_Event_LinkClips,   eKeybindCat_EventCreator, "ev_link_clips",   "Link / Unlink Clips",       eKeyModifier_Ctrl, eKey_L);
+	Def(eKeyAct_Event_SoloTrack,   eKeybindCat_EventCreator, "ev_solo_track",   "Solo / Unsolo Active Track",eKeyModifier_Alt,  eKey_S);
+	Def(eKeyAct_Event_LockTrack,   eKeybindCat_EventCreator, "ev_lock_track",   "Lock / Unlock Active Track",eKeyModifier_Alt,  eKey_L);
+	Def(eKeyAct_Event_TimeStretch, eKeybindCat_EventCreator, "ev_time_stretch", "Time-Stretch Selection",    eKeyModifier_Ctrl, eKey_T);
+	Def(eKeyAct_Event_SaveSnippet, eKeybindCat_EventCreator, "ev_save_snippet", "Save Selection as Snippet", eKeyModifier_Alt,  eKey_P);
 
 	// 4. Visual Nodes
 	Def(eKeyAct_Node_QuickAdd,     eKeybindCat_VisualNodes, "node_quick_add",   "Quick-Add Node Menu",       eKeyModifier_Shift, eKey_A);
@@ -166,6 +177,12 @@ cEditorKeybindings::cEditorKeybindings()
 	Def(eKeyAct_Node_Delete,       eKeybindCat_VisualNodes, "node_del",         "Delete Selected Nodes",     eKeyModifier_None,  eKey_Delete);
 	Def(eKeyAct_Node_Undo,         eKeybindCat_VisualNodes, "node_undo",        "Undo Graph Edit",           eKeyModifier_Ctrl,  eKey_Z);
 	Def(eKeyAct_Node_Redo,         eKeybindCat_VisualNodes, "node_redo",        "Redo Graph Edit",           eKeyModifier_Ctrl,  eKey_Y);
+	Def(eKeyAct_Node_AutoLayout,   eKeybindCat_VisualNodes, "node_auto_layout", "Auto-Arrange Graph",        eKeyModifier_Ctrl | eKeyModifier_Shift, eKey_L);
+	Def(eKeyAct_Node_AddNote,      eKeybindCat_VisualNodes, "node_add_note",    "Add Sticky Comment Note",   eKeyModifier_None,  eKey_N);
+	Def(eKeyAct_Node_ToggleMinimap,eKeybindCat_VisualNodes, "node_minimap",     "Toggle Canvas Minimap",     eKeyModifier_None,  eKey_M);
+	Def(eKeyAct_Node_ToggleDebug,  eKeybindCat_VisualNodes, "node_debug_trace", "Toggle Debug Trace Mode",   eKeyModifier_Alt,   eKey_D);
+	Def(eKeyAct_Node_NextIssue,    eKeybindCat_VisualNodes, "node_next_issue",  "Jump to Next Graph Issue",  eKeyModifier_None,  eKey_F8);
+	Def(eKeyAct_Node_AlignNodes,   eKeybindCat_VisualNodes, "node_align",       "Align Selected Nodes",      eKeyModifier_Alt,   eKey_A);
 }
 
 const cEditorKeyBinding& cEditorKeybindings::GetBinding(eEditorKeyAction aAction) const

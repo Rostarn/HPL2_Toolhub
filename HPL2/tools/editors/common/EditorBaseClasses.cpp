@@ -370,7 +370,11 @@ void iEditorBase::Command_Save()
 		Command_SaveAs();
 	}
 	else
-		Save();
+	{
+		msPendingSaveFilename = msSaveFilename;
+		if(ConfirmSaveFilename(msSaveFilename, false))
+			Save();
+	}
 }
 
 void iEditorBase::Command_SaveAs()
@@ -2202,8 +2206,12 @@ bool iEditorBase::MessageBox_Exit_UnsavedChanges_Callback(iWidget* apWidget, con
 		}
 		else
 		{
-			Save();
-			QuitCallback(NULL, cGuiMessageData(0));
+			msPendingSaveFilename = msSaveFilename;
+			if(ConfirmSaveFilename(msSaveFilename, true))
+			{
+				Save();
+				QuitCallback(NULL, cGuiMessageData(0));
+			}
 		}
 	}
 	else
@@ -2250,8 +2258,14 @@ kGuiCallbackDeclaredFuncEnd(iEditorBase, LoadFileCallback);
 
 bool iEditorBase::SaveFileCallback(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(aData.mlVal==1 && msSaveFilename!=_W(""))
-		Save();
+	if(aData.mlVal==1 && msPendingSaveFilename!=_W(""))
+	{
+		if(ConfirmSaveFilename(msPendingSaveFilename, false))
+		{
+			msSaveFilename = msPendingSaveFilename;
+			Save();
+		}
+	}
 
 	return true;
 }
@@ -2263,10 +2277,14 @@ bool iEditorBase::SaveFileAndQuitCallback(iWidget* apWidget, const cGuiMessageDa
 {
 	//////////////////////////////////////
 	// If picker "Save" was pressed
-	if(aData.mlVal==1)
+	if(aData.mlVal==1 && msPendingSaveFilename!=_W(""))
 	{
-		Save();
-		QuitCallback(NULL, cGuiMessageData(0));
+		if(ConfirmSaveFilename(msPendingSaveFilename, true))
+		{
+			msSaveFilename = msPendingSaveFilename;
+			Save();
+			QuitCallback(NULL, cGuiMessageData(0));
+		}
 	}
 	else
 	{
@@ -2374,8 +2392,9 @@ void iEditorBase::ShowLoadFilePicker(tWStringVec& avLoadFilenames, const tWStrin
 void iEditorBase::ShowSaveFilePicker(void* apCallbackObject, tGuiCallbackFunc apCallback)
 {
 	SetFlags(eEditorFlag_PopUpActive, true);
+	msPendingSaveFilename = msSaveFilename;
 
-	cGuiPopUpFilePicker* pPicker = mpSet->CreatePopUpSaveFilePicker(msSaveFilename, msFileCategoryName, msFileCategoryString, msLastSavePath, false, apCallbackObject, apCallback);
+	cGuiPopUpFilePicker* pPicker = mpSet->CreatePopUpSaveFilePicker(msPendingSaveFilename, msFileCategoryName, msFileCategoryString, msLastSavePath, false, apCallbackObject, apCallback);
 	pPicker->AddOnDestroyCallback(this, kGuiCallback(PopUpCloseCallback));
 }
 
@@ -2383,7 +2402,8 @@ void iEditorBase::ShowSaveFilePicker(void* apCallbackObject, tGuiCallbackFunc ap
 
 bool iEditorBase::PopUpCloseCallback(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	SetFlags(eEditorFlag_PopUpActive, false);
+	if(mpSet == NULL || mpSet->GetAttentionWidget() == NULL)
+		SetFlags(eEditorFlag_PopUpActive, false);
 
 	return true;
 }

@@ -30,8 +30,11 @@
 
 //--------------------------------------------------------------------
 
+class cEventCamPath3DCallback;
+
 class cScriptEventWorkspace
 {
+	friend class cEventCamPath3DCallback;
 public:
 	cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEditorBase* apEditor, cGuiSet* apSet, cWidgetFrame* apParent);
 	~cScriptEventWorkspace();
@@ -51,6 +54,7 @@ public:
 	void FocusTimeline();
 	void StopPlayback();
 	void DeactivateLive3DPreview();
+	int PushSubtitlesToLangEditor(bool abWriteDiskFile, bool abShowPopup);
 	void Update(float afTimeStep);
 
 	void SetOnProjectModifiedCallback(void* apObj, tGuiCallbackFunc apCallback);
@@ -99,8 +103,39 @@ protected:
 	float CanvasXToTime(float afX) const;
 	float SnapTime(float afTime) const;
 	float ApplyMagneticSnap(float afTime, float afClipDur, const std::set<int>& asetIgnoreIds);
+	float GetLaneHeight(int alLane) const;
+	float GetLaneStride(int alLane) const;
+	float GetTotalLanesHeight() const;
 	float LaneToCanvasY(int alLane) const;
 	int CanvasYToLane(float afLocalY) const;
+	int HitTestLaneDivider(const cVector2f& avLocal) const;
+	void BeginTrackRename(int alLane);
+	void BeginMarkerRename(int alMarkerId);
+	void CommitTrackRename(bool abSave);
+	void OpenTrackColorPicker(int alLane);
+	void GroupSelectedLanes();
+	void UngroupSelectedLanes();
+	bool IsLaneAudible(int alLane) const;
+	bool IsLaneLocked(int alLane) const;
+	void ToggleSoloActiveLane();
+	void ToggleLockActiveLane();
+	void ToggleLinkSelectedClips();
+	void AddMarkerAtPlayhead();
+	void JumpToAdjacentMarker(int alDir);
+	void SetLoopRegionBound(bool abIsOut);
+	void ApplyRippleShiftAfter(int alLane, float afAfterTime, float afDeltaSec, const std::set<int>& asetIgnoreIds);
+	void ApplyTimeStretch(float afFactor);
+	void OpenTimeStretchDialog();
+	void CloseTimeStretchDialog();
+	void LoadSnippetsLibrary();
+	void SaveSnippetsLibrary();
+	void SaveSelectionAsSnippet();
+	void InsertSnippetAtPlayhead(int alSnippetIdx);
+	void CopySelectedEnvPointValue();
+	void PasteCopiedEnvPointValue();
+	int HitTestMarkerOnRuler(const cVector2f& avLocal) const;
+	int HitTestLoopHandleOnRuler(const cVector2f& avLocal) const; // 0=none, 1=in, 2=out
+	void ShowToast(const tString& asMsg, float afDuration = 2.0f);
 	void UpdateTimelineScrollbars();
 	void FitSequenceToView();
 	void SplitSelectedClipAtPlayhead();
@@ -115,6 +150,10 @@ protected:
 
 	// Drawing
 	void DrawPreviewMonitor();
+	void DrawActiveOverlaysOnMonitor(float afMonX, float afMonY, float afMonW, float afMonH, float afZ, bool& abOutHideCrosshair);
+	cGuiGfxElement* GetOrCreateOverlayGfx(const tString& asStyleKey, const tString& asCustomFile = "");
+	void DestroyOverlayGfxCache();
+	void ExportFcOverlayPack();
 	void DrawTimelineCanvas();
 	void DrawPaletteDragOverlay();
 	void DrawRectBorder(const cVector3f& avPos, const cVector2f& avSz, const cColor& aCol);
@@ -194,6 +233,43 @@ protected:
 	bool BtnLantern_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnLantern_Pressed);
 
+	bool PillAuto_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillAuto_OnDraw);
+
+	bool PillAuto_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillAuto_OnMouseDown);
+
+	bool PillAuto_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillAuto_OnMouseMove);
+
+	bool PillEnvSnap_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillEnvSnap_OnDraw);
+
+	bool PillEnvSnap_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillEnvSnap_OnMouseDown);
+
+	bool PillEnvSnap_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillEnvSnap_OnMouseMove);
+
+	bool PillRipple_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillRipple_OnDraw);
+	bool PillRipple_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillRipple_OnMouseDown);
+	bool PillRipple_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillRipple_OnMouseMove);
+
+	bool BtnAddMarker_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnAddMarker_Pressed);
+	bool BtnStretch_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnStretch_Pressed);
+	bool BtnSaveSnippet_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnSaveSnippet_Pressed);
+
+	bool StretchModal_BtnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(StretchModal_BtnPressed);
+	bool StretchModal_Close(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(StretchModal_Close);
+
 	bool BtnSyncLang_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnSyncLang_Pressed);
 
@@ -244,6 +320,21 @@ protected:
 	bool Timeline_KeyPress(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Timeline_KeyPress);
 
+	bool Timeline_MouseDoubleClick(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Timeline_MouseDoubleClick);
+
+	bool TrackRename_Enter(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(TrackRename_Enter);
+
+	bool TrackRename_LostFocus(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(TrackRename_LostFocus);
+
+	bool TrackRename_KeyPress(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(TrackRename_KeyPress);
+
+	bool TrackColor_Callback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(TrackColor_Callback);
+
 	bool TimelineVScroll_Move(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(TimelineVScroll_Move);
 
@@ -269,6 +360,9 @@ protected:
 	bool InspectorColor_Callback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(InspectorColor_Callback);
 
+	bool BtnExportOverlayPack_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnExportOverlayPack_Pressed);
+
 	bool BtnDupClip_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnDupClip_Pressed);
 
@@ -293,8 +387,10 @@ protected:
 	int mlSelectedClipId;
 	std::set<int> msetSelectedClipIds;
 	std::set<int> msetMutedLanes;
-	int mlPaletteTrackFilter; // -1 = All, 0..3 = specific track
+	std::set<int> msetSoloLanes;
+	int mlPaletteTrackFilter; // -1 = All, 0..3 = specific track, 4 = Snippets
 	std::vector<eEventClipType> mvFilteredPaletteTypes;
+	std::vector<cEventSnippet> mvSnippets;
 	std::vector<cScriptMapObjectEntry> mvMapObjects;
 
 	// Timeline view & playback state
@@ -319,18 +415,52 @@ protected:
 		eDragMode_MoveClip,
 		eDragMode_ResizeClip,
 		eDragMode_MoveEnvPoint,
-		eDragMode_PanTimeline
+		eDragMode_PanTimeline,
+		eDragMode_ResizeLane,
+		eDragMode_MoveMarker,
+		eDragMode_LoopIn,
+		eDragMode_LoopOut
 	};
 	eDragMode mDragMode;
 	int mlDragClipId;
+	int mlDragMarkerId;
+	int mlRenamingMarkerId;
 	int mlDragEnvPtIdx;
 	int mlHoverEnvClipId;
 	int mlHoverEnvPtIdx;
+	bool mbShowAutomation;
+	bool mbEnvSnapEnabled;
+	bool mbRippleEdit;
+	float mfMeterLevelL;
+	float mfMeterLevelR;
+	float mfMeterPeakHold;
+	float mfMeterPeakTimer;
+	std::map<int, float> mmapRippleOrigTimes; // downstream clipId -> origStart during Ripple drag/resize
+	bool mbDragEnvUnlocked;
+	float mfDragEnvPressX;
+	float mfDragEnvPressY;
+	int mlSelectedEnvClipId;
+	int mlSelectedEnvPtIdx;
+	bool mbHasCopiedEnvValue;
+	float mfCopiedEnvValue;
+	float mfEnvToastTimer;
+	tString msEnvToastText;
+
+	// Track customization, resizing & subtrack grouping state
+	std::set<int> msetSelectedLanes;
+	int mlLastClickedLane;
+	int mlHoverResizeLane;
+	int mlDragResizeLane;
+	float mfDragResizeOrigH;
+	int mlRenamingLane;
+	int mlColorPickLane;
+	cColor mTrackPickerColor;
 	float mfDragStartMouseX;
 	float mfDragStartMouseY;
 	float mfDragOrigTime;
 	float mfDragOrigDuration;
 	int mlDragOrigLane;
+	std::vector<cAudioEnvPoint> mvDragOrigEnvPoints;
 	std::map<int, std::pair<float, int> > mmapDragOrigClips; // clipId -> (origStart, origLane)
 	float mfDragOrigScrollTime;
 	float mfDragOrigScrollLaneY;
@@ -345,6 +475,17 @@ protected:
 
 	// Real Audio Waveform Cache (lowercase file key -> normalized peaks)
 	std::map<tString, sAudioWaveformData> mmapWaveformCache;
+
+	// Procedural & Custom Screen Overlay Texture Cache
+	std::map<tString, iTexture*> mmapOverlayTex;
+	std::map<tString, cGuiGfxElement*> mmapOverlayGfx;
+
+	// Crisp Anti-Aliased SDF Circle & Ring Handles for Automation Points
+	iTexture* mpEnvCircleTex;
+	cGuiGfxElement* mpEnvCircleGfx;
+	iTexture* mpEnvRingTex;
+	cGuiGfxElement* mpEnvRingGfx;
+	void EnsureEnvHandleGfx();
 
 	// Undo / Redo (serialized project snapshots)
 	std::vector<tString> mvUndoStack;
@@ -369,6 +510,26 @@ protected:
 		cMatrixf mMatrix;
 		bool mbHasMatrix;
 	};
+	struct sDoorSingleHinge
+	{
+		cVector3f mvLocalPivot;
+		cVector3f mvPinDir;
+		float mfNaturalSign;
+		std::vector<tString> mvSubMeshNames;
+
+		sDoorSingleHinge() : mvLocalPivot(0.0f), mvPinDir(0.0f, 1.0f, 0.0f), mfNaturalSign(1.0f) {}
+	};
+	struct sDoorHingeInfo
+	{
+		std::vector<sDoorSingleHinge> mvHinges;
+		cVector3f mvFallbackPivot;
+		cVector3f mvFallbackPinDir;
+		float mfFallbackSign;
+		bool mbValid;
+
+		sDoorHingeInfo() : mvFallbackPivot(0.0f), mvFallbackPinDir(0.0f, 1.0f, 0.0f), mfFallbackSign(1.0f), mbValid(false) {}
+	};
+	sDoorHingeInfo GetDoorHingeInfo(iEntityWrapper* apEnt, cMeshEntity* apMesh);
 
 	bool mbLive3DEnabled;
 	bool mbLive3DLanternOn;
@@ -381,8 +542,11 @@ protected:
 	cGuiGfxElement* mpLive3DGfx;
 	cWorld* mpLive3DWorld;
 	cLightPoint* mpLive3DLanternLight;
+	iRendererCallback* mpLive3DCamPathCallback;
 	std::map<iLight*, sSavedLightState> mmapSavedPreviewLights;
 	std::map<cMeshEntity*, sSavedEntityState> mmapSavedPreviewMeshes;
+	std::map<cSubMeshEntity*, cMatrixf> mmapSavedPreviewSubMeshes;
+	std::map<tString, sDoorHingeInfo> mmapDoorHingeCache;
 	float mfLive3DAmbientTime;
 
 	////////////////////////////////////////////////////////////////
@@ -409,16 +573,31 @@ protected:
 	cWidgetButton* mpBtnFit;
 	cWidgetButton* mpBtnLive3D;
 	cWidgetButton* mpBtnLantern;
+	cWidgetFrame* mpPillShowAuto;
+	cWidgetFrame* mpPillEnvSnap;
+	cWidgetFrame* mpPillRipple;
+	cWidgetButton* mpBtnAddMarker;
+	cWidgetButton* mpBtnStretch;
 	cWidgetButton* mpBtnSyncLang;
 	cWidgetButton* mpBtnCopyCall;
+
+	// Time-Stretch Modal Popup
+	bool mbCloseStretchDialogPending;
+	cWidgetWindow* mpStretchWindow;
+	cWidgetTextBox* mpTxtStretchFactor;
+	cWidgetLabel* mpLblStretchInfo;
+	cWidgetButton* mvBtnStretchChip[5];
+	cWidgetButton* mpBtnStretchApply;
+	cWidgetButton* mpBtnStretchCancel;
 
 	// Left Column (Palette + Sequence Settings)
 	cWidgetFrame* mpLeftPanel;
 	cWidgetFrame* mpLeftDiv;
 	cWidgetLabel* mpLblPaletteTitle;
-	cWidgetButton* mpBtnPalFilter[5]; // All, Cam, Sfx, Txt, Wld
+	cWidgetButton* mpBtnPalFilter[7]; // All, Cam, Sfx, Txt, Wld, Ovl, Snip
 	cWidgetListBox* mpLstPalette;
 	cWidgetButton* mpBtnAddClip;
+	cWidgetButton* mpBtnSaveSnippet;
 	cWidgetFrame* mpSeqSettingsFrame;
 	cWidgetLabel* mpLblSeqSetTitle;
 	cWidgetLabel* mpLblSeqName;
@@ -434,6 +613,7 @@ protected:
 	cWidgetFrame* mpPreviewCanvas;
 	cWidgetFrame* mpPreviewDiv;
 	cWidgetFrame* mpTimelineCanvas;
+	cWidgetTextBox* mpTxtTrackRename;
 	cWidgetSlider* mpVScrollBar;
 	cWidgetSlider* mpHScrollBar;
 
@@ -482,6 +662,7 @@ protected:
 	cWidgetFrame* mpFrmColorBorder;
 	cWidgetFrame* mpFrmColorSwatch;
 	cWidgetButton* mpBtnPickColor;
+	cWidgetButton* mpBtnExportOverlayPack;
 
 	cWidgetButton* mpBtnDupClip;
 	cWidgetButton* mpBtnDelClip;

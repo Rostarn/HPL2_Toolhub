@@ -130,8 +130,11 @@ public:
 
 	void AddEntityType(iEntityWrapperType* apType);
 	iEntityWrapperType* GetEntityTypeByName(const tString&);
+	iEntityWrapperType* GetEntityTypeByXmlName(const tString&);
 	iEntityWrapperType* GetEntityTypeByID(int alType);
 	iEntityWrapperType* GetEntityTypeByElement(cXmlElement*);
+
+	virtual bool ApplyEntityClassPreset(const tString& asTypeName, const tString& asSubTypeName) { return false; }
 
 	int GetEntityTypeNum();
 	iEntityWrapperType* GetEntityType(int alX);

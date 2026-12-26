@@ -63,6 +63,13 @@ protected:
 	cWidgetTab* mpTabSubMesh;
 
 	cEditorInputFile* mpInpMaterial;
+	cWidgetButton* mpBEditMaterial;
+
+	cWidgetGroup* mpGMeshUtils;
+	cWidgetButton* mpBSnapFloor;
+	cWidgetButton* mpBCenterXZ;
+	cEditorInputNumber* mpInpTargetHeight;
+	cWidgetButton* mpBRescaleHeight;
 
 	cWidgetGroup* mpGFitCollider;
 	cEditorInputEnum* mpInpFitShape;
@@ -92,6 +99,12 @@ protected:
 
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 	void UpdateFitAxisEnabled();
+
+	cWidgetGroup* mpGMeshUtils;
+	cWidgetButton* mpBSnapFloor;
+	cWidgetButton* mpBCenterXZ;
+	cEditorInputNumber* mpInpTargetHeight;
+	cWidgetButton* mpBRescaleHeight;
 
 	cWidgetGroup* mpGFitCollider;
 	cEditorInputEnum* mpInpFitShape;

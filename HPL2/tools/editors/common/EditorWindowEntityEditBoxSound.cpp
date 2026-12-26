@@ -60,6 +60,7 @@ cEditorWindowEntityEditBoxSound::cEditorWindowEntityEditBoxSound(cEditorEditMode
 	mpInpUseDefault = NULL;
 	mpLblOverrideHint = NULL;
 	mpInpDistance = NULL;
+	mpDistSliderFrame = NULL;
 	mpLblDistHelp = NULL;
 	mpLblVolumeReadout = NULL;
 	mpVolFaderFrame = NULL;
@@ -72,6 +73,12 @@ cEditorWindowEntityEditBoxSound::cEditorWindowEntityEditBoxSound(cEditorEditMode
 	mpWhiteGfx = NULL;
 	mbDraggingVol = false;
 	mfDragVolume = 1.0f;
+	mlDraggingDistHandle = 0;
+	mfDragMinDist = 1.0f;
+	mfDragMaxDist = 5.0f;
+	mfDragStartMinDist = 1.0f;
+	mfDragStartMaxDist = 5.0f;
+	mfDragRangeMax = 30.0f;
 	mpPreviewSound = NULL;
 
 	if(!IsValidAbsSoundFolder(msLastPath))
@@ -82,6 +89,13 @@ cEditorWindowEntityEditBoxSound::cEditorWindowEntityEditBoxSound(cEditorEditMode
 
 cEditorWindowEntityEditBoxSound::~cEditorWindowEntityEditBoxSound()
 {
+	if(mlDraggingDistHandle != 0 && mpEntity)
+	{
+		mpEntity->SetMinDistance(mfDragStartMinDist);
+		mpEntity->SetMaxDistance(mfDragStartMaxDist);
+		mlDraggingDistHandle = 0;
+	}
+	mbDraggingVol = false;
 	StopPreview();
 	if(mpSet && mpSet->GetGui() && mpWhiteGfx)
 	{
@@ -150,13 +164,17 @@ void cEditorWindowEntityEditBoxSound::ApplyLivePreviewVolume()
 	if(mpPreviewSound == NULL || mpEntity == NULL) return;
 
 	float fEffVol = 1.0f;
-	if(mpEntity->GetUseDefault())
+	if(mbDraggingVol)
+	{
+		fEffVol = mfDragVolume;
+	}
+	else if(mpEntity->GetUseDefault())
 	{
 		fEffVol = mpEntity->GetSoundEntityData() ? mpEntity->GetSoundEntityData()->GetVolume() : 1.0f;
 	}
 	else
 	{
-		fEffVol = mbDraggingVol ? mfDragVolume : mpEntity->GetVolume();
+		fEffVol = mpEntity->GetVolume();
 	}
 	fEffVol = cMath::Clamp(fEffVol, 0.0f, 2.0f);
 
@@ -213,12 +231,14 @@ void cEditorWindowEntityEditBoxSound::UpdateSoundMetaAndStates()
 	// Update live volume readout
 	if(mpLblVolumeReadout)
 	{
-		float fShowVol = bUseDef
-						 ? (pData ? pData->GetVolume() : mpEntity->GetVolume())
-						 : (mbDraggingVol ? mfDragVolume : mpEntity->GetVolume());
+		float fShowVol = mbDraggingVol
+						 ? mfDragVolume
+						 : (bUseDef
+							? (pData ? pData->GetVolume() : mpEntity->GetVolume())
+							: mpEntity->GetVolume());
 		char szV[64];
 		snprintf(szV, sizeof(szV), "%sVolume: %d%% (%.2f)",
-			bUseDef ? ".snt " : "Custom ",
+			(bUseDef && !mbDraggingVol) ? ".snt " : "Custom ",
 			(int)(fShowVol * 100.0f + 0.5f), fShowVol);
 		mpLblVolumeReadout->SetText(cString::To16Char(szV));
 	}
@@ -293,12 +313,22 @@ void cEditorWindowEntityEditBoxSound::AddPropertySetSound(cWidgetTab* apParentTa
 	vMinMax.push_back(_W("Full (Min)"));
 	vMinMax.push_back(_W("Fade (Max)"));
 	mpInpDistance = CreateInputVec2(vPos, _W("3D Falloff Radius (m)"), "", apParentTab, 54, vMinMax, eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
-	vPos.y += mpInpDistance->GetSize().y + 2.0f;
+	vPos.y += mpInpDistance->GetSize().y + 4.0f;
 
-	mpLblDistHelp = mpSet->CreateWidgetLabel(vPos, cVector2f(168.0f, 26.0f), _W("Cyan = 100% vol | Amber = silent"), apParentTab);
+	mpDistSliderFrame = mpSet->CreateWidgetFrame(cVector3f(vPos.x, vPos.y, 0.2f), cVector2f(166.0f, 22.0f), false, apParentTab);
+	mpDistSliderFrame->SetDrawBackground(false);
+	mpDistSliderFrame->SetToolTip(_W("Drag Cyan handle (Min full volume) or Amber handle (Max fade-out, 0-30m)"));
+	mpDistSliderFrame->SetToolTipEnabled(true);
+	mpDistSliderFrame->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(DistSlider_OnDraw));
+	mpDistSliderFrame->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(DistSlider_MouseDown));
+	mpDistSliderFrame->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(DistSlider_MouseMove));
+	mpDistSliderFrame->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(DistSlider_MouseUp));
+	vPos.y += 24.0f;
+
+	mpLblDistHelp = mpSet->CreateWidgetLabel(vPos, cVector2f(168.0f, 22.0f), _W("Cyan = 100% vol | Amber = silent"), apParentTab);
 	mpLblDistHelp->SetWordWrap(true);
 	mpLblDistHelp->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
-	vPos.y += 26.0f;
+	vPos.y += 24.0f;
 
 	mpBtnCopyDefaults = mpSet->CreateWidgetButton(vPos, cVector2f(166.0f, 22.0f), _W("Reset to .snt Defaults"), apParentTab);
 	mpBtnCopyDefaults->SetToolTip(_W("Copy Min/Max Radius & Volume from the .snt file so you can tweak from its baseline"));
@@ -317,7 +347,8 @@ void cEditorWindowEntityEditBoxSound::OnUpdate(float afTimeStep)
 
 	mpInpSoundEntity->SetValue(cString::To16Char(mpEntity->GetSoundEntityFile()), false);
 	mpInpUseDefault->SetValue(mpEntity->GetUseDefault(), false);
-	mpInpDistance->SetValue(cVector2f(mpEntity->GetMinDistance(), mpEntity->GetMaxDistance()), false);
+	if(mlDraggingDistHandle == 0)
+		mpInpDistance->SetValue(cVector2f(mpEntity->GetMinDistance(), mpEntity->GetMaxDistance()), false);
 	if(!mbDraggingVol)
 		mpInpVolume->SetValue(mpEntity->GetVolume(), false);
 
@@ -432,11 +463,14 @@ bool cEditorWindowEntityEditBoxSound::VolFader_OnDraw(iWidget* apWidget, const c
 	float fZ = vP.z + 0.2f;
 
 	bool bUseDef = mpEntity->GetUseDefault();
+	bool bShowDefaultStyle = bUseDef && !mbDraggingVol;
 	cSoundEntityData* pData = mpEntity->GetSoundEntityData();
 	float fDefVol = pData ? cMath::Clamp(pData->GetVolume(), 0.0f, 1.0f) : -1.0f;
-	float fVol = bUseDef
-				 ? (pData ? pData->GetVolume() : mpEntity->GetVolume())
-				 : (mbDraggingVol ? mfDragVolume : mpEntity->GetVolume());
+	float fVol = mbDraggingVol
+				 ? mfDragVolume
+				 : (bUseDef
+					? (pData ? pData->GetVolume() : mpEntity->GetVolume())
+					: mpEntity->GetVolume());
 	float fClamped = cMath::Clamp(fVol, 0.0f, 1.0f);
 
 	float fPad = 5.0f;
@@ -447,7 +481,7 @@ bool cEditorWindowEntityEditBoxSound::VolFader_OnDraw(iWidget* apWidget, const c
 
 	// Track border & groove
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTrackX - 1.0f, fTrackY - 1.0f, fZ),
-		cVector2f(fTrackW + 2.0f, fTrackH + 2.0f), cColor(0.28f, 0.32f, 0.40f, bUseDef ? 0.45f : 0.90f));
+		cVector2f(fTrackW + 2.0f, fTrackH + 2.0f), cColor(0.28f, 0.32f, 0.40f, bShowDefaultStyle ? 0.45f : 0.90f));
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTrackX, fTrackY, fZ + 0.04f),
 		cVector2f(fTrackW, fTrackH), cColor(0.09f, 0.11f, 0.15f, 1.0f));
 
@@ -461,7 +495,7 @@ bool cEditorWindowEntityEditBoxSound::VolFader_OnDraw(iWidget* apWidget, const c
 
 	// Color-coded volume fill bar
 	float fFillW = fTrackW * fClamped;
-	cColor colFill = bUseDef ? cColor(0.32f, 0.52f, 0.82f, 0.65f)
+	cColor colFill = bShowDefaultStyle ? cColor(0.32f, 0.52f, 0.82f, 0.65f)
 				   : ((fClamped < 0.68f) ? cColor(0.16f, 0.78f, 0.52f, 1.0f)
 				   : ((fClamped < 0.88f) ? cColor(0.96f, 0.68f, 0.16f, 1.0f)
 										 : cColor(0.92f, 0.30f, 0.34f, 1.0f)));
@@ -482,7 +516,7 @@ bool cEditorWindowEntityEditBoxSound::VolFader_OnDraw(iWidget* apWidget, const c
 	float fThumbH = vS.y - 4.0f;
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fThumbX - 1.0f, fThumbY - 1.0f, fZ + 0.18f),
 		cVector2f(10.0f, fThumbH + 2.0f), cColor(0.05f, 0.07f, 0.10f, 0.95f));
-	cColor colThumb = bUseDef ? cColor(0.55f, 0.60f, 0.70f, 0.85f)
+	cColor colThumb = bShowDefaultStyle ? cColor(0.55f, 0.60f, 0.70f, 0.85f)
 					: (mbDraggingVol ? cColor(1.0f, 1.0f, 1.0f, 1.0f) : cColor(0.88f, 0.92f, 0.98f, 1.0f));
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fThumbX, fThumbY, fZ + 0.22f),
 		cVector2f(8.0f, fThumbH), colThumb);
@@ -503,21 +537,189 @@ kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxSound, VolFader_MouseDown)
 bool cEditorWindowEntityEditBoxSound::VolFader_MouseMove(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	if(mbDraggingVol)
+	{
+		if((aData.mlVal & eGuiMouseButton_Left) == 0)
+		{
+			mbDraggingVol = false;
+			UpdateFaderFromMouse(aData.mvPos.x, true);
+			return true;
+		}
 		UpdateFaderFromMouse(aData.mvPos.x, false);
+	}
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxSound, VolFader_MouseMove);
 
 bool cEditorWindowEntityEditBoxSound::VolFader_MouseUp(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
 	if(mbDraggingVol)
 	{
 		mbDraggingVol = false;
 		UpdateFaderFromMouse(aData.mvPos.x, true);
+		return true;
+	}
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxSound, VolFader_MouseUp);
+
+//----------------------------------------------------------------------------
+
+void cEditorWindowEntityEditBoxSound::UpdateDistSliderFromMouse(float afGlobalX, bool abCommitAction)
+{
+	if(mpDistSliderFrame == NULL || mpEntity == NULL || mlDraggingDistHandle == 0) return;
+	cVector3f vP = mpDistSliderFrame->GetGlobalPosition();
+	cVector2f vS = mpDistSliderFrame->GetSize();
+	float fPad = 6.0f;
+	float fTrackW = cMath::Max(1.0f, vS.x - fPad * 2.0f);
+	float fRangeMax = cMath::Max(30.0f, mfDragRangeMax);
+	float fNorm = cMath::Clamp((afGlobalX - (vP.x + fPad)) / fTrackW, 0.0f, 1.0f);
+	float fVal = floorf(fNorm * fRangeMax * 4.0f + 0.5f) * 0.25f;
+
+	if(mlDraggingDistHandle == 1)
+	{
+		mfDragMinDist = fVal;
+		if(mfDragMaxDist < mfDragMinDist) mfDragMaxDist = mfDragMinDist;
+	}
+	else if(mlDraggingDistHandle == 2)
+	{
+		mfDragMaxDist = fVal;
+		if(mfDragMinDist > mfDragMaxDist) mfDragMinDist = mfDragMaxDist;
+	}
+
+	mpEntity->SetMinDistance(mfDragMinDist);
+	mpEntity->SetMaxDistance(mfDragMaxDist);
+	if(mpInpDistance)
+		mpInpDistance->SetValue(cVector2f(mfDragMinDist, mfDragMaxDist), false);
+
+	if(abCommitAction && mpEditor)
+	{
+		// Restore original pre-drag distances so Undo records the true prior state!
+		mpEntity->SetMinDistance(mfDragStartMinDist);
+		mpEntity->SetMaxDistance(mfDragStartMaxDist);
+
+		cEditorActionCompoundAction* pComp = hplNew(cEditorActionCompoundAction, ("Set Sound Falloff Range"));
+		if(mpEntity->GetUseDefault())
+		{
+			pComp->AddAction(mpEntity->CreateSetPropertyActionBool(eSoundBool_UseDefault, false));
+			if(cSoundEntityData* pData = mpEntity->GetSoundEntityData())
+			{
+				if(cMath::Abs(mpEntity->GetVolume() - 1.0f) < 0.001f)
+					pComp->AddAction(mpEntity->CreateSetPropertyActionFloat(eSoundFloat_Volume, pData->GetVolume()));
+			}
+		}
+		pComp->AddAction(mpEntity->CreateSetPropertyActionFloat(eSoundFloat_MinDist, mfDragMinDist));
+		pComp->AddAction(mpEntity->CreateSetPropertyActionFloat(eSoundFloat_MaxDist, mfDragMaxDist));
+		mpEditor->AddAction(pComp);
+	}
+}
+
+bool cEditorWindowEntityEditBoxSound::DistSlider_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpDistSliderFrame == NULL || mpWhiteGfx == NULL || mpEntity == NULL) return true;
+	cVector3f vP = mpDistSliderFrame->GetGlobalPosition();
+	cVector2f vS = mpDistSliderFrame->GetSize();
+	float fZ = vP.z + 0.2f;
+
+	bool bUseDef = mpEntity->GetUseDefault();
+	cSoundEntityData* pData = mpEntity->GetSoundEntityData();
+	float fMinD = (mlDraggingDistHandle != 0) ? mfDragMinDist : (bUseDef && pData ? pData->GetMinDistance() : mpEntity->GetMinDistance());
+	float fMaxD = (mlDraggingDistHandle != 0) ? mfDragMaxDist : (bUseDef && pData ? pData->GetMaxDistance() : mpEntity->GetMaxDistance());
+	float fRangeMax = (mlDraggingDistHandle != 0) ? cMath::Max(30.0f, mfDragRangeMax) : cMath::Max(30.0f, fMaxD);
+
+	float fPad = 6.0f;
+	float fTrackX = vP.x + fPad;
+	float fTrackW = cMath::Max(10.0f, vS.x - fPad * 2.0f);
+	float fTrackH = 7.0f;
+	float fTrackY = vP.y + (vS.y - fTrackH) * 0.5f;
+
+	bool bModern = (mpSet && mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	cColor colWell = bModern ? mpSet->GetSkin()->GetThemeColors().mInputWell : cColor(0.25f, 0.25f, 0.28f, 1.0f);
+	cColor colBorder = bModern ? mpSet->GetSkin()->GetThemeColors().mBorderStrong : cColor(0.45f, 0.45f, 0.5f, 1.0f);
+
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTrackX - 1.0f, fTrackY - 1.0f, fZ), cVector2f(fTrackW + 2.0f, fTrackH + 2.0f), colBorder);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTrackX, fTrackY, fZ + 0.04f), cVector2f(fTrackW, fTrackH), colWell);
+
+	float fMinX = fTrackX + fTrackW * cMath::Clamp(fMinD / fRangeMax, 0.0f, 1.0f);
+	float fMaxX = fTrackX + fTrackW * cMath::Clamp(fMaxD / fRangeMax, 0.0f, 1.0f);
+
+	// Cyan full-volume zone (0 -> Min)
+	if(fMinX > fTrackX + 0.5f)
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTrackX, fTrackY, fZ + 0.08f), cVector2f(fMinX - fTrackX, fTrackH), cColor(0.20f, 0.86f, 0.98f, 0.90f));
+	// Amber fade-out zone (Min -> Max)
+	if(fMaxX > fMinX + 0.5f)
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMinX, fTrackY, fZ + 0.08f), cVector2f(fMaxX - fMinX, fTrackH), cColor(0.98f, 0.62f, 0.16f, 0.85f));
+
+	// Two draggable thumbs: Cyan (Min) and Amber (Max)
+	auto DrawThumb = [&](float fx, const cColor& col, bool abActive)
+	{
+		float fTH = vS.y - 4.0f;
+		float fTY = vP.y + 2.0f;
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fx - 5.0f, fTY - 1.0f, fZ + 0.16f), cVector2f(10.0f, fTH + 2.0f), cColor(0.04f, 0.06f, 0.09f, 0.95f));
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fx - 4.0f, fTY, fZ + 0.20f), cVector2f(8.0f, fTH), abActive ? cColor(1,1,1,1) : col);
+	};
+	DrawThumb(fMinX, cColor(0.24f, 0.90f, 1.0f, 1.0f), mlDraggingDistHandle == 1);
+	DrawThumb(fMaxX, cColor(1.00f, 0.64f, 0.18f, 1.0f), mlDraggingDistHandle == 2);
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxSound, DistSlider_OnDraw);
+
+bool cEditorWindowEntityEditBoxSound::DistSlider_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpDistSliderFrame == NULL || mpEntity == NULL) return false;
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
+
+	cVector3f vP = mpDistSliderFrame->GetGlobalPosition();
+	cVector2f vS = mpDistSliderFrame->GetSize();
+	float fPad = 6.0f;
+	float fTrackW = cMath::Max(1.0f, vS.x - fPad * 2.0f);
+
+	bool bUseDef = mpEntity->GetUseDefault();
+	cSoundEntityData* pData = mpEntity->GetSoundEntityData();
+	mfDragStartMinDist = mpEntity->GetMinDistance();
+	mfDragStartMaxDist = mpEntity->GetMaxDistance();
+	mfDragMinDist = (bUseDef && pData) ? pData->GetMinDistance() : mfDragStartMinDist;
+	mfDragMaxDist = (bUseDef && pData) ? pData->GetMaxDistance() : mfDragStartMaxDist;
+	mfDragRangeMax = cMath::Max(30.0f, mfDragMaxDist);
+
+	float fMinX = vP.x + fPad + fTrackW * cMath::Clamp(mfDragMinDist / mfDragRangeMax, 0.0f, 1.0f);
+	float fMaxX = vP.x + fPad + fTrackW * cMath::Clamp(mfDragMaxDist / mfDragRangeMax, 0.0f, 1.0f);
+
+	mlDraggingDistHandle = (fabsf(aData.mvPos.x - fMinX) <= fabsf(aData.mvPos.x - fMaxX)) ? 1 : 2;
+	UpdateDistSliderFromMouse(aData.mvPos.x, false);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxSound, DistSlider_MouseDown);
+
+bool cEditorWindowEntityEditBoxSound::DistSlider_MouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mlDraggingDistHandle != 0)
+	{
+		if((aData.mlVal & eGuiMouseButton_Left) == 0)
+		{
+			UpdateDistSliderFromMouse(aData.mvPos.x, true);
+			mlDraggingDistHandle = 0;
+			return true;
+		}
+		UpdateDistSliderFromMouse(aData.mvPos.x, false);
 	}
 	return true;
 }
-kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxSound, VolFader_MouseUp);
+kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxSound, DistSlider_MouseMove);
+
+bool cEditorWindowEntityEditBoxSound::DistSlider_MouseUp(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
+	if(mlDraggingDistHandle != 0)
+	{
+		UpdateDistSliderFromMouse(aData.mvPos.x, true);
+		mlDraggingDistHandle = 0;
+		return true;
+	}
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cEditorWindowEntityEditBoxSound, DistSlider_MouseUp);
 
 //----------------------------------------------------------------------------
 

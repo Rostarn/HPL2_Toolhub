@@ -36,6 +36,7 @@ enum eScriptNodeCategory
 	eScriptNodeCat_MessagesQuests,
 	eScriptNodeCat_FlowLogic,
 	eScriptNodeCat_Enemies,
+	eScriptNodeCat_Overlays,
 
 	eScriptNodeCat_LastEnum
 };
@@ -85,9 +86,11 @@ struct cScriptNode
 	tString msTypeId;
 	float mfX;
 	float mfY;
+	float mfCustomW; // > 0 for resizable cards (e.g. StickyNote)
+	float mfCustomH;
 	std::vector<tString> mvParamValues; // Parallel to def->mvParams
 
-	cScriptNode() : mlId(0), mfX(0.0f), mfY(0.0f) {}
+	cScriptNode() : mlId(0), mfX(0.0f), mfY(0.0f), mfCustomW(0.0f), mfCustomH(0.0f) {}
 };
 
 struct cScriptNodeLink
@@ -175,8 +178,12 @@ public:
 	std::vector<cScriptNodeGroup>& GetGroups() { return mvGroups; }
 
 	// Compilation to clean native Amnesia AngelScript (.hps)
+	void SetDebugTraceEnabled(bool abX) { mbDebugTraceEnabled = abX; }
+	bool IsDebugTraceEnabled() const { return mbDebugTraceEnabled; }
 	tString CompileToHps(int alTabSpaces = 4, bool abEmbedMetadata = true) const;
 	tString PreviewNodeCode(int alNodeId) const;
+	tString PreviewChainCode(int alNodeId) const;
+	tString GetNodeCodeSearchNeedle(int alNodeId) const;
 
 	// Single-file metadata comment block serialization
 	tString SerializeMetadataBlock() const;
@@ -207,6 +214,7 @@ protected:
 
 	int mlNextId;
 	int mlNextGroupId;
+	bool mbDebugTraceEnabled;
 	std::vector<cScriptNode> mvNodes;
 	std::vector<cScriptNodeLink> mvLinks;
 	std::vector<cScriptNodeGroup> mvGroups;

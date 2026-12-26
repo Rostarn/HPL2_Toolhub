@@ -435,6 +435,9 @@ namespace hpl {
 		void SetCurrentPointer(cGuiGfxElement *apGfx);
 		cGuiGfxElement* GetCurrentPointer(){ return mpGfxCurrentPointer;}
 
+		void SetSystemCursorOverride(int alCursor);
+		void ClearSystemCursorOverride();
+
 		void Set3DSize(const cVector3f& avSize);
 		const cVector3f& Get3DSize(){return mv3DSize;}
 
@@ -571,6 +574,9 @@ namespace hpl {
 		bool mbDrawMouse;
 		float mfMouseZ;
 		cGuiGfxElement *mpGfxCurrentPointer;
+		int mlAutoSystemCursor;
+		int mlOverrideSystemCursor;
+		bool mbHasOverrideSystemCursor;
 				
 		tBoolVec mvMouseDown;
 		cVector2f mvMousePos;

@@ -291,6 +291,57 @@ void cModelEditorWorld::SetType(cEditorUserClassSubType* apType, bool abKeepValu
 
 //------------------------------------------------------------------
 
+bool cModelEditorWorld::ApplyEntityClassPreset(const tString& asTypeName, const tString& asSubTypeName)
+{
+	if(asTypeName.empty() || mpEditor == NULL || mpEditor->GetClassDefinitionManager() == NULL)
+		return false;
+
+	cEditorUserClassDefinition* pDef = mpEditor->GetClassDefinitionManager()->GetDefinition(eUserClassDefinition_Entity);
+	if(pDef == NULL) return false;
+
+	cEditorUserClassType* pBaseType = pDef->GetType(asTypeName);
+	if(pBaseType == NULL)
+	{
+		// Case-insensitive fallback scan
+		tString sWantLow = cString::ToLowerCase(asTypeName);
+		for(int i = 0; i < pDef->GetTypeNum(); ++i)
+		{
+			cEditorUserClassType* pCand = pDef->GetType(i);
+			if(pCand && cString::ToLowerCase(pCand->GetName()) == sWantLow)
+			{
+				pBaseType = pCand;
+				break;
+			}
+		}
+	}
+	if(pBaseType == NULL) return false;
+
+	cEditorUserClassSubType* pSubType = asSubTypeName.empty() ? NULL : pBaseType->GetSubType(asSubTypeName);
+	if(pSubType == NULL && !asSubTypeName.empty())
+	{
+		tString sSubLow = cString::ToLowerCase(asSubTypeName);
+		for(int i = 0; i < pBaseType->GetSubTypeNum(); ++i)
+		{
+			cEditorUserClassSubType* pCand = pBaseType->GetSubType(i);
+			if(pCand && cString::ToLowerCase(pCand->GetName()) == sSubLow)
+			{
+				pSubType = pCand;
+				break;
+			}
+		}
+	}
+	if(pSubType == NULL && pBaseType->GetSubTypeNum() > 0)
+		pSubType = pBaseType->GetSubType(0);
+
+	if(pSubType == NULL) return false;
+
+	SetType(pSubType, true);
+	IncModifications();
+	return true;
+}
+
+//------------------------------------------------------------------
+
 void cModelEditorWorld::LoadWorldData(cXmlElement* apWorldDataElement)
 {
 	iEditorWorld::LoadWorldData(apWorldDataElement);

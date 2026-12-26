@@ -19,6 +19,8 @@
 
 #include "ScriptEventWorkspace.h"
 #include "ToolhubTheme.h"
+#include "LangEditor.h"
+#include "LangEditorWindow.h"
 #include "../common/EditorKeybindings.h"
 #include "../common/EditorWorld.h"
 #include "../common/EditorWindowViewport.h"
@@ -46,10 +48,8 @@ namespace
 	static const float kRightW = 258.0f;
 	static const float kPreviewH = 216.0f;
 	static const float kRulerH = 26.0f;
-	static const float kLaneHeaderW = 92.0f;
-	static const float kLaneH = 48.0f;
+	static const float kLaneHeaderW = 130.0f;
 	static const float kLaneGap = 2.0f;
-	static const float kLaneStride = kLaneH + kLaneGap;
 	static const float kVScrollW = 14.0f;
 	static const float kHScrollH = 14.0f;
 	static const int   kWaveformBins = 96;
@@ -157,9 +157,35 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 
 	mDragMode = eDragMode_None;
 	mlDragClipId = -1;
+	mlDragMarkerId = -1;
+	mlRenamingMarkerId = -1;
 	mlDragEnvPtIdx = -1;
 	mlHoverEnvClipId = -1;
 	mlHoverEnvPtIdx = -1;
+	mbShowAutomation = true;
+	mbEnvSnapEnabled = true;
+	mbRippleEdit = false;
+	mfMeterLevelL = 0.0f;
+	mfMeterLevelR = 0.0f;
+	mfMeterPeakHold = 0.0f;
+	mfMeterPeakTimer = 0.0f;
+	mbDragEnvUnlocked = false;
+	mfDragEnvPressX = 0.0f;
+	mfDragEnvPressY = 0.0f;
+	mlSelectedEnvClipId = -1;
+	mlSelectedEnvPtIdx = -1;
+	mbHasCopiedEnvValue = false;
+	mfCopiedEnvValue = 1.0f;
+	mfEnvToastTimer = 0.0f;
+
+	mlLastClickedLane = -1;
+	mlHoverResizeLane = -1;
+	mlDragResizeLane = -1;
+	mfDragResizeOrigH = kEventDefaultLaneH;
+	mlRenamingLane = -1;
+	mlColorPickLane = -1;
+	mTrackPickerColor = cColor(0.30f, 0.62f, 0.92f, 1.0f);
+
 	mfDragStartMouseX = 0.0f;
 	mfDragStartMouseY = 0.0f;
 	mfDragOrigTime = 0.0f;
@@ -178,6 +204,11 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 	mpModCallbackObj = NULL;
 	mpModCallback = NULL;
 
+	mpEnvCircleTex = NULL;
+	mpEnvCircleGfx = NULL;
+	mpEnvRingTex = NULL;
+	mpEnvRingGfx = NULL;
+
 	mbLive3DEnabled = true;
 	mbLive3DLanternOn = false;
 	mbSavedLevelFullbright = false;
@@ -189,9 +220,22 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 	mpLive3DGfx = NULL;
 	mpLive3DWorld = NULL;
 	mpLive3DLanternLight = NULL;
+	mpLive3DCamPathCallback = NULL;
 	mfLive3DAmbientTime = 0.0f;
 	mpBtnLive3D = NULL;
 	mpBtnLantern = NULL;
+	mpPillShowAuto = NULL;
+	mpPillEnvSnap = NULL;
+	mpPillRipple = NULL;
+	mpBtnAddMarker = NULL;
+	mpBtnStretch = NULL;
+	mbCloseStretchDialogPending = false;
+	mpStretchWindow = NULL;
+	mpTxtStretchFactor = NULL;
+	mpLblStretchInfo = NULL;
+	for(int i = 0; i < 5; ++i) mvBtnStretchChip[i] = NULL;
+	mpBtnStretchApply = NULL;
+	mpBtnStretchCancel = NULL;
 	mPickerColor = cColor(1, 0.85f, 0.65f, 1);
 
 	mpRoot = NULL;
@@ -204,14 +248,14 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 
 	mpLeftPanel = NULL; mpLeftDiv = NULL;
 	mpLblPaletteTitle = NULL;
-	for(int i = 0; i < 5; ++i) mpBtnPalFilter[i] = NULL;
-	mpLstPalette = NULL; mpBtnAddClip = NULL;
+	for(int i = 0; i < 7; ++i) mpBtnPalFilter[i] = NULL;
+	mpLstPalette = NULL; mpBtnAddClip = NULL; mpBtnSaveSnippet = NULL;
 	mpSeqSettingsFrame = NULL; mpLblSeqSetTitle = NULL;
 	mpLblSeqName = NULL; mpTxtSeqName = NULL;
 	mpLblSeqTrigger = NULL; mpCmbSeqTrigger = NULL;
 	mpLblSeqArea = NULL; mpCmbSeqArea = NULL; mpChkSeqOnce = NULL; mpChkSeqReturnPlayer = NULL;
 
-	mpPreviewCanvas = NULL; mpPreviewDiv = NULL; mpTimelineCanvas = NULL; mpVScrollBar = NULL; mpHScrollBar = NULL;
+	mpPreviewCanvas = NULL; mpPreviewDiv = NULL; mpTimelineCanvas = NULL; mpTxtTrackRename = NULL; mpVScrollBar = NULL; mpHScrollBar = NULL;
 
 	mpRightPanel = NULL; mpRightDiv = NULL;
 	mpLblInspTitle = NULL; mpLblInspEmpty = NULL;
@@ -230,6 +274,7 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 	mpLblVal3 = NULL; mpTxtVal3 = NULL;
 	mpChkFlag1 = NULL; mpChkFlag2 = NULL;
 	mpLblColor = NULL; mpFrmColorBorder = NULL; mpFrmColorSwatch = NULL; mpBtnPickColor = NULL;
+	mpBtnExportOverlayPack = NULL;
 	mpBtnDupClip = NULL; mpBtnDelClip = NULL;
 	mpHpsPreviewFrame = NULL; mpLblHpsPreviewTitle = NULL; mpLblHpsPreviewBody = NULL;
 }
@@ -238,6 +283,8 @@ cScriptEventWorkspace::~cScriptEventWorkspace()
 {
 	StopAllPreviewAudio();
 	DestroyLive3DPreviewResources();
+	DestroyOverlayGfxCache();
+	CloseTimeStretchDialog();
 	if(mpRoot && mpSet)
 	{
 		mpSet->DestroyWidget(mpRoot, true);
@@ -278,114 +325,156 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpTopBarDiv = mpSet->CreateWidgetFrame(cVector3f(0, kTopBarH - 1.0f, 2.5f), cVector2f(800, 1.0f), false, mpTopBar);
 	mpTopBarDiv->SetDrawBackground(true);
 
-	float x = 8.0f;
-	mpLblSeq = mpSet->CreateWidgetLabel(cVector3f(x, 10.0f, 1.0f), cVector2f(42.0f, 16.0f), _W("Event:"), mpTopBar);
-	x += 43.0f;
+	float x = 6.0f;
+	mpLblSeq = mpSet->CreateWidgetLabel(cVector3f(x, 10.0f, 1.0f), cVector2f(36.0f, 16.0f), _W("Event:"), mpTopBar);
+	x += 37.0f;
 
-	mpCmbSeq = mpSet->CreateWidgetComboBox(cVector3f(x, 6.0f, 1.0f), cVector2f(130.0f, 24.0f), _W(""), mpTopBar);
+	mpCmbSeq = mpSet->CreateWidgetComboBox(cVector3f(x, 6.0f, 1.0f), cVector2f(102.0f, 24.0f), _W(""), mpTopBar);
 	mpCmbSeq->SetMaxShownItems(10);
 	mpCmbSeq->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(SeqCombo_Changed));
-	x += 134.0f;
+	x += 105.0f;
 
-	mpBtnNewSeq = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(50.0f, 24.0f), _W("+ New"), mpTopBar);
+	mpBtnNewSeq = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(42.0f, 24.0f), _W("+New"), mpTopBar);
 	mpBtnNewSeq->SetToolTip(_W("Create a new empty Event timeline"));
 	mpBtnNewSeq->SetToolTipEnabled(true);
 	mpBtnNewSeq->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnNewSeq_Pressed));
-	x += 54.0f;
+	x += 45.0f;
 
-	mpCmbTemplate = mpSet->CreateWidgetComboBox(cVector3f(x, 6.0f, 1.0f), cVector2f(132.0f, 24.0f), _W(""), mpTopBar);
+	mpCmbTemplate = mpSet->CreateWidgetComboBox(cVector3f(x, 6.0f, 1.0f), cVector2f(102.0f, 24.0f), _W(""), mpTopBar);
 	for(int i = 0; i < (int)eEventTemplate_LastEnum; ++i)
 		mpCmbTemplate->AddItem(cString::To16Char(cScriptEventProject::GetTemplateName((eEventTemplate)i)));
 	mpCmbTemplate->SetSelectedItem(0, false, false);
-	x += 136.0f;
+	x += 105.0f;
 
-	mpBtnAddTemplate = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(78.0f, 24.0f), _W("+ Preset"), mpTopBar);
+	mpBtnAddTemplate = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(64.0f, 24.0f), _W("+Preset"), mpTopBar);
 	SetBtnIcon(mpBtnAddTemplate, "ui_wand");
 	mpBtnAddTemplate->SetToolTip(_W("Create a ready-to-edit event sequence from the selected horror template"));
 	mpBtnAddTemplate->SetToolTipEnabled(true);
 	mpBtnAddTemplate->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddTemplate_Pressed));
-	x += 82.0f;
+	x += 67.0f;
 
-	mpBtnDelSeq = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(36.0f, 24.0f), _W("Del"), mpTopBar);
+	mpBtnDelSeq = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(28.0f, 24.0f), _W("Del"), mpTopBar);
 	mpBtnDelSeq->SetToolTip(_W("Delete the current Event sequence"));
 	mpBtnDelSeq->SetToolTipEnabled(true);
 	mpBtnDelSeq->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDelSeq_Pressed));
-	x += 44.0f;
+	x += 32.0f;
 
-	mpBtnPlayPause = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(54.0f, 24.0f), _W("Play"), mpTopBar);
+	mpBtnPlayPause = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(42.0f, 24.0f), _W("Play"), mpTopBar);
 	mpBtnPlayPause->SetToolTip(_W("Play / Pause live timeline preview with audio (Space)"));
 	mpBtnPlayPause->SetToolTipEnabled(true);
 	mpBtnPlayPause->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnPlayPause_Pressed));
-	x += 57.0f;
+	x += 45.0f;
 
-	mpBtnStop = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(44.0f, 24.0f), _W("Stop"), mpTopBar);
+	mpBtnStop = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(36.0f, 24.0f), _W("Stop"), mpTopBar);
 	mpBtnStop->SetToolTip(_W("Stop playback and rewind playhead to 0.00s (Home)"));
 	mpBtnStop->SetToolTipEnabled(true);
 	mpBtnStop->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnStop_Pressed));
-	x += 47.0f;
+	x += 39.0f;
 
-	mpBtnLoop = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(44.0f, 24.0f), _W("Loop"), mpTopBar, true);
+	mpBtnLoop = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(36.0f, 24.0f), _W("Loop"), mpTopBar, true);
 	mpBtnLoop->SetPressed(false, false);
 	mpBtnLoop->SetToolTip(_W("Loop sequence playback continuously (L)"));
 	mpBtnLoop->SetToolTipEnabled(true);
 	mpBtnLoop->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnLoop_Pressed));
-	x += 50.0f;
+	x += 40.0f;
 
-	mpLblTimecode = mpSet->CreateWidgetLabel(cVector3f(x, 10.0f, 1.0f), cVector2f(106.0f, 16.0f), _W("00:00.00 / 00:08.00"), mpTopBar);
-	mpLblTimecode->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
-	x += 110.0f;
+	mpLblTimecode = mpSet->CreateWidgetLabel(cVector3f(x, 10.0f, 1.0f), cVector2f(94.0f, 16.0f), _W("00:00.00 / 00:08.00"), mpTopBar);
+	mpLblTimecode->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+	x += 96.0f;
 
-	mpBtnSplit = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(44.0f, 24.0f), _W("Split"), mpTopBar);
+	mpBtnSplit = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(36.0f, 24.0f), _W("Split"), mpTopBar);
 	mpBtnSplit->SetToolTip(_W("Split selected clip cleanly at the playhead (S)"));
 	mpBtnSplit->SetToolTipEnabled(true);
 	mpBtnSplit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSplit_Pressed));
-	x += 48.0f;
+	x += 39.0f;
 
-	mpBtnSnap = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(74.0f, 24.0f), _W("Snap 0.25"), mpTopBar);
+	mpBtnSnap = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(60.0f, 24.0f), _W("Snap 0.25"), mpTopBar);
 	mpBtnSnap->SetToolTip(_W("Cycle snap grid: 0.25s -> 0.50s -> 1.00s -> 0.10s -> Off"));
 	mpBtnSnap->SetToolTipEnabled(true);
 	mpBtnSnap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSnap_Pressed));
-	x += 78.0f;
+	x += 63.0f;
 
-	mpBtnZoomOut = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(22.0f, 24.0f), _W("-"), mpTopBar);
+	mpBtnZoomOut = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(18.0f, 24.0f), _W("-"), mpTopBar);
 	mpBtnZoomOut->SetToolTip(_W("Zoom out timeline (Ctrl + Scroll Down)"));
 	mpBtnZoomOut->SetToolTipEnabled(true);
 	mpBtnZoomOut->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnZoomOut_Pressed));
-	x += 24.0f;
+	x += 20.0f;
 
-	mpBtnZoomIn = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(22.0f, 24.0f), _W("+"), mpTopBar);
+	mpBtnZoomIn = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(18.0f, 24.0f), _W("+"), mpTopBar);
 	mpBtnZoomIn->SetToolTip(_W("Zoom in timeline (Ctrl + Scroll Up)"));
 	mpBtnZoomIn->SetToolTipEnabled(true);
 	mpBtnZoomIn->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnZoomIn_Pressed));
-	x += 24.0f;
+	x += 20.0f;
 
-	mpBtnFit = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(32.0f, 24.0f), _W("Fit"), mpTopBar);
+	mpBtnFit = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(24.0f, 24.0f), _W("Fit"), mpTopBar);
 	mpBtnFit->SetToolTip(_W("Zoom & scroll to fit entire event sequence on screen (F)"));
 	mpBtnFit->SetToolTipEnabled(true);
 	mpBtnFit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFit_Pressed));
-	x += 36.0f;
+	x += 27.0f;
 
-	mpBtnLive3D = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(58.0f, 24.0f), _W("3D Live"), mpTopBar, true);
+	mpBtnLive3D = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(46.0f, 24.0f), _W("3D Live"), mpTopBar, true);
 	mpBtnLive3D->SetPressed(mbLive3DEnabled, false);
 	mpBtnLive3D->SetToolTip(_W("Render live 3D footage of the open Level Editor map inside the Event Creator preview monitor"));
 	mpBtnLive3D->SetToolTipEnabled(true);
 	mpBtnLive3D->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnLive3D_Pressed));
-	x += 62.0f;
+	x += 49.0f;
 
-	mpBtnLantern = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(58.0f, 24.0f), _W("Lantern"), mpTopBar, true);
+	mpBtnLantern = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(48.0f, 24.0f), _W("Lantern"), mpTopBar, true);
 	mpBtnLantern->SetPressed(mbLive3DLanternOn, false);
 	mpBtnLantern->SetToolTip(_W("Toggle a flickering Amnesia player lantern attached to the Live 3D preview camera (not saved to map)"));
 	mpBtnLantern->SetToolTipEnabled(true);
 	mpBtnLantern->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnLantern_Pressed));
+	x += 51.0f;
+
+	// Sleek glowing Pill Switch: Show / Hide Automation Curves inside Audio & Camera Clips!
+	mpPillShowAuto = mpSet->CreateWidgetFrame(cVector3f(x, 6.0f, 1.0f), cVector2f(54.0f, 24.0f), false, mpTopBar, false, false);
+	mpPillShowAuto->SetDrawBackground(false);
+	mpPillShowAuto->SetToolTip(_W("Show Automation Curves (ON = green): toggle automation curves & points inside Audio, Dolly, and Camera/FX clips"));
+	mpPillShowAuto->SetToolTipEnabled(true);
+	mpPillShowAuto->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillAuto_OnDraw));
+	mpPillShowAuto->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillAuto_OnMouseDown));
+	mpPillShowAuto->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillAuto_OnMouseMove));
+	x += 57.0f;
+
+	// Sleek glowing Pill Switch: Automation Point Snapping (5% value + grid time snap; hold Alt to bypass!)
+	mpPillEnvSnap = mpSet->CreateWidgetFrame(cVector3f(x, 6.0f, 1.0f), cVector2f(58.0f, 24.0f), false, mpTopBar, false, false);
+	mpPillEnvSnap->SetDrawBackground(false);
+	mpPillEnvSnap->SetToolTip(_W("Automation Snap (ON = green): snap automation points to 5% value steps & grid time (hold Alt while dragging for freeform)"));
+	mpPillEnvSnap->SetToolTipEnabled(true);
+	mpPillEnvSnap->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillEnvSnap_OnDraw));
+	mpPillEnvSnap->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillEnvSnap_OnMouseDown));
+	mpPillEnvSnap->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillEnvSnap_OnMouseMove));
+	x += 61.0f;
+
+	// Sleek glowing Amber Pill Switch: NLE Ripple Edit Mode (R)!
+	mpPillRipple = mpSet->CreateWidgetFrame(cVector3f(x, 6.0f, 1.0f), cVector2f(58.0f, 24.0f), false, mpTopBar, false, false);
+	mpPillRipple->SetDrawBackground(false);
+	mpPillRipple->SetToolTip(_W("Ripple Edit (R): deleting, moving, or resizing clips shifts downstream clips automatically"));
+	mpPillRipple->SetToolTipEnabled(true);
+	mpPillRipple->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillRipple_OnDraw));
+	mpPillRipple->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillRipple_OnMouseDown));
+	mpPillRipple->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillRipple_OnMouseMove));
+	x += 61.0f;
+
+	mpBtnAddMarker = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(38.0f, 24.0f), _W("+Cue"), mpTopBar);
+	mpBtnAddMarker->SetToolTip(_W("Add a named Cue Marker at the playhead (M) - jump between cues with [ and ]"));
+	mpBtnAddMarker->SetToolTipEnabled(true);
+	mpBtnAddMarker->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddMarker_Pressed));
+	x += 41.0f;
+
+	mpBtnStretch = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(48.0f, 24.0f), _W("Stretch"), mpTopBar);
+	mpBtnStretch->SetToolTip(_W("Time-Stretch selected clips or entire sequence (Ctrl+T)"));
+	mpBtnStretch->SetToolTipEnabled(true);
+	mpBtnStretch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnStretch_Pressed));
 
 	// Right-aligned buttons (positioned dynamically in UpdateInnerLayout)
-	mpBtnSyncLang = mpSet->CreateWidgetButton(cVector3f(0, 6.0f, 1.0f), cVector2f(92.0f, 24.0f), _W("Sync .lang"), mpTopBar);
+	mpBtnSyncLang = mpSet->CreateWidgetButton(cVector3f(0, 6.0f, 1.0f), cVector2f(82.0f, 24.0f), _W("Sync .lang"), mpTopBar);
 	SetBtnIcon(mpBtnSyncLang, "ui_sync");
 	mpBtnSyncLang->SetToolTip(_W("Write all Event Creator subtitle & voice text entries into your story's extra_english.lang"));
 	mpBtnSyncLang->SetToolTipEnabled(true);
 	mpBtnSyncLang->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSyncLang_Pressed));
 
-	mpBtnCopyCall = mpSet->CreateWidgetButton(cVector3f(0, 6.0f, 1.0f), cVector2f(88.0f, 24.0f), _W("Copy Call"), mpTopBar);
+	mpBtnCopyCall = mpSet->CreateWidgetButton(cVector3f(0, 6.0f, 1.0f), cVector2f(78.0f, 24.0f), _W("Copy Call"), mpTopBar);
 	SetBtnIcon(mpBtnCopyCall, "ui_copy");
 	mpBtnCopyCall->SetToolTip(_W("Copy StartEvent_<Name>(); to clipboard so you can call it from anywhere in your .hps"));
 	mpBtnCopyCall->SetToolTipEnabled(true);
@@ -403,9 +492,9 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpLblPaletteTitle = mpSet->CreateWidgetLabel(cVector3f(10, 8, 1), cVector2f(kLeftW - 20, 16), _W("EVENT ACTIONS"), mpLeftPanel);
 	mpLblPaletteTitle->SetDefaultFontSize(cVector2f(12.0f, 12.0f));
 
-	static const wchar_t* kFilterLbls[5] = { L"All", L"Cam", L"Sfx", L"Txt", L"Wld" };
-	float fFiltW = (kLeftW - 20.0f - 8.0f) / 5.0f;
-	for(int i = 0; i < 5; ++i)
+	static const wchar_t* kFilterLbls[7] = { L"All", L"Cam", L"Sfx", L"Txt", L"Wld", L"Ovl", L"Snip" };
+	float fFiltW = (kLeftW - 20.0f - 12.0f) / 7.0f;
+	for(int i = 0; i < 7; ++i)
 	{
 		mpBtnPalFilter[i] = mpSet->CreateWidgetButton(
 			cVector3f(10.0f + i * (fFiltW + 2.0f), 28.0f, 1.0f),
@@ -413,8 +502,8 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 			kFilterLbls[i],
 			mpLeftPanel,
 			true);
-		mpBtnPalFilter[i]->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
-		mpBtnPalFilter[i]->SetUserValue(i - 1); // -1 = All, 0..3 = track
+		mpBtnPalFilter[i]->SetDefaultFontSize(cVector2f(8.8f, 8.8f));
+		mpBtnPalFilter[i]->SetUserValue(i - 1); // -1 = All, 0..4 = track, 5 = Snippets
 		mpBtnPalFilter[i]->SetPressed(i == 0, false);
 		mpBtnPalFilter[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(PaletteFilter_Pressed));
 	}
@@ -429,9 +518,17 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpLstPalette->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PaletteList_MouseMove));
 	mpLstPalette->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(PaletteList_MouseUp));
 
-	mpBtnAddClip = mpSet->CreateWidgetButton(cVector3f(10, 260, 1), cVector2f(kLeftW - 20, 25), _W("+ Add at Playhead"), mpLeftPanel);
+	mpBtnAddClip = mpSet->CreateWidgetButton(cVector3f(10, 260, 1), cVector2f(122, 25), _W("+ Add Clip"), mpLeftPanel);
 	SetBtnIcon(mpBtnAddClip, "ui_insert");
 	mpBtnAddClip->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddClip_Pressed));
+
+	mpBtnSaveSnippet = mpSet->CreateWidgetButton(cVector3f(136, 260, 1), cVector2f(70, 25), _W("Save Snip"), mpLeftPanel);
+	mpBtnSaveSnippet->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+	mpBtnSaveSnippet->SetToolTip(_W("Save currently selected clips as a reusable Scare Snippet (Alt+P)"));
+	mpBtnSaveSnippet->SetToolTipEnabled(true);
+	mpBtnSaveSnippet->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSaveSnippet_Pressed));
+
+	LoadSnippetsLibrary();
 
 	// Sequence Trigger settings box at bottom of Left Column
 	mpSeqSettingsFrame = mpSet->CreateWidgetFrame(cVector3f(8, 294, 1), cVector2f(kLeftW - 16, 152), true, mpLeftPanel);
@@ -488,9 +585,19 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpTimelineCanvas->SetClipActive(true);
 	mpTimelineCanvas->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(Timeline_OnDraw));
 	mpTimelineCanvas->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(Timeline_MouseDown));
+	mpTimelineCanvas->AddCallback(eGuiMessage_MouseDoubleClick, this, kGuiCallback(Timeline_MouseDoubleClick));
 	mpTimelineCanvas->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(Timeline_MouseMove));
 	mpTimelineCanvas->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(Timeline_MouseUp));
 	mpTimelineCanvas->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(Timeline_KeyPress));
+
+	// Inline floating textbox for double-click track renaming directly on track headers
+	mpTxtTrackRename = mpSet->CreateWidgetTextBox(cVector3f(10, 30, 6.0f), cVector2f(94, 20), _W(""), mpTimelineCanvas);
+	mpTxtTrackRename->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
+	mpTxtTrackRename->SetVisible(false);
+	mpTxtTrackRename->SetEnabled(false);
+	mpTxtTrackRename->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(TrackRename_Enter));
+	mpTxtTrackRename->AddCallback(eGuiMessage_LostFocus, this, kGuiCallback(TrackRename_LostFocus));
+	mpTxtTrackRename->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(TrackRename_KeyPress));
 
 	mpVScrollBar = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Vertical, cVector3f(0, 0, 2.5f), cVector2f(kVScrollW, 300), 1000, mpRoot);
 	mpVScrollBar->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(TimelineVScroll_Move));
@@ -611,6 +718,12 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpBtnPickColor = mpSet->CreateWidgetButton(cVector3f(130, 0, 1), cVector2f(kRightW - 140, 24), _W("Pick Color..."), mpRightPanel);
 	mpBtnPickColor->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InspectorColor_Pick));
 
+	mpBtnExportOverlayPack = mpSet->CreateWidgetButton(cVector3f(10, 0, 1), cVector2f(kRightW - 20, 24), _W("Export FC Overlay Assets (.tga + .cfg)"), mpRightPanel);
+	mpBtnExportOverlayPack->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+	mpBtnExportOverlayPack->SetToolTip(_W("Generate ready-to-use 1024x576 .tga overlay textures + insanity_events.cfg block for Full Conversions"));
+	mpBtnExportOverlayPack->SetToolTipEnabled(true);
+	mpBtnExportOverlayPack->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnExportOverlayPack_Pressed));
+
 	mpBtnDupClip = mpSet->CreateWidgetButton(cVector3f(10, 0, 1), cVector2f(114, 24), _W("Duplicate"), mpRightPanel);
 	SetBtnIcon(mpBtnDupClip, "ui_copy");
 	mpBtnDupClip->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDupClip_Pressed));
@@ -652,8 +765,10 @@ void cScriptEventWorkspace::UpdateInnerLayout()
 	mpTopBar->SetSize(cVector2f(vTot.x, kTopBarH));
 	mpTopBarDiv->SetSize(cVector2f(vTot.x, 1.0f));
 
-	mpBtnCopyCall->SetPosition(cVector3f(vTot.x - 96.0f, 6.0f, 1.0f));
-	mpBtnSyncLang->SetPosition(cVector3f(vTot.x - 194.0f, 6.0f, 1.0f));
+	float fCopyX = cMath::Max(vTot.x - 84.0f, (mpBtnStretch ? (mpBtnStretch->GetLocalPosition().x + mpBtnStretch->GetSize().x + 88.0f) : 0.0f));
+	float fSyncX = fCopyX - 86.0f;
+	mpBtnCopyCall->SetPosition(cVector3f(fCopyX, 6.0f, 1.0f));
+	mpBtnSyncLang->SetPosition(cVector3f(fSyncX, 6.0f, 1.0f));
 
 	float fBodyH = vTot.y - kTopBarH;
 	float fCenterW = cMath::Max(200.0f, vTot.x - kLeftW - kRightW);
@@ -666,6 +781,7 @@ void cScriptEventWorkspace::UpdateInnerLayout()
 	float fPalListH = cMath::Max(80.0f, fBodyH - 54.0f - 34.0f - fSeqSetH - 14.0f);
 	mpLstPalette->SetSize(cVector2f(kLeftW - 20.0f, fPalListH));
 	mpBtnAddClip->SetPosition(cVector3f(10.0f, 54.0f + fPalListH + 6.0f, 1.0f));
+	if(mpBtnSaveSnippet) mpBtnSaveSnippet->SetPosition(cVector3f(136.0f, 54.0f + fPalListH + 6.0f, 1.0f));
 	mpSeqSettingsFrame->SetPosition(cVector3f(8.0f, fBodyH - fSeqSetH - 8.0f, 1.0f));
 	mpSeqSettingsFrame->SetSize(cVector2f(kLeftW - 16.0f, fSeqSetH));
 
@@ -713,6 +829,7 @@ void cScriptEventWorkspace::SetVisible(bool abVisible)
 	{
 		StopPlayback();
 		DeactivateLive3DPreview();
+		CloseTimeStretchDialog();
 		mDragMode = eDragMode_None;
 		mlDragClipId = -1;
 		mlDragEnvPtIdx = -1;
@@ -819,6 +936,10 @@ void cScriptEventWorkspace::RefreshAfterProjectLoad()
 	}
 	mlSelectedClipId = -1;
 	msetSelectedClipIds.clear();
+	mlSelectedEnvClipId = -1;
+	mlSelectedEnvPtIdx = -1;
+	msetSelectedLanes.clear();
+	CommitTrackRename(false);
 	mfPlayheadTime = 0.0f;
 	mfScrollTime = 0.0f;
 	mfScrollLaneY = 0.0f;
@@ -897,6 +1018,10 @@ void cScriptEventWorkspace::Undo()
 	}
 	if(pSeq == NULL || pSeq->FindClip(mlSelectedClipId) == NULL)
 		mlSelectedClipId = msetSelectedClipIds.empty() ? -1 : *msetSelectedClipIds.begin();
+	mlSelectedEnvClipId = -1;
+	mlSelectedEnvPtIdx = -1;
+	CommitTrackRename(false);
+	UpdateTimelineScrollbars();
 	RebuildSequenceCombo();
 	SyncSequenceSettingsUI();
 	SyncClipInspectorUI();
@@ -924,6 +1049,10 @@ void cScriptEventWorkspace::Redo()
 	}
 	if(pSeq == NULL || pSeq->FindClip(mlSelectedClipId) == NULL)
 		mlSelectedClipId = msetSelectedClipIds.empty() ? -1 : *msetSelectedClipIds.begin();
+	mlSelectedEnvClipId = -1;
+	mlSelectedEnvPtIdx = -1;
+	CommitTrackRename(false);
+	UpdateTimelineScrollbars();
 	RebuildSequenceCombo();
 	SyncSequenceSettingsUI();
 	SyncClipInspectorUI();
@@ -955,7 +1084,7 @@ void cScriptEventWorkspace::RebuildSequenceCombo()
 	if(mProject.GetSequenceCount() == 0)
 	{
 		mlActiveSeqIdx = -1;
-		mpCmbSeq->SetText(_W("(No events — click + New)"));
+		mpCmbSeq->SetText(_W("(No events - click + New)"));
 	}
 	else
 	{
@@ -971,13 +1100,29 @@ void cScriptEventWorkspace::RebuildPaletteList()
 	mpLstPalette->ClearItems();
 	mvFilteredPaletteTypes.clear();
 
-	static const wchar_t* kTrackTags[4] = { L"[Cam] ", L"[Sfx] ", L"[Txt] ", L"[Wld] " };
+	if(mlPaletteTrackFilter == 5)
+	{
+		for(size_t i = 0; i < mvSnippets.size(); ++i)
+		{
+			tString sTag = mvSnippets[i].mbBuiltIn ? "[Preset] " : "[Saved] ";
+			tString sCnt = " (" + cString::ToString((int)mvSnippets[i].mvClips.size()) + ")";
+			mpLstPalette->AddItem(cString::To16Char(sTag + mvSnippets[i].msName + sCnt));
+		}
+		if(mpBtnAddClip) mpBtnAddClip->SetText(_W("+ Insert Snip"));
+		if(mpLstPalette->GetItemNum() > 0)
+			mpLstPalette->SetSelectedItem(0, false, false);
+		return;
+	}
+
+	if(mpBtnAddClip) mpBtnAddClip->SetText(_W("+ Add Clip"));
+	static const wchar_t* kTrackTags[5] = { L"[Cam] ", L"[Sfx] ", L"[Txt] ", L"[Wld] ", L"[Ovl] " };
 	for(int i = 0; i < (int)eEventClip_LastEnum; ++i)
 	{
 		const cEventClipTypeMeta& meta = cScriptEventProject::GetClipMeta((eEventClipType)i);
 		if(mlPaletteTrackFilter >= 0 && (int)meta.mTrack != mlPaletteTrackFilter)
 			continue;
-		tWString sRow = tWString(kTrackTags[(int)meta.mTrack]) + cString::To16Char(meta.mpLabel);
+		int lTr = cMath::Clamp((int)meta.mTrack, 0, 4);
+		tWString sRow = tWString(kTrackTags[lTr]) + cString::To16Char(meta.mpLabel);
 		mpLstPalette->AddItem(sRow);
 		mvFilteredPaletteTypes.push_back((eEventClipType)i);
 	}
@@ -1114,7 +1259,7 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		mpLblTextCat, mpTxtTextCat, mpLblTextEntry, mpTxtTextEntry, mpLblTextBody, mpTxtTextBody,
 		mpLblVal1, mpTxtVal1, mpLblVal2, mpTxtVal2, mpLblVal3, mpTxtVal3,
 		mpChkFlag1, mpChkFlag2,
-		mpLblColor, mpFrmColorBorder, mpBtnPickColor,
+		mpLblColor, mpFrmColorBorder, mpBtnPickColor, mpBtnExportOverlayPack,
 		mpBtnDupClip, mpBtnDelClip, mpHpsPreviewFrame
 	};
 	for(size_t i = 0; i < sizeof(vAll) / sizeof(vAll[0]); ++i)
@@ -1342,6 +1487,20 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		ShowFlag1(L"Auto restore 1.0 FOV at end", pClip->mbFlag1);
 		break;
 
+	case eEventClip_PlayerMotion:
+		ShowVal1(L"Walk Speed Mul:", pClip->mfVal1);
+		ShowVal2(L"Run Speed Mul:", pClip->mfVal2);
+		ShowFlag1(L"Force player crouching", pClip->mbFlag1);
+		ShowFlag2(L"Auto-restore speed at end", pClip->mbFlag2);
+		break;
+
+	case eEventClip_PostFX:
+		ShowVal1(L"Sepia Color (0-1):", pClip->mfVal1);
+		ShowVal2(L"Radial Blur (0-0.3):", pClip->mfVal2);
+		ShowVal3(L"Image Trail (0-2):", pClip->mfVal3);
+		ShowFlag1(L"Auto-clear FX at clip end", pClip->mbFlag1);
+		break;
+
 	case eEventClip_TeleportPlayer:
 		ShowTarget(L"StartArea:", "PlayerStart");
 		break;
@@ -1402,8 +1561,38 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		ShowVal2(L"Impulse Z (opt):", pClip->mfVal2);
 		break;
 
+	case eEventClip_DoorMotion:
+		ShowTarget(L"Swing Door:", "Entity");
+		ShowVal1(L"Max Angle (deg):", pClip->mfVal1);
+		ShowVal2(L"Push Force:", pClip->mfVal2);
+		ShowVal3(L"Swing Dir (+1/-1):", pClip->mfVal3);
+		ShowFlag1(L"Smooth ease curve (S-curve)", pClip->mbFlag1);
+		ShowFlag2(L"Auto-latch shut when curve hits 0%", pClip->mbFlag2);
+		break;
+
+	case eEventClip_PropImpulse:
+		ShowTarget(L"Prop Entity:", "Entity");
+		ShowVal1(L"Impulse X:", pClip->mfVal1);
+		ShowVal2(L"Impulse Y:", pClip->mfVal2);
+		ShowVal3(L"Impulse Z:", pClip->mfVal3);
+		break;
+
+	case eEventClip_MoveObject:
+		ShowTarget(L"MoveObject:", "Entity");
+		ShowVal1(L"State (0=Close, 1=Open):", pClip->mfVal1);
+		break;
+
+	case eEventClip_EnemyPatrol:
+		ShowTarget(L"Enemy:", "Entity");
+		ShowFile(L"PathNodes (comma-sep):", false, false);
+		ShowVal1(L"Wait per Node (s):", pClip->mfVal1);
+		ShowFlag1(L"Clear existing patrol first", pClip->mbFlag1);
+		ShowFlag2(L"Alert enemy to player pos", pClip->mbFlag2);
+		break;
+
 	case eEventClip_FadeLight:
 		ShowTarget(L"Light:", "Light");
+		mpLblColor->SetText(_W("Light Color:"));
 		ShowW(mpLblColor, 10.0f, y + 4.0f);
 		ShowW(mpFrmColorBorder, 84.0f, y);
 		mpFrmColorSwatch->SetBackGroundColor(cColor(pClip->mColor.r, pClip->mColor.g, pClip->mColor.b, 1.0f));
@@ -1432,6 +1621,93 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		ShowFile(L"AngelScript Call:", false, false);
 		break;
 
+	case eEventClip_OverlayBlackBars:
+		ShowVal1(L"Bar Height (%):", pClip->mfVal1);
+		ShowVal2(L"Fade/Slide In (s):", pClip->mfVal2);
+		ShowVal3(L"Fade/Slide Out (s):", pClip->mfVal3);
+		ShowFlag1(L"Hide crosshair during bars", pClip->mbFlag1);
+		ShowFlag2(L"Vanilla aspect fallback (1.18x)", pClip->mbFlag2);
+		y += 4.0f;
+		ShowW(mpBtnExportOverlayPack, 10.0f, y);
+		y += 28.0f;
+		break;
+
+	case eEventClip_OverlayMask:
+	{
+		mpLblLookTarget->SetText(_W("Mask Style:"));
+		ShowW(mpLblLookTarget, 10.0f, y + 3.0f);
+		ShowW(mpCmbLookTarget, 82.0f, y);
+		mpCmbLookTarget->SetSize(cVector2f(kRightW - 92.0f, 22.0f));
+		mpCmbLookTarget->ClearItems();
+		static const char* kMaskOpts[5] = { "DarkVignette", "Keyhole", "GasMask", "Binoculars", "CustomImage" };
+		int lSelIdx = 0;
+		for(int mi = 0; mi < 5; ++mi)
+		{
+			mpCmbLookTarget->AddItem(cString::To16Char(kMaskOpts[mi]));
+			if(pClip->msTextEntry == kMaskOpts[mi]) lSelIdx = mi;
+		}
+		mpCmbLookTarget->SetSelectedItem(lSelIdx, false, false);
+		y += 28.0f;
+
+		if(pClip->msTextEntry == "CustomImage")
+			ShowFile(L"Image (.png/.tga/.dds):", true, false);
+
+		ShowVal1(L"Opacity (0-1):", pClip->mfVal1);
+		ShowVal2(L"Fade In (s):", pClip->mfVal2);
+		ShowVal3(L"Fade Out (s):", pClip->mfVal3);
+		ShowFlag1(L"Vanilla RadialBlur boost", pClip->mbFlag1);
+		ShowFlag2(L"Auto-clear overlay at end", pClip->mbFlag2);
+		y += 4.0f;
+		ShowW(mpBtnExportOverlayPack, 10.0f, y);
+		y += 28.0f;
+		break;
+	}
+
+	case eEventClip_OverlayBlood:
+	{
+		mpLblLookTarget->SetText(_W("Splatter:"));
+		ShowW(mpLblLookTarget, 10.0f, y + 3.0f);
+		ShowW(mpCmbLookTarget, 82.0f, y);
+		mpCmbLookTarget->SetSize(cVector2f(kRightW - 92.0f, 22.0f));
+		mpCmbLookTarget->ClearItems();
+		static const char* kBloodOpts[3] = { "BloodSplat", "Claws", "Slash" };
+		int lSelIdx = 0;
+		for(int bi = 0; bi < 3; ++bi)
+		{
+			mpCmbLookTarget->AddItem(cString::To16Char(kBloodOpts[bi]));
+			if(pClip->msTextEntry == kBloodOpts[bi]) lSelIdx = bi;
+		}
+		mpCmbLookTarget->SetSelectedItem(lSelIdx, false, false);
+		y += 28.0f;
+
+		ShowVal1(L"Damage (0=Visual):", pClip->mfVal1);
+		ShowVal2(L"Flash Opacity:", pClip->mfVal2);
+		ShowFlag1(L"Spin player head on hit", pClip->mbFlag1);
+		ShowFlag2(L"Lethal (can kill player)", pClip->mbFlag2);
+		break;
+	}
+
+	case eEventClip_OverlayFlash:
+		ShowVal1(L"Fade In (s):", pClip->mfVal1);
+		ShowVal2(L"Peak Hold (s):", pClip->mfVal2);
+		ShowVal3(L"Fade Out (s):", pClip->mfVal3);
+		ShowFlag1(L"Emotion Flash (.lang text+snd)", pClip->mbFlag1);
+		if(pClip->mbFlag1)
+		{
+			ShowFile(L"Sound (.snt):", true, true);
+			ShowLangFields();
+		}
+		else
+		{
+			mpLblColor->SetText(_W("Tint Color:"));
+			ShowW(mpLblColor, 10.0f, y + 4.0f);
+			ShowW(mpFrmColorBorder, 84.0f, y);
+			mpFrmColorSwatch->SetBackGroundColor(cColor(pClip->mColor.r, pClip->mColor.g, pClip->mColor.b, 1.0f));
+			ShowW(mpBtnPickColor, 132.0f, y);
+			y += 30.0f;
+		}
+		break;
+
 	default:
 		break;
 	}
@@ -1449,6 +1725,12 @@ void cScriptEventWorkspace::CommitInspectorChanges(bool abPushUndo)
 	if(mbSyncingUI) return;
 	cScriptEventClip* pClip = GetSelectedClip();
 	if(pClip == NULL) return;
+	if(IsLaneLocked(pClip->mlLane))
+	{
+		ShowToast("Track is locked (Alt+L to unlock)");
+		SyncClipInspectorUI();
+		return;
+	}
 
 	cScriptEventClip next = *pClip;
 	next.msLabel = cString::To8Char(mpTxtClipLabel->GetText());
@@ -1489,9 +1771,72 @@ void cScriptEventWorkspace::CommitInspectorChanges(bool abPushUndo)
 	if(abPushUndo) PushUndo();
 	bool bVolChanged = (next.mType == eEventClip_PlayGuiSound || next.mType == eEventClip_PlayMusic) &&
 					   cMath::Abs(next.mfVal1 - pClip->mfVal1) > 0.001f;
+	bool bFadeInChanged = (next.mType == eEventClip_PlaySound && cMath::Abs(next.mfVal1 - pClip->mfVal1) > 0.001f) ||
+						  (next.mType == eEventClip_PlayMusic && cMath::Abs(next.mfVal3 - pClip->mfVal3) > 0.001f);
+	bool bDurChanged = cScriptEventProject::GetClipMeta(next.mType).mbHasDuration &&
+					   cMath::Abs(next.mfDuration - pClip->mfDuration) > 0.001f;
+	float fOrigDurForEnv = pClip->mfDuration;
+	std::vector<cAudioEnvPoint> vOrigEnvForDur = pClip->mvEnvPoints;
 	bool bFileChanged = (next.msFile != pClip->msFile);
+	bool bSubChanged = (next.mType == eEventClip_Subtitle || next.mType == eEventClip_VoiceLine ||
+						(next.mType == eEventClip_OverlayFlash && next.mbFlag1)) &&
+					   (next.msTextCat != pClip->msTextCat || next.msTextEntry != pClip->msTextEntry || next.msTextBody != pClip->msTextBody);
 	*pClip = next;
 	pClip->EnsureDefaultEnvelope();
+
+	// Keep existing automation points anchored at their real timestamps when Duration is edited in Inspector!
+	if(bDurChanged && pClip->HasAutomationCurve() && vOrigEnvForDur.size() >= 2)
+	{
+		bool bSmooth = pClip->UsesSmoothEnvelope();
+		std::vector<cAudioEnvPoint> vRemapped;
+		auto EvalOrig = [&](float u) -> float
+		{
+			u = cMath::Clamp(u, 0.0f, 1.0f);
+			if(u <= vOrigEnvForDur.front().mfNormTime) return vOrigEnvForDur.front().mfValue;
+			for(size_t i = 0; i + 1 < vOrigEnvForDur.size(); ++i)
+			{
+				const cAudioEnvPoint& a = vOrigEnvForDur[i];
+				const cAudioEnvPoint& b = vOrigEnvForDur[i + 1];
+				if(u <= b.mfNormTime || i + 2 == vOrigEnvForDur.size())
+				{
+					float span = b.mfNormTime - a.mfNormTime;
+					float f = (span > 0.0001f) ? cMath::Clamp((u - a.mfNormTime) / span, 0.0f, 1.0f) : 1.0f;
+					if(bSmooth) f = f * f * (3.0f - 2.0f * f);
+					return a.mfValue + (b.mfValue - a.mfValue) * f;
+				}
+			}
+			return vOrigEnvForDur.back().mfValue;
+		};
+		vRemapped.push_back(cAudioEnvPoint(0.0f, vOrigEnvForDur.front().mfValue));
+		if(pClip->mfDuration > fOrigDurForEnv)
+		{
+			for(size_t i = 1; i < vOrigEnvForDur.size(); ++i)
+			{
+				float fSec = vOrigEnvForDur[i].mfNormTime * fOrigDurForEnv;
+				float fNewN = cMath::Clamp(fSec / pClip->mfDuration, 0.001f, 0.999f);
+				if(i + 1 == vOrigEnvForDur.size() && vRemapped.size() >= 2 &&
+				   cMath::Abs(vOrigEnvForDur[i].mfValue - vRemapped.back().mfValue) < 0.001f)
+					continue;
+				vRemapped.push_back(cAudioEnvPoint(fNewN, vOrigEnvForDur[i].mfValue));
+			}
+			vRemapped.push_back(cAudioEnvPoint(1.0f, vOrigEnvForDur.back().mfValue));
+		}
+		else
+		{
+			for(size_t i = 1; i + 1 < vOrigEnvForDur.size(); ++i)
+			{
+				float fSec = vOrigEnvForDur[i].mfNormTime * fOrigDurForEnv;
+				if(fSec < pClip->mfDuration - 0.02f)
+					vRemapped.push_back(cAudioEnvPoint(cMath::Clamp(fSec / pClip->mfDuration, 0.001f, 0.995f), vOrigEnvForDur[i].mfValue));
+			}
+			vRemapped.push_back(cAudioEnvPoint(1.0f, EvalOrig(pClip->mfDuration / cMath::Max(0.01f, fOrigDurForEnv))));
+		}
+		if(vRemapped.size() >= 2) pClip->mvEnvPoints = vRemapped;
+	}
+
+	// Live-mirror subtitle edits straight into the Lang Editor tab!
+	if(bSubChanged)
+		PushSubtitlesToLangEditor(false, false);
 
 	// If user manually typed a new audio file, auto-size clip to its exact real audio duration!
 	if(bFileChanged && pClip->IsAudioClip())
@@ -1510,6 +1855,30 @@ void cScriptEventWorkspace::CommitInspectorChanges(bool abPushUndo)
 				pClip->mvEnvPoints[i].mfValue = cMath::Clamp(pClip->mvEnvPoints[i].mfValue * (fNewPeak / fOldPeak), 0.0f, 1.0f);
 			else
 				pClip->mvEnvPoints[i].mfValue = fNewPeak;
+		}
+	}
+
+	// If user manually typed a new Fade In / Fade Time in Inspector, reflect it directly on the automation envelope!
+	if(bFadeInChanged && pClip->mvEnvPoints.size() >= 2)
+	{
+		float fDur = cMath::Max(0.25f, pClip->mfDuration);
+		float fFadeSec = (pClip->mType == eEventClip_PlaySound) ? cMath::Max(0.0f, pClip->mfVal1) : cMath::Max(0.0f, pClip->mfVal3);
+		float fPeak = 0.85f;
+		for(size_t i = 0; i < pClip->mvEnvPoints.size(); ++i)
+			if(pClip->mvEnvPoints[i].mfValue > fPeak) fPeak = pClip->mvEnvPoints[i].mfValue;
+		if(fFadeSec > 0.02f)
+		{
+			float fInN = cMath::Clamp(fFadeSec / fDur, 0.02f, 0.48f);
+			if(pClip->mvEnvPoints.size() >= 3)
+				fInN = cMath::Min(fInN, cMath::Max(0.02f, pClip->mvEnvPoints[2].mfNormTime - 0.02f));
+			pClip->mvEnvPoints[0].mfNormTime = 0.0f;
+			pClip->mvEnvPoints[0].mfValue = 0.0f;
+			pClip->mvEnvPoints[1].mfNormTime = fInN;
+			pClip->mvEnvPoints[1].mfValue = fPeak;
+		}
+		else
+		{
+			pClip->mvEnvPoints[0].mfValue = pClip->mvEnvPoints[1].mfValue;
 		}
 	}
 
@@ -1576,9 +1945,24 @@ float cScriptEventWorkspace::ApplyMagneticSnap(float afTime, float afClipDur, co
 	TryAnchor(mfPlayheadTime, 0.0f);
 	if(afClipDur > 0.05f) TryAnchor(mfPlayheadTime, afClipDur);
 
-	// Snap to start or end edge of any other clip on the timeline!
+	// Snap to start or end edge of any other clip & Cue Markers on the timeline!
 	if(const cScriptEventSequence* pSeq = GetActiveSequence())
 	{
+		for(size_t m = 0; m < pSeq->mvMarkers.size(); ++m)
+		{
+			TryAnchor(pSeq->mvMarkers[m].mfTime, 0.0f);
+			if(afClipDur > 0.05f) TryAnchor(pSeq->mvMarkers[m].mfTime, afClipDur);
+		}
+		if(pSeq->mbLoopRegionEnabled)
+		{
+			TryAnchor(pSeq->mfLoopInTime, 0.0f);
+			TryAnchor(pSeq->mfLoopOutTime, 0.0f);
+			if(afClipDur > 0.05f)
+			{
+				TryAnchor(pSeq->mfLoopInTime, afClipDur);
+				TryAnchor(pSeq->mfLoopOutTime, afClipDur);
+			}
+		}
 		for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
 		{
 			const cScriptEventClip& ex = pSeq->mvClips[i];
@@ -1632,6 +2016,11 @@ void cScriptEventWorkspace::SplitSelectedClipAtPlayhead()
 		}
 	}
 	if(pClip == NULL) return;
+	if(IsLaneLocked(pClip->mlLane))
+	{
+		ShowToast("Track is locked (Alt+L to unlock)");
+		return;
+	}
 	if(!cScriptEventProject::GetClipMeta(pClip->mType).mbHasDuration) return;
 
 	float fCut = mfPlayheadTime;
@@ -1646,10 +2035,11 @@ void cScriptEventWorkspace::SplitSelectedClipAtPlayhead()
 	float fRightDur = fOrigDur - fLeftDur;
 	float fCutNorm = cMath::Clamp(fLeftDur / cMath::Max(0.1f, fOrigDur), 0.02f, 0.98f);
 
-	// Split audio automation envelope smoothly at the cut point!
-	if(pClip->IsAudioClip() && pClip->mvEnvPoints.size() >= 2)
+	// Split automation envelope smoothly at the cut point for ALL automated clip types!
+	if(pClip->HasAutomationCurve() && pClip->mvEnvPoints.size() >= 2)
 	{
-		float fCutVal = pClip->EvaluateEnvelope(fCutNorm);
+		bool bSmooth = pClip->UsesSmoothEnvelope();
+		float fCutVal = pClip->EvaluateEnvelope(fCutNorm, bSmooth);
 		std::vector<cAudioEnvPoint> vLeft, vRight;
 		for(size_t i = 0; i < pClip->mvEnvPoints.size(); ++i)
 		{
@@ -1695,7 +2085,25 @@ void cScriptEventWorkspace::NudgeSelectedClips(float afDeltaSec, int alDeltaLane
 	if(mlSelectedClipId >= 0) setMove.insert(mlSelectedClipId);
 	if(setMove.empty()) return;
 
-	// Verify all moved clips remain in valid bounds & don't overlap any unselected clip
+	// Include any linked clip partners and filter out clips on locked tracks
+	std::set<int> setExpanded;
+	pSeq->CollectLinkedClipIds(setMove, setExpanded);
+	setMove.clear();
+	for(std::set<int>::const_iterator it = setExpanded.begin(); it != setExpanded.end(); ++it)
+	{
+		if(const cScriptEventClip* pC = pSeq->FindClip(*it))
+		{
+			if(!IsLaneLocked(pC->mlLane))
+				setMove.insert(*it);
+		}
+	}
+	if(setMove.empty())
+	{
+		ShowToast("Track is locked (Alt+L to unlock)");
+		return;
+	}
+
+	// Verify all moved clips remain in valid bounds, unlocked lanes & don't overlap any unselected clip
 	for(std::set<int>::iterator it = setMove.begin(); it != setMove.end(); ++it)
 	{
 		const cScriptEventClip* pC = pSeq->FindClip(*it);
@@ -1703,6 +2111,7 @@ void cScriptEventWorkspace::NudgeSelectedClips(float afDeltaSec, int alDeltaLane
 		float fNewT = pC->mfStartTime + afDeltaSec;
 		int lNewL = pC->mlLane + alDeltaLane;
 		if(fNewT < -0.0001f || lNewL < 0 || lNewL >= kEventTimelineLaneCount) return;
+		if(IsLaneLocked(lNewL)) return;
 
 		float fA0 = cMath::Max(0.0f, fNewT);
 		float fA1 = fA0 + cScriptEventSequence::GetCollisionDuration(*pC);
@@ -1730,16 +2139,756 @@ void cScriptEventWorkspace::NudgeSelectedClips(float afDeltaSec, int alDeltaLane
 	NotifyProjectModified();
 }
 
+float cScriptEventWorkspace::GetLaneHeight(int alLane) const
+{
+	if(alLane < 0 || alLane >= kEventTimelineLaneCount) return kEventDefaultLaneH;
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL) return kEventDefaultLaneH;
+	if(pSeq->IsLaneHiddenByCollapse(alLane)) return 0.0f;
+	return cMath::Clamp(pSeq->mvTracks[alLane].mfHeight, kEventMinLaneH, kEventMaxLaneH);
+}
+
+float cScriptEventWorkspace::GetLaneStride(int alLane) const
+{
+	float fH = GetLaneHeight(alLane);
+	return (fH > 0.0f) ? (fH + kLaneGap) : 0.0f;
+}
+
+float cScriptEventWorkspace::GetTotalLanesHeight() const
+{
+	float fSum = 0.0f;
+	for(int i = 0; i < kEventTimelineLaneCount; ++i)
+		fSum += GetLaneStride(i);
+	return fSum;
+}
+
 float cScriptEventWorkspace::LaneToCanvasY(int alLane) const
 {
-	return kRulerH + (float)alLane * kLaneStride - mfScrollLaneY;
+	int lClamped = cMath::Clamp(alLane, 0, kEventTimelineLaneCount - 1);
+	float fAcc = 0.0f;
+	for(int i = 0; i < lClamped; ++i)
+		fAcc += GetLaneStride(i);
+	return kRulerH + fAcc - mfScrollLaneY;
 }
 
 int cScriptEventWorkspace::CanvasYToLane(float afLocalY) const
 {
 	float fContentY = (afLocalY - kRulerH) + mfScrollLaneY;
-	int lLane = (int)floorf(fContentY / kLaneStride);
-	return cMath::Clamp(lLane, 0, kEventTimelineLaneCount - 1);
+	if(fContentY <= 0.0f) return 0;
+	float fAcc = 0.0f;
+	int lLastVisible = 0;
+	for(int i = 0; i < kEventTimelineLaneCount; ++i)
+	{
+		float fSt = GetLaneStride(i);
+		if(fSt <= 0.0f) continue;
+		lLastVisible = i;
+		if(fContentY < fAcc + fSt)
+			return i;
+		fAcc += fSt;
+	}
+	return lLastVisible;
+}
+
+int cScriptEventWorkspace::HitTestLaneDivider(const cVector2f& avLocal) const
+{
+	if(avLocal.x < 0.0f || avLocal.x > kLaneHeaderW + 10.0f || avLocal.y < kRulerH)
+		return -1;
+
+	float fAcc = kRulerH - mfScrollLaneY;
+	for(int i = 0; i < kEventTimelineLaneCount; ++i)
+	{
+		float fSt = GetLaneStride(i);
+		if(fSt <= 0.0f) continue;
+		float fBottomY = fAcc + fSt - 1.0f;
+		if(cMath::Abs(avLocal.y - fBottomY) <= 4.5f)
+			return i;
+		fAcc += fSt;
+	}
+	return -1;
+}
+
+void cScriptEventWorkspace::BeginTrackRename(int alLane)
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || mpTxtTrackRename == NULL || alLane < 0 || alLane >= kEventTimelineLaneCount) return;
+	if(pSeq->IsLaneHiddenByCollapse(alLane)) return;
+
+	mDragMode = eDragMode_None;
+	mlRenamingMarkerId = -1;
+	mlRenamingLane = alLane;
+	float fY = LaneToCanvasY(alLane);
+	float fH = GetLaneHeight(alLane);
+	bool bSub = (pSeq->mvTracks[alLane].mlParentLane >= 0);
+	float fX = bSub ? 22.0f : 10.0f;
+	float fBoxW = cMath::Max(48.0f, kLaneHeaderW - fX - 24.0f);
+	float fBoxY = fY + cMath::Max(2.0f, (fH - 20.0f) * 0.5f);
+
+	mpTxtTrackRename->SetPosition(cVector3f(fX, fBoxY, 6.0f));
+	mpTxtTrackRename->SetSize(cVector2f(fBoxW, 20.0f));
+	mpTxtTrackRename->SetText(cString::To16Char(pSeq->mvTracks[alLane].msName));
+	mpTxtTrackRename->SetVisible(true);
+	mpTxtTrackRename->SetEnabled(true);
+	if(mpSet) mpSet->SetFocusedWidget(mpTxtTrackRename);
+}
+
+void cScriptEventWorkspace::BeginMarkerRename(int alMarkerId)
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || mpTxtTrackRename == NULL) return;
+	cEventCueMarker* pMk = pSeq->FindMarker(alMarkerId);
+	if(pMk == NULL) return;
+
+	mDragMode = eDragMode_None;
+	mlRenamingLane = -1;
+	mlRenamingMarkerId = alMarkerId;
+	float fX = cMath::Clamp(TimeToCanvasX(pMk->mfTime), kLaneHeaderW + 2.0f, mpTimelineCanvas->GetSize().x - 104.0f);
+	mpTxtTrackRename->SetPosition(cVector3f(fX, 3.0f, 6.0f));
+	mpTxtTrackRename->SetSize(cVector2f(100.0f, 20.0f));
+	mpTxtTrackRename->SetText(cString::To16Char(pMk->msLabel));
+	mpTxtTrackRename->SetVisible(true);
+	mpTxtTrackRename->SetEnabled(true);
+	if(mpSet) mpSet->SetFocusedWidget(mpTxtTrackRename);
+}
+
+void cScriptEventWorkspace::CommitTrackRename(bool abSave)
+{
+	if(mlRenamingMarkerId >= 0 && mpTxtTrackRename != NULL)
+	{
+		int lMkId = mlRenamingMarkerId;
+		mlRenamingMarkerId = -1;
+		if(abSave)
+		{
+			if(cScriptEventSequence* pSeq = GetActiveSequence())
+			{
+				if(cEventCueMarker* pMk = pSeq->FindMarker(lMkId))
+				{
+					tString sNew = cString::To8Char(mpTxtTrackRename->GetText());
+					while(!sNew.empty() && (sNew[0] == ' ' || sNew[0] == '\t')) sNew.erase(0, 1);
+					while(!sNew.empty() && (sNew[sNew.size() - 1] == ' ' || sNew[sNew.size() - 1] == '\t')) sNew.erase(sNew.size() - 1);
+					if(!sNew.empty() && sNew != pMk->msLabel)
+					{
+						PushUndo();
+						pMk->msLabel = sNew;
+						NotifyProjectModified();
+					}
+				}
+			}
+		}
+		mpTxtTrackRename->SetVisible(false);
+		mpTxtTrackRename->SetEnabled(false);
+		FocusTimeline();
+		return;
+	}
+
+	if(mlRenamingLane < 0 || mpTxtTrackRename == NULL) return;
+	int lLane = mlRenamingLane;
+	mlRenamingLane = -1;
+
+	if(abSave)
+	{
+		if(cScriptEventSequence* pSeq = GetActiveSequence())
+		{
+			if(lLane >= 0 && lLane < kEventTimelineLaneCount)
+			{
+				tString sNew = cString::To8Char(mpTxtTrackRename->GetText());
+				// Trim whitespace
+				while(!sNew.empty() && (sNew[0] == ' ' || sNew[0] == '\t')) sNew.erase(0, 1);
+				while(!sNew.empty() && (sNew[sNew.size() - 1] == ' ' || sNew[sNew.size() - 1] == '\t')) sNew.erase(sNew.size() - 1);
+				if(sNew != pSeq->mvTracks[lLane].msName)
+				{
+					PushUndo();
+					pSeq->mvTracks[lLane].msName = sNew;
+					NotifyProjectModified();
+				}
+			}
+		}
+	}
+
+	mpTxtTrackRename->SetVisible(false);
+	mpTxtTrackRename->SetEnabled(false);
+	FocusTimeline();
+}
+
+void cScriptEventWorkspace::OpenTrackColorPicker(int alLane)
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || mpSet == NULL || alLane < 0 || alLane >= kEventTimelineLaneCount) return;
+
+	mlColorPickLane = alLane;
+	if(pSeq->mvTracks[alLane].mbHasColor)
+		mTrackPickerColor = pSeq->mvTracks[alLane].mColor;
+	else
+		mTrackPickerColor = cColor(0.28f, 0.72f, 0.96f, 1.0f);
+	mTrackPickerColor.a = 1.0f;
+
+	cVector2f vScreen = mpSet->GetVirtualSize();
+	cVector3f vPop(cMath::Min(kLeftW + kLaneHeaderW + 12.0f, cMath::Max(16.0f, vScreen.x - 420.0f)), 140.0f, 40.0f);
+	mpSet->CreatePopUpColorPicker(&mTrackPickerColor, vPop, this, kGuiCallback(TrackColor_Callback));
+}
+
+void cScriptEventWorkspace::GroupSelectedLanes()
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || msetSelectedLanes.size() < 2) return;
+	PushUndo();
+	int lLeader = pSeq->GroupLanes(msetSelectedLanes);
+	if(lLeader >= 0)
+	{
+		UpdateTimelineScrollbars();
+		NotifyProjectModified();
+	}
+}
+
+void cScriptEventWorkspace::UngroupSelectedLanes()
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || msetSelectedLanes.empty()) return;
+	PushUndo();
+	pSeq->UngroupLanes(msetSelectedLanes);
+	UpdateTimelineScrollbars();
+	NotifyProjectModified();
+}
+
+void cScriptEventWorkspace::ShowToast(const tString& asMsg, float afDuration)
+{
+	msEnvToastText = asMsg;
+	mfEnvToastTimer = afDuration;
+}
+
+bool cScriptEventWorkspace::IsLaneAudible(int alLane) const
+{
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(alLane < 0 || alLane >= kEventTimelineLaneCount) return false;
+	if(pSeq && pSeq->IsLaneEffectivelyMuted(alLane, msetMutedLanes)) return false;
+	if(!msetSoloLanes.empty())
+	{
+		if(msetSoloLanes.count(alLane) > 0) return true;
+		if(pSeq)
+		{
+			int lPar = pSeq->mvTracks[alLane].mlParentLane;
+			if(lPar >= 0 && msetSoloLanes.count(lPar) > 0) return true;
+		}
+		return false;
+	}
+	return true;
+}
+
+bool cScriptEventWorkspace::IsLaneLocked(int alLane) const
+{
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || alLane < 0 || alLane >= kEventTimelineLaneCount) return false;
+	if(pSeq->mvTracks[alLane].mbLocked) return true;
+	int lPar = pSeq->mvTracks[alLane].mlParentLane;
+	if(lPar >= 0 && lPar < kEventTimelineLaneCount && lPar != alLane && pSeq->mvTracks[lPar].mbLocked)
+		return true;
+	return false;
+}
+
+void cScriptEventWorkspace::ToggleSoloActiveLane()
+{
+	int lLane = mlLastClickedLane;
+	if(lLane < 0)
+	{
+		if(const cScriptEventClip* pC = GetSelectedClip()) lLane = pC->mlLane;
+	}
+	if(lLane < 0 || lLane >= kEventTimelineLaneCount) return;
+	if(msetSoloLanes.count(lLane) > 0) { msetSoloLanes.erase(lLane); ShowToast("Unsoloed Track " + cString::ToString(lLane + 1)); }
+	else { msetSoloLanes.insert(lLane); ShowToast("Soloed Track " + cString::ToString(lLane + 1)); }
+}
+
+void cScriptEventWorkspace::ToggleLockActiveLane()
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL) return;
+	int lLane = mlLastClickedLane;
+	if(lLane < 0)
+	{
+		if(const cScriptEventClip* pC = GetSelectedClip()) lLane = pC->mlLane;
+	}
+	if(lLane < 0 || lLane >= kEventTimelineLaneCount) return;
+	PushUndo();
+	pSeq->mvTracks[lLane].mbLocked = !pSeq->mvTracks[lLane].mbLocked;
+	ShowToast(pSeq->mvTracks[lLane].mbLocked ? ("Locked Track " + cString::ToString(lLane + 1)) : ("Unlocked Track " + cString::ToString(lLane + 1)));
+	NotifyProjectModified();
+}
+
+void cScriptEventWorkspace::ToggleLinkSelectedClips()
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL) return;
+	std::set<int> setIds = msetSelectedClipIds;
+	if(mlSelectedClipId >= 0) setIds.insert(mlSelectedClipId);
+	if(setIds.empty()) { ShowToast("Select 2+ clips (Shift+Click) to link"); return; }
+
+	PushUndo();
+	int lRes = pSeq->ToggleLinkClips(setIds);
+	if(lRes > 0)
+		ShowToast("Linked " + cString::ToString((int)setIds.size()) + " clips [L" + cString::ToString(lRes) + "]");
+	else if(lRes == 0)
+		ShowToast("Unlinked selected clips");
+	else
+		ShowToast("Select 2+ clips to link together");
+	NotifyProjectModified();
+}
+
+void cScriptEventWorkspace::AddMarkerAtPlayhead()
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL)
+	{
+		mlActiveSeqIdx = mProject.AddSequence("NewEvent");
+		RebuildSequenceCombo();
+		SyncSequenceSettingsUI();
+		pSeq = GetActiveSequence();
+	}
+	if(pSeq == NULL) return;
+	PushUndo();
+	float fT = SnapTime(mfPlayheadTime);
+	cEventCueMarker* pMk = pSeq->AddMarker(fT);
+	if(pMk)
+		ShowToast("Added Marker '" + pMk->msLabel + "' @ " + cString::To8Char(FormatFloatCompactW(fT)) + "s");
+	NotifyProjectModified();
+}
+
+void cScriptEventWorkspace::JumpToAdjacentMarker(int alDir)
+{
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || pSeq->mvMarkers.empty()) { ShowToast("No Cue Markers yet (press M to add)"); return; }
+
+	float fBest = -1.0f;
+	for(size_t i = 0; i < pSeq->mvMarkers.size(); ++i)
+	{
+		float mt = pSeq->mvMarkers[i].mfTime;
+		if(alDir > 0 && mt > mfPlayheadTime + 0.01f)
+		{
+			if(fBest < 0.0f || mt < fBest) fBest = mt;
+		}
+		else if(alDir < 0 && mt < mfPlayheadTime - 0.01f)
+		{
+			if(fBest < 0.0f || mt > fBest) fBest = mt;
+		}
+	}
+	if(fBest >= 0.0f)
+	{
+		StopPlayback();
+		mfPlayheadTime = fBest;
+		UpdateTimecodeLabel();
+	}
+}
+
+void cScriptEventWorkspace::SetLoopRegionBound(bool abIsOut)
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL) return;
+	PushUndo();
+	float fT = SnapTime(mfPlayheadTime);
+	pSeq->mbLoopRegionEnabled = true;
+	mbLoopPlayback = true;
+	if(mpBtnLoop) mpBtnLoop->SetPressed(true, false);
+	if(!abIsOut)
+	{
+		pSeq->mfLoopInTime = fT;
+		if(pSeq->mfLoopOutTime <= pSeq->mfLoopInTime + 0.25f)
+			pSeq->mfLoopOutTime = pSeq->mfLoopInTime + 2.0f;
+		ShowToast("Loop In @ " + cString::To8Char(FormatFloatCompactW(fT)) + "s");
+	}
+	else
+	{
+		pSeq->mfLoopOutTime = cMath::Max(0.25f, fT);
+		if(pSeq->mfLoopInTime >= pSeq->mfLoopOutTime - 0.25f)
+			pSeq->mfLoopInTime = cMath::Max(0.0f, pSeq->mfLoopOutTime - 2.0f);
+		ShowToast("Loop Out @ " + cString::To8Char(FormatFloatCompactW(pSeq->mfLoopOutTime)) + "s");
+	}
+	NotifyProjectModified();
+}
+
+int cScriptEventWorkspace::HitTestMarkerOnRuler(const cVector2f& avLocal) const
+{
+	if(avLocal.y > kRulerH + 2.0f || avLocal.x < kLaneHeaderW) return -1;
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL) return -1;
+	for(int i = (int)pSeq->mvMarkers.size() - 1; i >= 0; --i)
+	{
+		float fMX = TimeToCanvasX(pSeq->mvMarkers[i].mfTime);
+		if(avLocal.x >= fMX - 6.0f && avLocal.x <= fMX + 58.0f && avLocal.y >= 10.0f && avLocal.y <= kRulerH + 1.0f)
+			return pSeq->mvMarkers[i].mlId;
+	}
+	return -1;
+}
+
+int cScriptEventWorkspace::HitTestLoopHandleOnRuler(const cVector2f& avLocal) const
+{
+	if(avLocal.y > 12.0f || avLocal.x < kLaneHeaderW) return 0;
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || !pSeq->mbLoopRegionEnabled) return 0;
+	float fInX = TimeToCanvasX(pSeq->mfLoopInTime);
+	float fOutX = TimeToCanvasX(pSeq->mfLoopOutTime);
+	if(fabsf(avLocal.x - fInX) <= 8.0f) return 1;
+	if(fabsf(avLocal.x - fOutX) <= 8.0f) return 2;
+	return 0;
+}
+
+void cScriptEventWorkspace::ApplyRippleShiftAfter(int alLane, float afAfterTime, float afDeltaSec, const std::set<int>& asetIgnoreIds)
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || cMath::Abs(afDeltaSec) < 0.0005f) return;
+	for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+	{
+		cScriptEventClip& cl = pSeq->mvClips[i];
+		if(asetIgnoreIds.count(cl.mlId) > 0) continue;
+		if(alLane >= 0 && cl.mlLane != alLane) continue;
+		if(IsLaneLocked(cl.mlLane)) continue;
+		if(cl.mfStartTime >= afAfterTime - 0.005f)
+			cl.mfStartTime = cMath::Max(0.0f, cl.mfStartTime + afDeltaSec);
+	}
+	pSeq->ResolveAllOverlaps();
+	pSeq->RecalcLength();
+}
+
+void cScriptEventWorkspace::ApplyTimeStretch(float afFactor)
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || afFactor < 0.1f || afFactor > 10.0f || cMath::Abs(afFactor - 1.0f) < 0.001f) return;
+
+	std::set<int> setTargets = msetSelectedClipIds;
+	if(mlSelectedClipId >= 0) setTargets.insert(mlSelectedClipId);
+	bool bWholeSeq = setTargets.empty();
+	if(bWholeSeq)
+	{
+		for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+			if(!IsLaneLocked(pSeq->mvClips[i].mlLane))
+				setTargets.insert(pSeq->mvClips[i].mlId);
+	}
+	if(setTargets.empty()) return;
+
+	float fAnchorT = 1e9f;
+	for(std::set<int>::iterator it = setTargets.begin(); it != setTargets.end(); ++it)
+	{
+		if(const cScriptEventClip* pC = pSeq->FindClip(*it))
+			if(!IsLaneLocked(pC->mlLane) && pC->mfStartTime < fAnchorT)
+				fAnchorT = pC->mfStartTime;
+	}
+	if(fAnchorT > 1e8f) return;
+
+	PushUndo();
+	for(std::set<int>::iterator it = setTargets.begin(); it != setTargets.end(); ++it)
+	{
+		cScriptEventClip* pC = pSeq->FindClip(*it);
+		if(pC == NULL || IsLaneLocked(pC->mlLane)) continue;
+		pC->mfStartTime = cMath::Max(0.0f, fAnchorT + (pC->mfStartTime - fAnchorT) * afFactor);
+		if(cScriptEventProject::GetClipMeta(pC->mType).mbHasDuration && !pC->IsAudioClip())
+			pC->mfDuration = cMath::Max(0.25f, pC->mfDuration * afFactor);
+	}
+	// Resolve any accidental overlaps created by stretching non-contiguous clips
+	for(std::set<int>::iterator it = setTargets.begin(); it != setTargets.end(); ++it)
+	{
+		cScriptEventClip* pC = pSeq->FindClip(*it);
+		if(pC == NULL || IsLaneLocked(pC->mlLane)) continue;
+		float fEffDur = cScriptEventSequence::GetCollisionDuration(*pC);
+		if(pSeq->HasOverlap(pC->mlLane, pC->mfStartTime, fEffDur, pC->mlId))
+			pC->mlLane = pSeq->FindFreeLane(pC->mlLane, pC->mfStartTime, fEffDur, pC->mlId);
+	}
+	if(bWholeSeq)
+	{
+		for(size_t m = 0; m < pSeq->mvMarkers.size(); ++m)
+			pSeq->mvMarkers[m].mfTime = cMath::Max(0.0f, fAnchorT + (pSeq->mvMarkers[m].mfTime - fAnchorT) * afFactor);
+	}
+	pSeq->ResolveAllOverlaps();
+	pSeq->RecalcLength();
+	SyncClipInspectorUI();
+	NotifyProjectModified();
+
+	char buf[64];
+	snprintf(buf, sizeof(buf), "Stretched %d clip(s) by %.2fx", (int)setTargets.size(), afFactor);
+	ShowToast(buf);
+}
+
+void cScriptEventWorkspace::OpenTimeStretchDialog()
+{
+	if(mpSet == NULL) return;
+	CloseTimeStretchDialog();
+
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	cVector2f vScr = mpSet->GetVirtualSize();
+	cVector2f vSz(356.0f, 178.0f);
+	mpStretchWindow = mpSet->CreateWidgetWindow(eWidgetWindowButtonFlag_ButtonClose,
+		cVector3f((vScr.x - vSz.x) * 0.5f, (vScr.y - vSz.y) * 0.5f, 80.0f), vSz, _W("Time-Stretch Timing"));
+	mpStretchWindow->AddCallback(eGuiMessage_WindowClose, this, kGuiCallback(StretchModal_Close));
+
+	std::set<int> setSel = msetSelectedClipIds;
+	if(mlSelectedClipId >= 0) setSel.insert(mlSelectedClipId);
+	tWString sScope = setSel.empty()
+		? _W("Scale timing of ENTIRE active sequence (unlocked tracks):")
+		: (_W("Scale timing of ") + cString::ToStringW((int)setSel.size()) + _W(" selected clip(s):"));
+
+	mpLblStretchInfo = mpSet->CreateWidgetLabel(cVector3f(14, 34, 1), cVector2f(vSz.x - 28, 18), sScope, mpStretchWindow);
+	mpLblStretchInfo->SetDefaultFontColor(pal.mTextPrimary);
+
+	static const wchar_t* kChipLbls[5] = { L"0.75x", L"0.85x", L"1.15x", L"1.25x", L"1.50x" };
+	for(int i = 0; i < 5; ++i)
+	{
+		mvBtnStretchChip[i] = mpSet->CreateWidgetButton(cVector3f(14.0f + i * 66.0f, 60.0f, 1.0f), cVector2f(62.0f, 25.0f), kChipLbls[i], mpStretchWindow);
+		mvBtnStretchChip[i]->SetUserValue(i);
+		mvBtnStretchChip[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(StretchModal_BtnPressed));
+	}
+
+	cWidgetLabel* pLblCust = mpSet->CreateWidgetLabel(cVector3f(14, 98, 1), cVector2f(130, 18), _W("Custom Speed Factor:"), mpStretchWindow);
+	pLblCust->SetDefaultFontColor(pal.mTextMuted);
+	mpTxtStretchFactor = mpSet->CreateWidgetTextBox(cVector3f(152, 94, 1), cVector2f(90, 24), _W("1.25"), mpStretchWindow, eWidgetTextBoxInputType_Numeric, 0.05f);
+
+	mpBtnStretchCancel = mpSet->CreateWidgetButton(cVector3f(14, 136, 1), cVector2f(92, 26), _W("Cancel"), mpStretchWindow);
+	mpBtnStretchCancel->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(StretchModal_BtnPressed));
+
+	mpBtnStretchApply = mpSet->CreateWidgetButton(cVector3f(vSz.x - 126, 136, 1), cVector2f(112, 26), _W("Apply Stretch"), mpStretchWindow);
+	mpBtnStretchApply->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(StretchModal_BtnPressed));
+
+	mpSet->SetFocusedWidget(mpTxtStretchFactor);
+}
+
+void cScriptEventWorkspace::CloseTimeStretchDialog()
+{
+	mbCloseStretchDialogPending = false;
+	if(mpStretchWindow && mpSet)
+	{
+		mpSet->DestroyWidget(mpStretchWindow, true);
+		mpStretchWindow = NULL;
+		mpTxtStretchFactor = NULL;
+		mpLblStretchInfo = NULL;
+		for(int i = 0; i < 5; ++i) mvBtnStretchChip[i] = NULL;
+		mpBtnStretchApply = NULL;
+		mpBtnStretchCancel = NULL;
+	}
+}
+
+void cScriptEventWorkspace::LoadSnippetsLibrary()
+{
+	mvSnippets.clear();
+
+	// 1. Built-in Horror Starter Snippets
+	{
+		cEventSnippet sn;
+		sn.msName = "Lightning + Thunder";
+		sn.mbBuiltIn = true;
+		cScriptEventClip cLight; cLight.mType = eEventClip_FadeLight; cLight.mTrack = eEventTrack_WorldScares;
+		cLight.mfStartTime = 0.0f; cLight.mfDuration = 0.35f; cLight.mlLane = 0; cLight.msLabel = "Lightning Flash";
+		cLight.msTarget = "PointLight_1"; cLight.mColor = cColor(0.85f, 0.92f, 1.0f, 1.0f); cLight.mfVal1 = -1.0f;
+		cScriptEventClip cSnd; cSnd.mType = eEventClip_PlayGuiSound; cSnd.mTrack = eEventTrack_AudioMusic;
+		cSnd.mfStartTime = 0.15f; cSnd.mfDuration = 2.5f; cSnd.mlLane = 1; cSnd.msLabel = "Thunder Clap";
+		cSnd.msFile = "general_thunder.snt"; cSnd.mfVal1 = 0.95f;
+		cScriptEventClip cShk; cShk.mType = eEventClip_ScreenShake; cShk.mTrack = eEventTrack_CameraPlayer;
+		cShk.mfStartTime = 0.15f; cShk.mfDuration = 1.2f; cShk.mlLane = 2; cShk.msLabel = "Thunder Rumble";
+		cShk.mfVal1 = 0.06f; cShk.mfVal2 = 0.1f; cShk.mfVal3 = 0.5f;
+		sn.mvClips.push_back(cLight); sn.mvClips.push_back(cSnd); sn.mvClips.push_back(cShk);
+		mvSnippets.push_back(sn);
+	}
+	{
+		cEventSnippet sn;
+		sn.msName = "Sudden Scare Sting";
+		sn.mbBuiltIn = true;
+		cScriptEventClip cSnd; cSnd.mType = eEventClip_PlayGuiSound; cSnd.mTrack = eEventTrack_AudioMusic;
+		cSnd.mfStartTime = 0.0f; cSnd.mfDuration = 2.0f; cSnd.mlLane = 0; cSnd.msLabel = "Scare Sting";
+		cSnd.msFile = "react_scare.snt"; cSnd.mfVal1 = 1.0f;
+		cScriptEventClip cFov; cFov.mType = eEventClip_FadeFOV; cFov.mTrack = eEventTrack_CameraPlayer;
+		cFov.mfStartTime = 0.0f; cFov.mfDuration = 1.5f; cFov.mlLane = 1; cFov.msLabel = "Shock Zoom";
+		cFov.mfVal1 = 0.72f; cFov.mfVal2 = 3.0f; cFov.mbFlag1 = true;
+		cScriptEventClip cSan; cSan.mType = eEventClip_SanityHit; cSan.mTrack = eEventTrack_WorldScares;
+		cSan.mfStartTime = 0.05f; cSan.mfDuration = 0.75f; cSan.mlLane = 2; cSan.msLabel = "Sanity Drop";
+		cSan.mfVal1 = 18.0f; cSan.mbFlag1 = true;
+		sn.mvClips.push_back(cSnd); sn.mvClips.push_back(cFov); sn.mvClips.push_back(cSan);
+		mvSnippets.push_back(sn);
+	}
+
+	// 2. Load User-Saved Snippets from disk (<HomeDir>/toolhub_event_snippets.hps)
+	if(mpEditor)
+	{
+		tWString sPath = mpEditor->GetHomeDir() + _W("toolhub_event_snippets.hps");
+		if(cPlatform::FileExists(sPath))
+		{
+			FILE* fp = cPlatform::OpenFile(sPath, _W("rb"));
+			if(fp)
+			{
+				fseek(fp, 0, SEEK_END);
+				long lSz = ftell(fp);
+				fseek(fp, 0, SEEK_SET);
+				if(lSz > 0 && lSz < 4 * 1024 * 1024)
+				{
+					tString sBuf((size_t)lSz, '\0');
+					size_t lRead = fread(&sBuf[0], 1, (size_t)lSz, fp);
+					sBuf.resize(lRead);
+					cScriptEventProject tmpProj;
+					if(tmpProj.DeserializeFromHpsText(sBuf))
+					{
+						for(int i = 0; i < tmpProj.GetSequenceCount(); ++i)
+						{
+							const cScriptEventSequence* pS = tmpProj.GetSequence(i);
+							if(pS && !pS->mvClips.empty())
+							{
+								cEventSnippet sn;
+								sn.msName = pS->msName;
+								sn.mbBuiltIn = false;
+								sn.mvClips = pS->mvClips;
+								mvSnippets.push_back(sn);
+							}
+						}
+					}
+				}
+				fclose(fp);
+			}
+		}
+	}
+}
+
+void cScriptEventWorkspace::SaveSnippetsLibrary()
+{
+	if(mpEditor == NULL) return;
+	cScriptEventProject tmpProj;
+	for(size_t i = 0; i < mvSnippets.size(); ++i)
+	{
+		if(mvSnippets[i].mbBuiltIn) continue;
+		int lIdx = tmpProj.AddSequence(mvSnippets[i].msName);
+		if(cScriptEventSequence* pS = tmpProj.GetSequence(lIdx))
+			pS->mvClips = mvSnippets[i].mvClips;
+	}
+	tString sData = tmpProj.SerializeMetadataBlock();
+	tWString sPath = mpEditor->GetHomeDir() + _W("toolhub_event_snippets.hps");
+	FILE* fp = cPlatform::OpenFile(sPath, _W("wb"));
+	if(fp)
+	{
+		fwrite(sData.data(), 1, sData.size(), fp);
+		fclose(fp);
+	}
+}
+
+void cScriptEventWorkspace::SaveSelectionAsSnippet()
+{
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL) return;
+	std::set<int> setIds = msetSelectedClipIds;
+	if(mlSelectedClipId >= 0) setIds.insert(mlSelectedClipId);
+	if(setIds.empty()) { ShowToast("Select 1+ clips first to save as a Snippet"); return; }
+
+	float fMinT = 1e9f;
+	int lMinLane = kEventTimelineLaneCount;
+	std::vector<cScriptEventClip> vRel;
+	for(std::set<int>::iterator it = setIds.begin(); it != setIds.end(); ++it)
+	{
+		if(const cScriptEventClip* pC = pSeq->FindClip(*it))
+		{
+			if(pC->mfStartTime < fMinT) fMinT = pC->mfStartTime;
+			if(pC->mlLane < lMinLane) lMinLane = pC->mlLane;
+			vRel.push_back(*pC);
+		}
+	}
+	if(vRel.empty()) return;
+	for(size_t i = 0; i < vRel.size(); ++i)
+	{
+		vRel[i].mfStartTime = cMath::Max(0.0f, vRel[i].mfStartTime - fMinT);
+		vRel[i].mlLane = cMath::Max(0, vRel[i].mlLane - lMinLane);
+		vRel[i].mlLinkGroupId = 0;
+	}
+
+	cEventSnippet sn;
+	sn.msName = pSeq->msName + "_Snip" + cString::ToString((int)mvSnippets.size() + 1);
+	sn.mbBuiltIn = false;
+	sn.mvClips = vRel;
+	mvSnippets.push_back(sn);
+	SaveSnippetsLibrary();
+
+	// Switch palette to Snip tab so user sees it right away!
+	mlPaletteTrackFilter = 5;
+	for(int i = 0; i < 7; ++i)
+		if(mpBtnPalFilter[i]) mpBtnPalFilter[i]->SetPressed(mpBtnPalFilter[i]->GetUserValue() == 5, false);
+	RebuildPaletteList();
+	ShowToast("Saved Snippet '" + sn.msName + "' (" + cString::ToString((int)vRel.size()) + " clips)");
+}
+
+void cScriptEventWorkspace::InsertSnippetAtPlayhead(int alSnippetIdx)
+{
+	if(alSnippetIdx < 0 || alSnippetIdx >= (int)mvSnippets.size()) return;
+	const cEventSnippet& sn = mvSnippets[alSnippetIdx];
+	if(sn.mvClips.empty()) return;
+
+	PushUndo();
+	if(GetActiveSequence() == NULL)
+	{
+		mlActiveSeqIdx = mProject.AddSequence("NewEvent");
+		RebuildSequenceCombo();
+		SyncSequenceSettingsUI();
+	}
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL) return;
+
+	float fBaseT = SnapTime(mfPlayheadTime);
+	std::set<int> setNew;
+	int lLast = -1;
+	for(size_t i = 0; i < sn.mvClips.size(); ++i)
+	{
+		cScriptEventClip cl = sn.mvClips[i];
+		cl.mlId = pSeq->mlNextClipId++;
+		cl.mfStartTime = cMath::Max(0.0f, fBaseT + cl.mfStartTime);
+		float fEff = cScriptEventSequence::GetCollisionDuration(cl);
+		cl.mlLane = pSeq->FindFreeLane(cl.mlLane, cl.mfStartTime, fEff, -1);
+		cl.EnsureDefaultEnvelope();
+		pSeq->mvClips.push_back(cl);
+		setNew.insert(cl.mlId);
+		lLast = cl.mlId;
+	}
+	pSeq->RecalcLength();
+	msetSelectedClipIds = setNew;
+	mlSelectedClipId = lLast;
+	SyncClipInspectorUI();
+	NotifyProjectModified();
+	FocusTimeline();
+	ShowToast("Inserted Snippet '" + sn.msName + "'");
+}
+
+void cScriptEventWorkspace::CopySelectedEnvPointValue()
+{
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || mlSelectedEnvClipId < 0 || mlSelectedEnvPtIdx < 0) return;
+	const cScriptEventClip* pClip = pSeq->FindClip(mlSelectedEnvClipId);
+	if(pClip == NULL || !pClip->HasAutomationCurve() || mlSelectedEnvPtIdx >= (int)pClip->mvEnvPoints.size()) return;
+
+	mfCopiedEnvValue = cMath::Clamp(pClip->mvEnvPoints[mlSelectedEnvPtIdx].mfValue, 0.0f, 1.0f);
+	mbHasCopiedEnvValue = true;
+	char buf[48];
+	snprintf(buf, sizeof(buf), "Copied %d%%", (int)(mfCopiedEnvValue * 100.0f + 0.5f));
+	msEnvToastText = buf;
+	mfEnvToastTimer = 1.5f;
+}
+
+void cScriptEventWorkspace::PasteCopiedEnvPointValue()
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || !mbHasCopiedEnvValue || mlSelectedEnvClipId < 0 || mlSelectedEnvPtIdx < 0) return;
+	cScriptEventClip* pClip = pSeq->FindClip(mlSelectedEnvClipId);
+	if(pClip == NULL || !pClip->HasAutomationCurve() || mlSelectedEnvPtIdx >= (int)pClip->mvEnvPoints.size()) return;
+	if(IsLaneLocked(pClip->mlLane))
+	{
+		ShowToast("Track is locked (Alt+L to unlock)");
+		return;
+	}
+
+	PushUndo();
+	pClip->mvEnvPoints[mlSelectedEnvPtIdx].mfValue = cMath::Clamp(mfCopiedEnvValue, 0.0f, 1.0f);
+	if(pClip->IsAudioClip())
+	{
+		float fPk = 1.0f, fIn = 0.0f, fOut = 0.0f;
+		pClip->GetEnvelopeSummary(fPk, fIn, fOut);
+		if(pClip->mType == eEventClip_PlayMusic || pClip->mType == eEventClip_PlayGuiSound)
+			pClip->mfVal1 = fPk;
+		if(pClip->mType == eEventClip_PlaySound)
+			pClip->mfVal1 = fIn;
+		if(pClip->mType == eEventClip_PlayMusic)
+			pClip->mfVal3 = fIn;
+	}
+
+	char buf[48];
+	snprintf(buf, sizeof(buf), "Pasted %d%%", (int)(mfCopiedEnvValue * 100.0f + 0.5f));
+	msEnvToastText = buf;
+	mfEnvToastTimer = 1.5f;
+	SyncClipInspectorUI();
+	NotifyProjectModified();
 }
 
 void cScriptEventWorkspace::UpdateTimelineScrollbars()
@@ -1750,7 +2899,7 @@ void cScriptEventWorkspace::UpdateTimelineScrollbars()
 	if(mpVScrollBar)
 	{
 		float fViewH = cMath::Max(40.0f, vSz.y - kRulerH);
-		float fTotalH = (float)kEventTimelineLaneCount * kLaneStride;
+		float fTotalH = GetTotalLanesHeight();
 		float fMaxScroll = cMath::Max(0.0f, fTotalH - fViewH);
 		mfScrollLaneY = cMath::Clamp(mfScrollLaneY, 0.0f, fMaxScroll);
 
@@ -1804,10 +2953,12 @@ void cScriptEventWorkspace::ComputeClipRects(std::vector<sClipDrawRect>& avOut) 
 	for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
 	{
 		const cScriptEventClip& cl = pSeq->mvClips[i];
+		if(pSeq->IsLaneHiddenByCollapse(cl.mlLane)) continue;
 		const cEventClipTypeMeta& meta = cScriptEventProject::GetClipMeta(cl.mType);
 
+		float fLaneH = GetLaneHeight(cl.mlLane);
 		float fY = LaneToCanvasY(cl.mlLane) + 2.0f;
-		float fH = kLaneH - 4.0f;
+		float fH = cMath::Max(16.0f, fLaneH - 4.0f);
 		if(fY + fH <= kRulerH || fY >= fCanvasH) continue;
 
 		float fX = TimeToCanvasX(cl.mfStartTime);
@@ -1837,9 +2988,10 @@ cVector2f cScriptEventWorkspace::EnvPointToCanvas(const sClipDrawRect& aRect, co
 {
 	float fWTop, fWH;
 	GetAudioWaveArea(aRect, fWTop, fWH);
-	float fPadX = 6.0f;
-	float fUsableW = cMath::Max(8.0f, aRect.mfW - fPadX * 2.0f);
-	float fX = aRect.mfX + fPadX + cMath::Clamp(aPt.mfNormTime, 0.0f, 1.0f) * fUsableW;
+	// Map normalized time 1:1 to exact timeline width (zero horizontal padding!) so extending/retracting
+	// a clip NEVER shifts interior automation points by even a single subpixel!
+	float fUsableW = cMath::Max(1.0f, aRect.mfW);
+	float fX = aRect.mfX + cMath::Clamp(aPt.mfNormTime, 0.0f, 1.0f) * fUsableW;
 	float fY = fWTop + (1.0f - cMath::Clamp(aPt.mfValue, 0.0f, 1.0f)) * (fWH - 4.0f) + 2.0f;
 	return cVector2f(fX, fY);
 }
@@ -1848,6 +3000,7 @@ bool cScriptEventWorkspace::HitTestEnvelopePoint(const cVector2f& avLocal, int& 
 {
 	alOutClipId = -1;
 	alOutPtIdx = -1;
+	if(!mbShowAutomation) return false;
 	const cScriptEventSequence* pSeq = GetActiveSequence();
 	if(pSeq == NULL || avLocal.x < kLaneHeaderW || avLocal.y < kRulerH) return false;
 
@@ -1859,7 +3012,7 @@ bool cScriptEventWorkspace::HitTestEnvelopePoint(const cVector2f& avLocal, int& 
 	{
 		const sClipDrawRect& r = vRects[i];
 		const cScriptEventClip* pClip = pSeq->FindClip(r.mlClipId);
-		if(pClip == NULL || !pClip->IsAudioClip() || pClip->mvEnvPoints.empty()) continue;
+		if(pClip == NULL || !pClip->HasAutomationCurve() || pClip->mvEnvPoints.empty()) continue;
 
 		// Quick bounding reject with margin
 		if(avLocal.x < r.mfX - 10.0f || avLocal.x > r.mfX + r.mfW + 10.0f ||
@@ -2266,6 +3419,612 @@ void cScriptEventWorkspace::DrawLineSegment(const cVector2f& avA, const cVector2
 	}
 }
 
+//--------------------------------------------------------------------
+// Procedural 2D Screen Overlay Graphics & Full Conversion Pack Exporter
+//--------------------------------------------------------------------
+
+static void GenerateProceduralOverlayRGBA(const tString& asStyle, int alW, int alH, std::vector<unsigned char>& avOutRGBA)
+{
+	avOutRGBA.assign((size_t)alW * (size_t)alH * 4, 0);
+	auto PutPx = [&](int x, int y, float r, float g, float b, float a)
+	{
+		if(x < 0 || x >= alW || y < 0 || y >= alH) return;
+		a = cMath::Clamp(a, 0.0f, 1.0f);
+		size_t idx = ((size_t)y * (size_t)alW + (size_t)x) * 4;
+		// Alpha-over blend onto existing pixel
+		float dstA = avOutRGBA[idx + 3] / 255.0f;
+		float outA = a + dstA * (1.0f - a);
+		if(outA > 0.0001f)
+		{
+			float dr = avOutRGBA[idx + 0] / 255.0f;
+			float dg = avOutRGBA[idx + 1] / 255.0f;
+			float db = avOutRGBA[idx + 2] / 255.0f;
+			float nr = (r * a + dr * dstA * (1.0f - a)) / outA;
+			float ng = (g * a + dg * dstA * (1.0f - a)) / outA;
+			float nb = (b * a + db * dstA * (1.0f - a)) / outA;
+			avOutRGBA[idx + 0] = (unsigned char)(cMath::Clamp(nr, 0.0f, 1.0f) * 255.0f);
+			avOutRGBA[idx + 1] = (unsigned char)(cMath::Clamp(ng, 0.0f, 1.0f) * 255.0f);
+			avOutRGBA[idx + 2] = (unsigned char)(cMath::Clamp(nb, 0.0f, 1.0f) * 255.0f);
+			avOutRGBA[idx + 3] = (unsigned char)(cMath::Clamp(outA, 0.0f, 1.0f) * 255.0f);
+		}
+	};
+
+	float fAspect = (float)alW / (float)cMath::Max(1, alH);
+
+	if(asStyle == "BlackBars")
+	{
+		int lBarH = (int)(alH * 0.14f);
+		for(int y = 0; y < alH; ++y)
+		{
+			if(y < lBarH || y >= alH - lBarH)
+			{
+				for(int x = 0; x < alW; ++x)
+					PutPx(x, y, 0.0f, 0.0f, 0.0f, 1.0f);
+			}
+		}
+		return;
+	}
+
+	if(asStyle == "DarkVignette")
+	{
+		for(int y = 0; y < alH; ++y)
+		{
+			float ny = ((float)y / (float)(alH - 1)) * 2.0f - 1.0f;
+			for(int x = 0; x < alW; ++x)
+			{
+				float nx = ((float)x / (float)(alW - 1)) * 2.0f - 1.0f;
+				float d = sqrtf(nx * nx * 0.85f + ny * ny * 1.05f);
+				float a = cMath::Clamp((d - 0.52f) / 0.68f, 0.0f, 1.0f);
+				a = a * a * 0.94f;
+				if(a > 0.002f) PutPx(x, y, 0.02f, 0.02f, 0.03f, a);
+			}
+		}
+		return;
+	}
+
+	if(asStyle == "Keyhole")
+	{
+		for(int y = 0; y < alH; ++y)
+		{
+			float ny = ((float)y / (float)(alH - 1)) * 2.0f - 1.0f;
+			for(int x = 0; x < alW; ++x)
+			{
+				float nx = (((float)x / (float)(alW - 1)) * 2.0f - 1.0f) * fAspect;
+				// Upper circular bore centered at (0, -0.22), radius 0.34
+				float dx = nx;
+				float dy = ny + 0.22f;
+				float dCircle = sqrtf(dx * dx + dy * dy) - 0.34f;
+				// Lower tapered trapezoidal slot from y=-0.05 to y=+0.66
+				float tSlot = cMath::Clamp((ny + 0.05f) / 0.71f, 0.0f, 1.0f);
+				float fHalfSlotW = 0.12f + tSlot * 0.14f;
+				float dSlotX = fabsf(nx) - fHalfSlotW;
+				float dSlotY = cMath::Max(-0.05f - ny, ny - 0.66f);
+				float dSlot = cMath::Max(dSlotX, dSlotY);
+
+				float dHole = cMath::Min(dCircle, dSlot);
+				float a = cMath::Clamp((dHole + 0.02f) / 0.07f, 0.0f, 1.0f);
+				// Subtle dark optical inner rim shadow
+				float rim = cMath::Clamp(1.0f - fabsf(dHole) / 0.12f, 0.0f, 1.0f) * 0.28f;
+				PutPx(x, y, 0.01f, 0.01f, 0.015f, cMath::Max(a * 0.99f, rim));
+			}
+		}
+		return;
+	}
+
+	if(asStyle == "GasMask" || asStyle == "Binoculars")
+	{
+		bool bGas = (asStyle == "GasMask");
+		float fSep = bGas ? 0.50f : 0.44f;
+		float fRadX = bGas ? 0.44f : 0.58f;
+		float fRadY = bGas ? 0.50f : 0.58f;
+		for(int y = 0; y < alH; ++y)
+		{
+			float ny = ((float)y / (float)(alH - 1)) * 2.0f - 1.0f;
+			for(int x = 0; x < alW; ++x)
+			{
+				float nx = (((float)x / (float)(alW - 1)) * 2.0f - 1.0f) * fAspect;
+				float dlx = (nx + fSep) / fRadX;
+				float dly = (ny + (bGas ? 0.05f : 0.0f)) / fRadY;
+				float drx = (nx - fSep) / fRadX;
+				float dry = dly;
+				float dL = sqrtf(dlx * dlx + dly * dly) - 1.0f;
+				float dR = sqrtf(drx * drx + dry * dry) - 1.0f;
+				float dLens = cMath::Min(dL, dR);
+
+				float a = cMath::Clamp((dLens + 0.03f) / 0.09f, 0.0f, 1.0f);
+				// Soft dirty glass condensation & vignette near lens rim for GasMask
+				float grime = 0.0f;
+				if(bGas && dLens < 0.04f)
+				{
+					float edge = cMath::Clamp((dLens + 0.30f) / 0.34f, 0.0f, 1.0f);
+					float n = 0.5f + 0.5f * sinf(nx * 19.0f + ny * 13.0f) * cosf(nx * 7.0f - ny * 23.0f);
+					grime = edge * edge * (0.28f + 0.16f * n);
+				}
+				float fCol = bGas ? 0.04f : 0.01f;
+				PutPx(x, y, fCol, fCol * 1.15f, fCol * 0.9f, cMath::Clamp(a * 0.98f + grime, 0.0f, 0.99f));
+			}
+		}
+		return;
+	}
+
+	if(asStyle == "BloodSplat")
+	{
+		// Crimson edge wash + organic deterministic blood droplets & drips
+		for(int y = 0; y < alH; ++y)
+		{
+			float ny = ((float)y / (float)(alH - 1)) * 2.0f - 1.0f;
+			for(int x = 0; x < alW; ++x)
+			{
+				float nx = ((float)x / (float)(alW - 1)) * 2.0f - 1.0f;
+				float d = sqrtf(nx * nx + ny * ny);
+				float edge = cMath::Clamp((d - 0.58f) / 0.65f, 0.0f, 1.0f);
+				if(edge > 0.01f)
+					PutPx(x, y, 0.42f, 0.015f, 0.02f, edge * edge * 0.58f);
+			}
+		}
+		// Deterministic splatter clusters around outer perimeter
+		struct sSplat { float x, y, r; };
+		static const sSplat kSplats[] = {
+			{ 0.12f, 0.18f, 0.075f }, { 0.19f, 0.24f, 0.040f }, { 0.08f, 0.34f, 0.055f },
+			{ 0.84f, 0.15f, 0.085f }, { 0.77f, 0.22f, 0.042f }, { 0.91f, 0.31f, 0.060f },
+			{ 0.14f, 0.78f, 0.090f }, { 0.23f, 0.84f, 0.048f }, { 0.07f, 0.66f, 0.044f },
+			{ 0.82f, 0.76f, 0.088f }, { 0.74f, 0.83f, 0.045f }, { 0.90f, 0.64f, 0.052f },
+			{ 0.34f, 0.12f, 0.036f }, { 0.65f, 0.11f, 0.042f }, { 0.48f, 0.88f, 0.055f },
+			{ 0.29f, 0.71f, 0.028f }, { 0.71f, 0.62f, 0.030f }, { 0.61f, 0.28f, 0.024f }
+		};
+		for(size_t si = 0; si < sizeof(kSplats) / sizeof(kSplats[0]); ++si)
+		{
+			float cx = kSplats[si].x * alW;
+			float cy = kSplats[si].y * alH;
+			float rad = kSplats[si].r * alH;
+			int x0 = cMath::Max(0, (int)(cx - rad * 1.4f));
+			int x1 = cMath::Min(alW - 1, (int)(cx + rad * 1.4f));
+			int y0 = cMath::Max(0, (int)(cy - rad * 1.4f));
+			int y1 = cMath::Min(alH - 1, (int)(cy + rad * 2.2f));
+			for(int y = y0; y <= y1; ++y)
+			{
+				for(int x = x0; x <= x1; ++x)
+				{
+					float dx = (float)x - cx;
+					float dy = (float)y - cy;
+					float ang = atan2f(dy, dx);
+					float wob = 1.0f + 0.26f * sinf(ang * 5.0f + (float)si * 2.1f) + 0.14f * cosf(ang * 9.0f - (float)si);
+					float rEff = rad * wob;
+					float dist = sqrtf(dx * dx + dy * dy);
+					float a = cMath::Clamp((rEff - dist) / cMath::Max(2.0f, rad * 0.22f), 0.0f, 1.0f);
+					// Gravity drip below large splats
+					if(dy > 0.0f && fabsf(dx) < rad * 0.18f && dy < rad * 1.9f)
+					{
+						float dripA = (1.0f - dy / (rad * 1.9f)) * (1.0f - fabsf(dx) / (rad * 0.18f));
+						a = cMath::Max(a, dripA * 0.85f);
+					}
+					if(a > 0.02f)
+						PutPx(x, y, 0.56f, 0.02f, 0.025f, a * 0.88f);
+				}
+			}
+		}
+		return;
+	}
+
+	if(asStyle == "Claws" || asStyle == "Slash")
+	{
+		int lCount = (asStyle == "Claws") ? 3 : 1;
+		for(int c = 0; c < lCount; ++c)
+		{
+			float fOff = (lCount == 3) ? ((float)(c - 1) * 0.14f) : 0.0f;
+			for(int y = 0; y < alH; ++y)
+			{
+				float v = (float)y / (float)(alH - 1);
+				for(int x = 0; x < alW; ++x)
+				{
+					float u = (float)x / (float)(alW - 1);
+					// Diagonal curved tear from top-right to bottom-left
+					float curve = (0.82f - u * 0.64f) + 0.06f * sinf(u * 3.14159f) + fOff;
+					float dist = fabsf(v - curve);
+					// Taper ends at u < 0.12 and u > 0.88
+					float lenEnv = cMath::Clamp((u - 0.10f) / 0.18f, 0.0f, 1.0f) * cMath::Clamp((0.90f - u) / 0.18f, 0.0f, 1.0f);
+					float jagged = 0.026f * lenEnv * (0.75f + 0.25f * sinf(u * 47.0f + (float)c * 3.0f));
+					if(dist < jagged && lenEnv > 0.01f)
+					{
+						float core = 1.0f - dist / cMath::Max(0.001f, jagged);
+						PutPx(x, y, 0.72f * core + 0.22f, 0.02f, 0.03f, cMath::Clamp(core * 1.15f, 0.0f, 0.95f));
+					}
+				}
+			}
+		}
+		return;
+	}
+}
+
+static bool WriteRgbaToTga32(const tWString& asPath, int alW, int alH, const std::vector<unsigned char>& avRGBA)
+{
+	if(avRGBA.size() < (size_t)alW * (size_t)alH * 4) return false;
+	FILE* fp = cPlatform::OpenFile(asPath, _W("wb"));
+	if(fp == NULL) return false;
+
+	unsigned char hdr[18];
+	memset(hdr, 0, sizeof(hdr));
+	hdr[2] = 2; // Uncompressed True-Color RGBA
+	hdr[12] = (unsigned char)(alW & 0xFF);
+	hdr[13] = (unsigned char)((alW >> 8) & 0xFF);
+	hdr[14] = (unsigned char)(alH & 0xFF);
+	hdr[15] = (unsigned char)((alH >> 8) & 0xFF);
+	hdr[16] = 32;   // 32-bit BGRA
+	hdr[17] = 0x28; // Top-left origin + 8 alpha bits
+	fwrite(hdr, 1, 18, fp);
+
+	std::vector<unsigned char> vRow((size_t)alW * 4);
+	for(int y = 0; y < alH; ++y)
+	{
+		for(int x = 0; x < alW; ++x)
+		{
+			size_t s = ((size_t)y * (size_t)alW + (size_t)x) * 4;
+			vRow[(size_t)x * 4 + 0] = avRGBA[s + 2]; // B
+			vRow[(size_t)x * 4 + 1] = avRGBA[s + 1]; // G
+			vRow[(size_t)x * 4 + 2] = avRGBA[s + 0]; // R
+			vRow[(size_t)x * 4 + 3] = avRGBA[s + 3]; // A
+		}
+		fwrite(&vRow[0], 1, vRow.size(), fp);
+	}
+	fclose(fp);
+	return true;
+}
+
+static bool WriteSilentWavFile(const tWString& asPath, int alSeconds)
+{
+	FILE* fp = cPlatform::OpenFile(asPath, _W("wb"));
+	if(fp == NULL) return false;
+	// Minimal 8kHz 8-bit mono silent WAV (8KB/sec!) so Amnesia SoundStream insanity events stay alive cleanly
+	const unsigned int lRate = 8000;
+	const unsigned int lDataBytes = lRate * (unsigned int)cMath::Max(1, alSeconds);
+	const unsigned int lFileSize = 36 + lDataBytes;
+	unsigned char hdr[44] = {
+		'R','I','F','F',
+		(unsigned char)(lFileSize & 0xFF), (unsigned char)((lFileSize >> 8) & 0xFF),
+		(unsigned char)((lFileSize >> 16) & 0xFF), (unsigned char)((lFileSize >> 24) & 0xFF),
+		'W','A','V','E', 'f','m','t',' ',
+		16, 0, 0, 0,  1, 0,  1, 0,
+		(unsigned char)(lRate & 0xFF), (unsigned char)((lRate >> 8) & 0xFF), 0, 0,
+		(unsigned char)(lRate & 0xFF), (unsigned char)((lRate >> 8) & 0xFF), 0, 0,
+		1, 0,  8, 0,
+		'd','a','t','a',
+		(unsigned char)(lDataBytes & 0xFF), (unsigned char)((lDataBytes >> 8) & 0xFF),
+		(unsigned char)((lDataBytes >> 16) & 0xFF), (unsigned char)((lDataBytes >> 24) & 0xFF)
+	};
+	fwrite(hdr, 1, 44, fp);
+	std::vector<unsigned char> vSilence(lDataBytes, 128); // 8-bit unsigned PCM silence = 128
+	fwrite(&vSilence[0], 1, vSilence.size(), fp);
+	fclose(fp);
+	return true;
+}
+
+cGuiGfxElement* cScriptEventWorkspace::GetOrCreateOverlayGfx(const tString& asStyleKey, const tString& asCustomFile)
+{
+	if(mpEditor == NULL || mpEditor->GetEngine() == NULL) return NULL;
+	cGraphics* pGfx = mpEditor->GetEngine()->GetGraphics();
+	cGui* pGui = mpEditor->GetEngine()->GetGui();
+	if(pGfx == NULL || pGui == NULL) return NULL;
+
+	tString sCacheKey = (asStyleKey == "CustomImage") ? ("custom:" + asCustomFile) : ("proc:" + asStyleKey);
+	std::map<tString, cGuiGfxElement*>::iterator it = mmapOverlayGfx.find(sCacheKey);
+	if(it != mmapOverlayGfx.end()) return it->second;
+
+	if(asStyleKey == "CustomImage")
+	{
+		if(asCustomFile.empty()) return NULL;
+		cGuiGfxElement* pImg = pGui->CreateGfxTexture(asCustomFile, eGuiMaterial_Alpha, eTextureType_2D);
+		if(pImg == NULL)
+			pImg = pGui->CreateGfxTexture(asCustomFile, eGuiMaterial_Alpha, eTextureType_Rect);
+		if(pImg == NULL && mpEditor->GetEngine()->GetResources())
+		{
+			tWString sFull = cString::To16Char(asCustomFile);
+			if(cPlatform::FileExists(sFull))
+			{
+				if(cBitmap* pBmp = mpEditor->GetEngine()->GetResources()->GetBitmapLoaderHandler()->LoadBitmap(sFull, 0))
+				{
+					iTexture* pTex = pGfx->CreateTexture("ToolhubCustomOvl_" + cString::ToString((int)mmapOverlayTex.size()), eTextureType_2D, eTextureUsage_Normal);
+					if(pTex && pTex->CreateFromBitmap(pBmp))
+					{
+						pImg = pGui->CreateGfxTexture(pTex, false, eGuiMaterial_Alpha, cColor(1, 1, 1, 1), false);
+						mmapOverlayTex[sCacheKey] = pTex;
+					}
+					else if(pTex)
+					{
+						pGfx->DestroyTexture(pTex);
+					}
+					hplDelete(pBmp);
+				}
+			}
+		}
+		mmapOverlayGfx[sCacheKey] = pImg;
+		return pImg;
+	}
+
+	const int lW = 512;
+	const int lH = 288;
+	std::vector<unsigned char> vRGBA;
+	GenerateProceduralOverlayRGBA(asStyleKey, lW, lH, vRGBA);
+
+	iTexture* pTex = pGfx->CreateTexture("ToolhubOvl_" + asStyleKey, eTextureType_2D, eTextureUsage_Normal);
+	if(pTex == NULL) return NULL;
+	pTex->SetWrapS(eTextureWrap_ClampToEdge);
+	pTex->SetWrapT(eTextureWrap_ClampToEdge);
+	pTex->CreateFromRawData(cVector3l(lW, lH, 1), ePixelFormat_RGBA, &vRGBA[0]);
+
+	cGuiGfxElement* pElem = pGui->CreateGfxTexture(pTex, false, eGuiMaterial_Alpha, cColor(1, 1, 1, 1), false);
+	mmapOverlayTex[sCacheKey] = pTex;
+	mmapOverlayGfx[sCacheKey] = pElem;
+	return pElem;
+}
+
+void cScriptEventWorkspace::EnsureEnvHandleGfx()
+{
+	if(mpEnvCircleGfx != NULL && mpEnvRingGfx != NULL) return;
+	if(mpEditor == NULL || mpEditor->GetEngine() == NULL) return;
+	cGraphics* pGfx = mpEditor->GetEngine()->GetGraphics();
+	cGui* pGui = mpEditor->GetEngine()->GetGui();
+	if(pGfx == NULL || pGui == NULL) return;
+
+	const int lSz = 64;
+	const float fHalf = (float)(lSz - 1) * 0.5f;
+	std::vector<unsigned char> vCircle((size_t)lSz * (size_t)lSz * 4, 0);
+	std::vector<unsigned char> vRing((size_t)lSz * (size_t)lSz * 4, 0);
+
+	for(int y = 0; y < lSz; ++y)
+	{
+		for(int x = 0; x < lSz; ++x)
+		{
+			float dx = ((float)x - fHalf) / fHalf;
+			float dy = ((float)y - fHalf) / fHalf;
+			float r = sqrtf(dx * dx + dy * dy);
+			size_t idx = ((size_t)y * (size_t)lSz + (size_t)x) * 4;
+
+			// Anti-aliased solid circle (radius 0.90)
+			float aC = cMath::Clamp((0.90f - r) / 0.09f, 0.0f, 1.0f);
+			vCircle[idx + 0] = 255; vCircle[idx + 1] = 255; vCircle[idx + 2] = 255;
+			vCircle[idx + 3] = (unsigned char)(aC * 255.0f);
+
+			// Anti-aliased hollow ring (outer 0.92, inner 0.56)
+			float aOut = cMath::Clamp((0.92f - r) / 0.08f, 0.0f, 1.0f);
+			float aIn  = cMath::Clamp((r - 0.56f) / 0.08f, 0.0f, 1.0f);
+			float aR   = aOut * aIn;
+			vRing[idx + 0] = 255; vRing[idx + 1] = 255; vRing[idx + 2] = 255;
+			vRing[idx + 3] = (unsigned char)(aR * 255.0f);
+		}
+	}
+
+	if(mpEnvCircleGfx == NULL)
+	{
+		mpEnvCircleTex = pGfx->CreateTexture("ToolhubEnvCircle", eTextureType_2D, eTextureUsage_Normal);
+		if(mpEnvCircleTex)
+		{
+			mpEnvCircleTex->SetWrapS(eTextureWrap_ClampToEdge);
+			mpEnvCircleTex->SetWrapT(eTextureWrap_ClampToEdge);
+			mpEnvCircleTex->CreateFromRawData(cVector3l(lSz, lSz, 1), ePixelFormat_RGBA, &vCircle[0]);
+			mpEnvCircleGfx = pGui->CreateGfxTexture(mpEnvCircleTex, false, eGuiMaterial_Alpha, cColor(1, 1, 1, 1), false);
+		}
+	}
+	if(mpEnvRingGfx == NULL)
+	{
+		mpEnvRingTex = pGfx->CreateTexture("ToolhubEnvRing", eTextureType_2D, eTextureUsage_Normal);
+		if(mpEnvRingTex)
+		{
+			mpEnvRingTex->SetWrapS(eTextureWrap_ClampToEdge);
+			mpEnvRingTex->SetWrapT(eTextureWrap_ClampToEdge);
+			mpEnvRingTex->CreateFromRawData(cVector3l(lSz, lSz, 1), ePixelFormat_RGBA, &vRing[0]);
+			mpEnvRingGfx = pGui->CreateGfxTexture(mpEnvRingTex, false, eGuiMaterial_Alpha, cColor(1, 1, 1, 1), false);
+		}
+	}
+}
+
+void cScriptEventWorkspace::DestroyOverlayGfxCache()
+{
+	if(mpEditor && mpEditor->GetEngine())
+	{
+		cGui* pGui = mpEditor->GetEngine()->GetGui();
+		cGraphics* pGfx = mpEditor->GetEngine()->GetGraphics();
+		if(pGui)
+		{
+			for(std::map<tString, cGuiGfxElement*>::iterator it = mmapOverlayGfx.begin(); it != mmapOverlayGfx.end(); ++it)
+				if(it->second) pGui->DestroyGfx(it->second);
+			if(mpEnvCircleGfx) { pGui->DestroyGfx(mpEnvCircleGfx); mpEnvCircleGfx = NULL; }
+			if(mpEnvRingGfx)   { pGui->DestroyGfx(mpEnvRingGfx);   mpEnvRingGfx = NULL; }
+		}
+		if(pGfx)
+		{
+			for(std::map<tString, iTexture*>::iterator it = mmapOverlayTex.begin(); it != mmapOverlayTex.end(); ++it)
+				if(it->second) pGfx->DestroyTexture(it->second);
+			if(mpEnvCircleTex) { pGfx->DestroyTexture(mpEnvCircleTex); mpEnvCircleTex = NULL; }
+			if(mpEnvRingTex)   { pGfx->DestroyTexture(mpEnvRingTex);   mpEnvRingTex = NULL; }
+		}
+	}
+	mmapOverlayGfx.clear();
+	mmapOverlayTex.clear();
+}
+
+void cScriptEventWorkspace::ExportFcOverlayPack()
+{
+	if(mpEditor == NULL) return;
+	tWString sBaseDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(mpEditor->GetWorkingDir(), _W("\\"), _W("/")));
+	if(mpOwner && !mpOwner->GetFilePath().empty())
+	{
+		tWString sScriptDir = cString::GetFilePathW(mpOwner->GetFilePath());
+		if(!sScriptDir.empty())
+			sBaseDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(sScriptDir, _W("\\"), _W("/")));
+	}
+	tWString sOutDir = sBaseDir + _W("toolhub_overlays/");
+	if(!cPlatform::FolderExists(sOutDir))
+		cPlatform::CreateFolder(sOutDir);
+
+	static const char* kPresets[5] = { "BlackBars", "DarkVignette", "Keyhole", "GasMask", "Binoculars" };
+	int lWritten = 0;
+	tString sCfg = "<!-- Paste these <SoundStream> blocks inside your Full Conversion's config/insanity_events.cfg -->\n";
+	sCfg += "<!-- Copy the .tga files & toolhub_overlay_silent.wav into your FC's graphics/ & sounds/ folders! -->\n\n";
+
+	for(int i = 0; i < 5; ++i)
+	{
+		tString sName = kPresets[i];
+		tString sFile = "toolhub_overlay_" + cString::ToLowerCase(sName) + ".tga";
+		std::vector<unsigned char> vRGBA;
+		GenerateProceduralOverlayRGBA(sName, 1024, 576, vRGBA);
+		if(WriteRgbaToTga32(sOutDir + cString::To16Char(sFile), 1024, 576, vRGBA))
+			++lWritten;
+
+		sCfg += "<SoundStream Name=\"Toolhub_" + sName + "\" Set=\"ToolhubOverlays\" MinSanity=\"100\" MaxSanity=\"0\"\n";
+		sCfg += "             File=\"toolhub_overlay_silent.wav\" Volume=\"0.0\" SoundDelayTime=\"0.01\"\n";
+		sCfg += "             FadeScreen=\"true\" FadeColor=\"1 1 1 1\" FadeInTime=\"0.45\" FadeOutTime=\"0.45\"\n";
+		sCfg += "             FadeImageFile=\"" + sFile + "\" DisablePlayer=\"false\" />\n\n";
+	}
+
+	// Include any custom image overlays used across ALL sequences in this project
+	{
+		std::set<tString> setDone;
+		for(int s = 0; s < mProject.GetSequenceCount(); ++s)
+		{
+			const cScriptEventSequence* pSeq = mProject.GetSequence(s);
+			if(pSeq == NULL) continue;
+			for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+			{
+				const cScriptEventClip& cl = pSeq->mvClips[i];
+				if(cl.mType == eEventClip_OverlayMask && cl.msTextEntry == "CustomImage" && !cl.msFile.empty())
+				{
+					tString sBase = cString::SetFileExt(cString::GetFileName(cl.msFile), "");
+					tString sEv = "Toolhub_Custom_" + cScriptEventProject::SanitizeIdentifier(sBase);
+					if(setDone.insert(sEv).second)
+					{
+						sCfg += "<SoundStream Name=\"" + sEv + "\" Set=\"ToolhubOverlays\" MinSanity=\"100\" MaxSanity=\"0\"\n";
+						sCfg += "             File=\"toolhub_overlay_silent.wav\" Volume=\"0.0\" SoundDelayTime=\"0.01\"\n";
+						sCfg += "             FadeScreen=\"true\" FadeColor=\"1 1 1 1\" FadeInTime=\"0.45\" FadeOutTime=\"0.45\"\n";
+						sCfg += "             FadeImageFile=\"" + cString::GetFileName(cl.msFile) + "\" DisablePlayer=\"false\" />\n\n";
+					}
+				}
+			}
+		}
+	}
+
+	WriteSilentWavFile(sOutDir + _W("toolhub_overlay_silent.wav"), 30);
+
+	FILE* fp = cPlatform::OpenFile(sOutDir + _W("toolhub_insanity_overlays.cfg"), _W("wb"));
+	if(fp)
+	{
+		fwrite(sCfg.c_str(), 1, sCfg.size(), fp);
+		fclose(fp);
+	}
+
+	ShowToast("Exported " + cString::ToString(lWritten) + " .tga overlays + .cfg to toolhub_overlays/!", 3.5f);
+}
+
+void cScriptEventWorkspace::DrawActiveOverlaysOnMonitor(float afMonX, float afMonY, float afMonW, float afMonH, float afZ, bool& abOutHideCrosshair)
+{
+	const cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || mpWhiteGfx == NULL) return;
+
+	const float t = mfPlayheadTime;
+	for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+	{
+		const cScriptEventClip& cl = pSeq->mvClips[i];
+		if(!IsLaneAudible(cl.mlLane)) continue;
+
+		float fDur = cMath::Max(0.15f, cl.mfDuration);
+		if(t < cl.mfStartTime || t > cl.mfStartTime + fDur) continue;
+		float fLocalT = t - cl.mfStartTime;
+		float u = cMath::Clamp(fLocalT / fDur, 0.0f, 1.0f);
+
+		if(cl.mType == eEventClip_OverlayBlackBars)
+		{
+			if(cl.mbFlag1) abOutHideCrosshair = true;
+			float fEnv = 1.0f;
+			if(cl.mvEnvPoints.size() >= 2)
+			{
+				fEnv = cl.EvaluateEnvelope(u, true);
+			}
+			else
+			{
+				float fIn = cMath::Max(0.01f, cl.mfVal2);
+				float fOut = cMath::Max(0.01f, cl.mfVal3);
+				float aIn = cMath::Clamp(fLocalT / fIn, 0.0f, 1.0f);
+				float aOut = cMath::Clamp((fDur - fLocalT) / fOut, 0.0f, 1.0f);
+				fEnv = cMath::Min(aIn, aOut);
+				fEnv = fEnv * fEnv * (3.0f - 2.0f * fEnv);
+			}
+			float fPct = cMath::Clamp(cl.mfVal1, 3.0f, 35.0f) * 0.01f;
+			float fBarH = afMonH * fPct * fEnv;
+			if(fBarH > 0.5f)
+			{
+				mpSet->DrawGfx(mpWhiteGfx, cVector3f(afMonX, afMonY, afZ + 0.04f), cVector2f(afMonW, fBarH), cColor(0.0f, 0.0f, 0.0f, 1.0f));
+				mpSet->DrawGfx(mpWhiteGfx, cVector3f(afMonX, afMonY + afMonH - fBarH, afZ + 0.04f), cVector2f(afMonW, fBarH), cColor(0.0f, 0.0f, 0.0f, 1.0f));
+			}
+		}
+		else if(cl.mType == eEventClip_OverlayMask)
+		{
+			float fEnv = 1.0f;
+			if(cl.mvEnvPoints.size() >= 2)
+			{
+				fEnv = cl.EvaluateEnvelope(u, true);
+			}
+			else
+			{
+				float fIn = cMath::Max(0.01f, cl.mfVal2);
+				float fOut = cMath::Max(0.01f, cl.mfVal3);
+				float aIn = cMath::Clamp(fLocalT / fIn, 0.0f, 1.0f);
+				float aOut = cMath::Clamp((fDur - fLocalT) / fOut, 0.0f, 1.0f);
+				fEnv = cMath::Min(aIn, aOut);
+			}
+			float fAlpha = cMath::Clamp(cl.mfVal1 * fEnv, 0.0f, 1.0f);
+			tString sStyle = cl.msTextEntry.empty() ? "DarkVignette" : cl.msTextEntry;
+			if(fAlpha > 0.005f)
+			{
+				if(cGuiGfxElement* pGfx = GetOrCreateOverlayGfx(sStyle, cl.msFile))
+				{
+					mpSet->DrawGfx(pGfx, cVector3f(afMonX, afMonY, afZ + 0.02f), cVector2f(afMonW, afMonH),
+						cColor(1.0f, 1.0f, 1.0f, fAlpha));
+				}
+			}
+		}
+		else if(cl.mType == eEventClip_OverlayBlood)
+		{
+			tString sStyle = cl.msTextEntry.empty() ? "BloodSplat" : cl.msTextEntry;
+			float fIntensity = cMath::Clamp(cl.mfVal2, 0.1f, 1.0f);
+			// Quick impact punch in, gradual horror fade out across clip duration
+			float fIn = cMath::Clamp(fLocalT / 0.08f, 0.0f, 1.0f);
+			float fOut = cMath::Clamp(1.0f - powf(u, 1.8f), 0.0f, 1.0f);
+			float fAlpha = fIn * fOut * fIntensity;
+			if(fAlpha > 0.005f)
+			{
+				if(cGuiGfxElement* pGfx = GetOrCreateOverlayGfx(sStyle))
+					mpSet->DrawGfx(pGfx, cVector3f(afMonX, afMonY, afZ + 0.03f), cVector2f(afMonW, afMonH), cColor(1.0f, 1.0f, 1.0f, fAlpha));
+				// Authentic Amnesia initial red hit flash (first 0.30s)
+				float fFlashA = cMath::Clamp(1.0f - fLocalT / 0.30f, 0.0f, 1.0f) * 0.42f * fIntensity;
+				if(fFlashA > 0.005f)
+					mpSet->DrawGfx(mpWhiteGfx, cVector3f(afMonX, afMonY, afZ + 0.035f), cVector2f(afMonW, afMonH), cColor(0.68f, 0.02f, 0.03f, fFlashA));
+			}
+		}
+		else if(cl.mType == eEventClip_OverlayFlash)
+		{
+			float fAlpha = 0.0f;
+			if(cl.mvEnvPoints.size() >= 2)
+			{
+				fAlpha = cl.EvaluateEnvelope(u, true);
+			}
+			else
+			{
+				float fIn = cMath::Max(0.02f, cl.mfVal1);
+				float fHold = cMath::Max(0.0f, cl.mfVal2);
+				float fOut = cMath::Max(0.05f, cl.mfVal3);
+				if(fLocalT < fIn) fAlpha = fLocalT / fIn;
+				else if(fLocalT < fIn + fHold) fAlpha = 1.0f;
+				else fAlpha = cMath::Clamp(1.0f - (fLocalT - fIn - fHold) / fOut, 0.0f, 1.0f);
+			}
+			if(fAlpha > 0.005f)
+			{
+				cColor colF = cl.mbFlag1 ? cColor(0.98f, 0.96f, 0.90f, fAlpha * 0.92f)
+										 : cColor(cl.mColor.r, cl.mColor.g, cl.mColor.b, fAlpha * 0.95f);
+				mpSet->DrawGfx(mpWhiteGfx, cVector3f(afMonX, afMonY, afZ + 0.06f), cVector2f(afMonW, afMonH), colF);
+			}
+		}
+	}
+}
+
 void cScriptEventWorkspace::DrawPreviewMonitor()
 {
 	if(mpPreviewCanvas == NULL || mpWhiteGfx == NULL) return;
@@ -2301,6 +4060,7 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 		for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
 		{
 			const cScriptEventClip& cl = pSeq->mvClips[i];
+			if(!IsLaneAudible(cl.mlLane)) continue;
 			float t = mfPlayheadTime;
 			float tEnd = cl.mfStartTime + cMath::Max(0.35f, cl.mfDuration);
 			bool bActive = (t >= cl.mfStartTime && t <= tEnd);
@@ -2336,27 +4096,70 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 				if(bActive) fHeadY = cl.mfVal1;
 				break;
 
+			case eEventClip_PlayerMotion:
+				if(bActive)
+				{
+					if(cl.mbFlag1) fHeadY = cMath::Min(fHeadY, -0.55f);
+					char pmbuf[48];
+					snprintf(pmbuf, sizeof(pmbuf), "%s%.0f%% SPD", cl.mbFlag1 ? "CROUCH " : "", cl.mfVal1 * 100.0f);
+					vActiveCues.push_back(pmbuf);
+				}
+				break;
+
+			case eEventClip_PostFX:
+				if(bActive)
+				{
+					float u = cMath::Clamp((t - cl.mfStartTime) / cMath::Max(0.1f, cl.mfDuration), 0.0f, 1.0f);
+					float fEnv = (cl.mvEnvPoints.size() >= 2) ? cl.EvaluateEnvelope(u, true) : 1.0f;
+					fSepia = cMath::Max(fSepia, cMath::Clamp(cl.mfVal1, 0.0f, 1.0f) * fEnv);
+					if(cl.mfVal2 > 0.01f) vActiveCues.push_back("RADIAL BLUR");
+					if(cl.mfVal3 > 0.05f) vActiveCues.push_back("IMAGE TRAIL");
+				}
+				break;
+
 			case eEventClip_ScreenFade:
 				if(t >= cl.mfStartTime)
 				{
-					float fOut = cMath::Max(0.05f, cl.mfVal1);
-					float fIn  = cMath::Max(0.05f, cl.mfVal2);
-					if(t < cl.mfStartTime + fOut)
-						fFadeBlack = cMath::Max(fFadeBlack, (t - cl.mfStartTime) / fOut);
-					else if(!cl.mbFlag1 || t <= tEnd)
-						fFadeBlack = 1.0f;
-					else if(t < tEnd + fIn)
-						fFadeBlack = cMath::Max(fFadeBlack, 1.0f - (t - tEnd) / fIn);
+					if(cl.mvEnvPoints.size() >= 2 && t <= tEnd)
+					{
+						float u = cMath::Clamp((t - cl.mfStartTime) / cMath::Max(0.1f, cl.mfDuration), 0.0f, 1.0f);
+						fFadeBlack = cMath::Max(fFadeBlack, cl.EvaluateEnvelope(u, true));
+					}
+					else if(cl.mvEnvPoints.size() >= 2 && t > tEnd)
+					{
+						if(!cl.mbFlag1)
+							fFadeBlack = cMath::Max(fFadeBlack, cl.mvEnvPoints.back().mfValue);
+					}
+					else
+					{
+						float fOut = cMath::Max(0.05f, cl.mfVal1);
+						float fIn  = cMath::Max(0.05f, cl.mfVal2);
+						if(t < cl.mfStartTime + fOut)
+							fFadeBlack = cMath::Max(fFadeBlack, (t - cl.mfStartTime) / fOut);
+						else if(!cl.mbFlag1 || t <= tEnd)
+							fFadeBlack = 1.0f;
+						else if(t < tEnd + fIn)
+							fFadeBlack = cMath::Max(fFadeBlack, 1.0f - (t - tEnd) / fIn);
+					}
 				}
 				break;
 
 			case eEventClip_FlashbackFX:
 				if(bActive)
 				{
-					float fFadeEdge = cMath::Min(0.8f, cMath::Max(0.15f, cl.mfDuration * 0.2f));
-					float fIn = cMath::Clamp((t - cl.mfStartTime) / fFadeEdge, 0.0f, 1.0f);
-					float fOut = cMath::Clamp((tEnd - t) / fFadeEdge, 0.0f, 1.0f);
-					float fEnv = fIn * fOut;
+					float u = cMath::Clamp((t - cl.mfStartTime) / cMath::Max(0.1f, cl.mfDuration), 0.0f, 1.0f);
+					float fEnv = 1.0f;
+					if(cl.mvEnvPoints.size() >= 2)
+					{
+						fEnv = cl.EvaluateEnvelope(u, true);
+					}
+					else
+					{
+						float fFadeEdge = cMath::Min(0.8f, cMath::Max(0.15f, cl.mfDuration * 0.2f));
+						float fIn = cMath::Clamp((t - cl.mfStartTime) / fFadeEdge, 0.0f, 1.0f);
+						float fOut = cMath::Clamp((tEnd - t) / fFadeEdge, 0.0f, 1.0f);
+						fEnv = fIn * fOut;
+					}
 					fSepia = cMath::Max(fSepia, cMath::Clamp(cl.mfVal1, 0.0f, 1.0f) * fEnv);
 				}
 				break;
@@ -2402,6 +4205,18 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 
 			case eEventClip_DoorSlam:
 				if(bPulse) vActiveCues.push_back("DOOR SLAM: " + cl.msTarget);
+				break;
+
+			case eEventClip_PropImpulse:
+				if(bPulse) vActiveCues.push_back("FLING: " + cl.msTarget);
+				break;
+
+			case eEventClip_MoveObject:
+				if(bPulse) vActiveCues.push_back("MOVE: " + cl.msTarget);
+				break;
+
+			case eEventClip_EnemyPatrol:
+				if(bPulse) vActiveCues.push_back("PATROL: " + cl.msTarget);
 				break;
 
 			case eEventClip_FadeLight:
@@ -2488,8 +4303,12 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX + fMonW - fEdge, fMonY, fZ + 0.06f), cVector2f(fEdge, fMonH), colSan);
 		}
 
-		// Subtle in-game Amnesia center crosshair dot (hidden when player controls are frozen!)
-		if(!bFrozen)
+		// Live 2D Screen Overlays (Black Bars, Masks, Blood/Claws, Screen Flash!)
+		bool bOvlHideCross = false;
+		DrawActiveOverlaysOnMonitor(fMonX, fMonY, fMonW, fMonH, fZ + 0.16f, bOvlHideCross);
+
+		// Subtle in-game Amnesia center crosshair dot (hidden when player controls are frozen or Black Bars hide crosshair!)
+		if(!bFrozen && !bOvlHideCross)
 		{
 			float fCX = fMonX + fMonW * 0.5f;
 			float fCY = fMonY + fMonH * 0.5f;
@@ -2514,20 +4333,77 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 		mpSet->DrawFont(sBadge, pFont, cVector3f(fBx + fBadgeW * 0.5f, fBy + 2.0f, fZ + 0.35f),
 			cVector2f(9.0f, 9.0f), mbLive3DLanternOn ? cColor(1.0f, 0.90f, 0.55f, 0.95f) : cColor(0.45f, 1.0f, 0.70f, 0.95f), eFontAlign_Center);
 
-		// Authentic Amnesia-style bottom subtitle (soft drop shadow, warm off-white text)
+		// Authentic Amnesia-style bottom subtitle (smooth fade-in/out + soft drop shadow, warm off-white text)
 		if(!sActiveSubtitle.empty())
 		{
+			float fSubAlpha = 1.0f;
+			if(pSeq)
+			{
+				for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+				{
+					const cScriptEventClip& cl = pSeq->mvClips[i];
+					if((cl.mType == eEventClip_Subtitle || cl.mType == eEventClip_VoiceLine) && cl.msTextBody == sActiveSubtitle)
+					{
+						float fSubDur = cMath::Max(0.35f, cl.mfDuration);
+						float tEnd = cl.mfStartTime + fSubDur;
+						if(mfPlayheadTime >= cl.mfStartTime && mfPlayheadTime <= tEnd)
+						{
+							float fFadeEdge = cMath::Min(0.30f, fSubDur * 0.25f);
+							float fIn = cMath::Clamp((mfPlayheadTime - cl.mfStartTime) / cMath::Max(0.05f, fFadeEdge), 0.0f, 1.0f);
+							float fOut = cMath::Clamp((tEnd - mfPlayheadTime) / cMath::Max(0.05f, fFadeEdge), 0.0f, 1.0f);
+							fSubAlpha = cMath::Min(fIn, fOut);
+							break;
+						}
+					}
+				}
+			}
 			float fSubY = fMonY + fMonH - 26.0f;
-			tWString sSubFit = FitTextToWidth(pFont, cString::To16Char(sActiveSubtitle), cVector2f(12.5f, 12.5f), fMonW - 32.0f);
+			tWString sSubFit = FitTextToWidth(pFont, cString::To16Char(sActiveSubtitle), cVector2f(12.5f, 12.5f), fMonW - 44.0f);
 			mpSet->DrawFont(sSubFit, pFont, cVector3f(fMonX + fMonW * 0.5f + 1.0f, fSubY + 1.0f, fZ + 0.36f), cVector2f(12.5f, 12.5f),
-				cColor(0.0f, 0.0f, 0.0f, 0.88f), eFontAlign_Center);
+				cColor(0.0f, 0.0f, 0.0f, 0.88f * fSubAlpha), eFontAlign_Center);
 			mpSet->DrawFont(sSubFit, pFont, cVector3f(fMonX + fMonW * 0.5f, fSubY, fZ + 0.38f), cVector2f(12.5f, 12.5f),
-				cColor(0.96f, 0.93f, 0.82f, 0.98f), eFontAlign_Center);
+				cColor(0.96f, 0.93f, 0.82f, 0.98f * fSubAlpha), eFontAlign_Center);
 		}
 		else if(pSeq == NULL)
 		{
-			mpSet->DrawFont(_W("EVENT CREATOR — Click '+ New' or '+ Preset' to direct a live 3D Amnesia sequence"), pFont,
+			mpSet->DrawFont(_W("EVENT CREATOR - Click '+ New' or '+ Preset' to direct a live 3D Amnesia sequence"), pFont,
 				cVector3f(fMonX + fMonW * 0.5f, fMonY + fMonH - 22.0f, fZ + 0.38f), cVector2f(11.0f, 11.0f), cColor(0.85f, 0.88f, 0.92f, 0.85f), eFontAlign_Center);
+		}
+
+		// Live Stereo Master Audio Peak Meter along Right Edge of Live 3D Preview (below LIVE 3D badge)!
+		if(fMonH > 84.0f)
+		{
+			float fMW = 14.0f;
+			float fMX = fMonX + fMonW - fMW - 6.0f;
+			float fMY = fMonY + 25.0f;
+			float fMH = fMonH - 31.0f;
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMX, fMY, fZ + 0.33f), cVector2f(fMW, fMH), cColor(0.04f, 0.05f, 0.08f, 0.76f));
+			DrawRectBorder(cVector3f(fMX, fMY, fZ + 0.34f), cVector2f(fMW, fMH), pal.mBorderStrong);
+
+			const int lSegs = 16;
+			float fSegStep = (fMH - 6.0f) / (float)lSegs;
+			float fSegH = cMath::Max(2.0f, fSegStep - 2.0f);
+			for(int ch = 0; ch < 2; ++ch)
+			{
+				float fLvl = (ch == 0) ? mfMeterLevelL : mfMeterLevelR;
+				float fSX = fMX + 2.0f + (float)ch * 5.5f;
+				for(int s = 0; s < lSegs; ++s)
+				{
+					float fNorm = (float)(s + 1) / (float)lSegs;
+					float fSY = fMY + fMH - 3.0f - (float)(s + 1) * fSegStep;
+					cColor colLed = (fNorm > 0.85f) ? cColor(0.98f, 0.24f, 0.24f, 1.0f)
+								  : (fNorm > 0.62f) ? cColor(0.98f, 0.74f, 0.18f, 1.0f)
+													: cColor(0.22f, 0.90f, 0.50f, 1.0f);
+					bool bLit = (fLvl >= fNorm - 0.04f);
+					if(!bLit) { colLed.r *= 0.22f; colLed.g *= 0.22f; colLed.b *= 0.22f; colLed.a = 0.55f; }
+					mpSet->DrawGfx(mpWhiteGfx, cVector3f(fSX, fSY, fZ + 0.36f), cVector2f(4.5f, fSegH), colLed);
+				}
+			}
+			if(mfMeterPeakHold > 0.03f)
+			{
+				float fPeakY = fMY + fMH - 3.0f - cMath::Clamp(mfMeterPeakHold, 0.0f, 1.0f) * (fMH - 6.0f);
+				mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMX + 2.0f, fPeakY, fZ + 0.38f), cVector2f(fMW - 4.0f, 2.0f), cColor(1.0f, 0.95f, 0.85f, 0.95f));
+			}
 		}
 
 		// Crisp outer monitor frame
@@ -2627,6 +4503,12 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fCX, fCY - 3.0f, fZ + 0.15f), cVector2f(1.0f, 7.0f), cColor(1, 1, 1, 0.35f));
 	}
 
+	// Live 2D Screen Overlays on 2D stage preview too!
+	{
+		bool bOvlHideCross2D = false;
+		DrawActiveOverlaysOnMonitor(fMonX, fMonY, fMonW, fMonH, fZ + 0.21f, bOvlHideCross2D);
+	}
+
 	// Fade-to-black curtain
 	if(fFadeBlack > 0.005f)
 	{
@@ -2663,20 +4545,139 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 	for(size_t i = 0; i < vActiveCues.size() && i < 3; ++i)
 		DrawHudPill(vActiveCues[i], pal.mAccent);
 
-	// Cinematic bottom subtitle bar
+	// Cinematic bottom Amnesia-style subtitle overlay (with smooth fade-in/out!)
 	if(!sActiveSubtitle.empty())
 	{
-		float fSubH = 26.0f;
+		float fSubAlpha = 1.0f;
+		if(pSeq)
+		{
+			for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+			{
+				const cScriptEventClip& cl = pSeq->mvClips[i];
+				if((cl.mType == eEventClip_Subtitle || cl.mType == eEventClip_VoiceLine) && cl.msTextBody == sActiveSubtitle)
+				{
+					float fSubDur = cMath::Max(0.35f, cl.mfDuration);
+					float tEnd = cl.mfStartTime + fSubDur;
+					if(mfPlayheadTime >= cl.mfStartTime && mfPlayheadTime <= tEnd)
+					{
+						float fFadeEdge = cMath::Min(0.30f, fSubDur * 0.25f);
+						float fIn = cMath::Clamp((mfPlayheadTime - cl.mfStartTime) / cMath::Max(0.05f, fFadeEdge), 0.0f, 1.0f);
+						float fOut = cMath::Clamp((tEnd - mfPlayheadTime) / cMath::Max(0.05f, fFadeEdge), 0.0f, 1.0f);
+						fSubAlpha = cMath::Min(fIn, fOut);
+						break;
+					}
+				}
+			}
+		}
+
+		float fSubH = 28.0f;
 		float fSubY = fMonY + fMonH - fSubH - 6.0f;
-		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX + 12.0f, fSubY, fZ + 0.34f), cVector2f(fMonW - 24.0f, fSubH), cColor(0.0f, 0.0f, 0.0f, 0.74f));
-		tWString sSubFit = FitTextToWidth(pFont, cString::To16Char(sActiveSubtitle), cVector2f(12.0f, 12.0f), fMonW - 36.0f);
-		mpSet->DrawFont(sSubFit, pFont, cVector3f(fMonX + fMonW * 0.5f, fSubY + 6.0f, fZ + 0.38f), cVector2f(12.0f, 12.0f),
-			cColor(0.97f, 0.94f, 0.84f, 1.0f), eFontAlign_Center);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMonX + 12.0f, fSubY, fZ + 0.34f), cVector2f(fMonW - 42.0f, fSubH), cColor(0.0f, 0.0f, 0.0f, 0.78f * fSubAlpha));
+		DrawRectBorder(cVector3f(fMonX + 12.0f, fSubY, fZ + 0.35f), cVector2f(fMonW - 42.0f, fSubH), cColor(0.95f, 0.88f, 0.65f, 0.32f * fSubAlpha));
+		tWString sSubFit = FitTextToWidth(pFont, cString::To16Char(sActiveSubtitle), cVector2f(12.5f, 12.5f), fMonW - 58.0f);
+		mpSet->DrawFont(sSubFit, pFont, cVector3f(fMonX + (fMonW - 18.0f) * 0.5f, fSubY + 6.5f, fZ + 0.38f), cVector2f(12.5f, 12.5f),
+			cColor(0.98f, 0.94f, 0.82f, fSubAlpha), eFontAlign_Center);
 	}
 	else if(pSeq == NULL)
 	{
-		mpSet->DrawFont(_W("EVENT CREATOR PREVIEW — Click '+ New' or '+ Preset' to build an Amnesia sequence"), pFont,
+		mpSet->DrawFont(_W("EVENT CREATOR PREVIEW - Click '+ New' or '+ Preset' to build an Amnesia sequence"), pFont,
 			cVector3f(fMonX + fMonW * 0.5f, fMonY + fMonH - 22.0f, fZ + 0.38f), cVector2f(11.0f, 11.0f), pal.mTextMuted, eFontAlign_Center);
+	}
+
+	// Top-Right Top-Down Camera Path Radar Overlay (when sequence contains Camera Move / Cut waypoints!)
+	if(pSeq && fMonW > 280.0f && fMonH > 110.0f)
+	{
+		std::vector<cVector3f> vPts;
+		for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+		{
+			const cScriptEventClip& cl = pSeq->mvClips[i];
+			if(cl.mType == eEventClip_CameraMove)
+			{
+				vPts.push_back(cl.mFromPos);
+				vPts.push_back(cl.mToPos);
+			}
+			else if(cl.mType == eEventClip_CameraCut)
+			{
+				cVector3f vp;
+				if(LookupMapObjectPosition(cl.msTarget, vp)) vPts.push_back(vp);
+			}
+		}
+		if(vPts.size() >= 2)
+		{
+			float fRW = 104.0f, fRH = 68.0f;
+			float fRX = fMonX + fMonW - fRW - 24.0f;
+			float fRY = fMonY + 8.0f;
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fRX, fRY, fZ + 0.31f), cVector2f(fRW, fRH), cColor(0.04f, 0.06f, 0.10f, 0.80f));
+			DrawRectBorder(cVector3f(fRX, fRY, fZ + 0.32f), cVector2f(fRW, fRH), cColor(0.24f, 0.78f, 0.96f, 0.65f));
+			mpSet->DrawFont(_W("CAM PATH"), pFont, cVector3f(fRX + 5.0f, fRY + 3.0f, fZ + 0.35f), cVector2f(8.5f, 8.5f), cColor(0.45f, 0.88f, 1.0f, 0.90f), eFontAlign_Left);
+
+			float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+			for(size_t i = 0; i < vPts.size(); ++i)
+			{
+				if(vPts[i].x < minX) minX = vPts[i].x; if(vPts[i].x > maxX) maxX = vPts[i].x;
+				if(vPts[i].z < minZ) minZ = vPts[i].z; if(vPts[i].z > maxZ) maxZ = vPts[i].z;
+			}
+			float spanX = cMath::Max(1.0f, maxX - minX);
+			float spanZ = cMath::Max(1.0f, maxZ - minZ);
+			auto MapXZ = [&](const cVector3f& p) -> cVector2f
+			{
+				float ux = (p.x - minX) / spanX;
+				float uz = (p.z - minZ) / spanZ;
+				return cVector2f(fRX + 10.0f + ux * (fRW - 20.0f), fRY + 16.0f + uz * (fRH - 24.0f));
+			};
+			for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+			{
+				const cScriptEventClip& cl = pSeq->mvClips[i];
+				if(cl.mType != eEventClip_CameraMove) continue;
+				cVector2f a = MapXZ(cl.mFromPos), b = MapXZ(cl.mToPos);
+				DrawLineSegment(a, b, fZ + 0.34f, 1.6f, cColor(0.24f, 0.82f, 1.0f, 0.85f));
+				mpSet->DrawGfx(mpWhiteGfx, cVector3f(a.x - 2.0f, a.y - 2.0f, fZ + 0.36f), cVector2f(4.0f, 4.0f), cColor(0.24f, 0.94f, 0.56f, 1.0f));
+				mpSet->DrawGfx(mpWhiteGfx, cVector3f(b.x - 2.0f, b.y - 2.0f, fZ + 0.36f), cVector2f(4.0f, 4.0f), cColor(1.00f, 0.62f, 0.18f, 1.0f));
+				if(mfPlayheadTime >= cl.mfStartTime && mfPlayheadTime <= cl.mfStartTime + cMath::Max(0.1f, cl.mfDuration))
+				{
+					float u = cMath::Clamp((mfPlayheadTime - cl.mfStartTime) / cMath::Max(0.1f, cl.mfDuration), 0.0f, 1.0f);
+					float k = (cl.mvEnvPoints.size() >= 2) ? cl.EvaluateEnvelope(u, cl.mbFlag1) : (cl.mbFlag1 ? (u * u * (3.0f - 2.0f * u)) : u);
+					cVector2f cur = a + (b - a) * k;
+					mpSet->DrawGfx(mpWhiteGfx, cVector3f(cur.x - 3.0f, cur.y - 3.0f, fZ + 0.39f), cVector2f(6.0f, 6.0f), cColor(1.0f, 1.0f, 1.0f, 1.0f));
+				}
+			}
+		}
+	}
+
+	// Live Stereo Master Audio Peak Meter along Right Edge of Preview Monitor!
+	if(fMonH > 60.0f)
+	{
+		float fMW = 14.0f;
+		float fMX = fMonX + fMonW - fMW - 4.0f;
+		float fMY = fMonY + 6.0f;
+		float fMH = fMonH - 12.0f;
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMX, fMY, fZ + 0.33f), cVector2f(fMW, fMH), cColor(0.04f, 0.05f, 0.08f, 0.88f));
+		DrawRectBorder(cVector3f(fMX, fMY, fZ + 0.34f), cVector2f(fMW, fMH), pal.mBorderStrong);
+
+		const int lSegs = 16;
+		float fSegStep = (fMH - 6.0f) / (float)lSegs;
+		float fSegH = cMath::Max(2.0f, fSegStep - 2.0f);
+		for(int ch = 0; ch < 2; ++ch)
+		{
+			float fLvl = (ch == 0) ? mfMeterLevelL : mfMeterLevelR;
+			float fSX = fMX + 2.0f + (float)ch * 5.5f;
+			for(int s = 0; s < lSegs; ++s)
+			{
+				float fNorm = (float)(s + 1) / (float)lSegs;
+				float fSY = fMY + fMH - 3.0f - (float)(s + 1) * fSegStep;
+				cColor colLed = (fNorm > 0.85f) ? cColor(0.98f, 0.24f, 0.24f, 1.0f)
+							  : (fNorm > 0.62f) ? cColor(0.98f, 0.74f, 0.18f, 1.0f)
+												: cColor(0.22f, 0.90f, 0.50f, 1.0f);
+				bool bLit = (fLvl >= fNorm - 0.04f);
+				if(!bLit) { colLed.r *= 0.22f; colLed.g *= 0.22f; colLed.b *= 0.22f; colLed.a = 0.6f; }
+				mpSet->DrawGfx(mpWhiteGfx, cVector3f(fSX, fSY, fZ + 0.36f), cVector2f(4.5f, fSegH), colLed);
+			}
+		}
+		if(mfMeterPeakHold > 0.03f)
+		{
+			float fPeakY = fMY + fMH - 3.0f - cMath::Clamp(mfMeterPeakHold, 0.0f, 1.0f) * (fMH - 6.0f);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMX + 2.0f, fPeakY, fZ + 0.38f), cVector2f(fMW - 4.0f, 2.0f), cColor(1.0f, 0.95f, 0.85f, 0.95f));
+		}
 	}
 
 	// Crisp outer monitor frame
@@ -2735,48 +4736,180 @@ void cScriptEventWorkspace::DrawTimelineCanvas()
 		}
 	}
 
-	// 1. 50 Uniform Equal-Height Playlist Lanes (only draw visible rows!)
-	int lFirstLane = cMath::Clamp((int)floorf(mfScrollLaneY / kLaneStride), 0, kEventTimelineLaneCount - 1);
-	int lLastLane  = cMath::Clamp((int)ceilf((mfScrollLaneY + (vSz.y - kRulerH)) / kLaneStride), 0, kEventTimelineLaneCount - 1);
-
-	for(int lane = lFirstLane; lane <= lLastLane; ++lane)
+	// 1. 50 Resizable, Renameable, Color-Customizable Playlist Tracks with Subtrack Grouping!
+	// Precompute last visible child of each leader for clean tree connectors (├─ vs └─)
+	int vlLastSubtrack[kEventTimelineLaneCount];
+	for(int i = 0; i < kEventTimelineLaneCount; ++i) vlLastSubtrack[i] = -1;
+	if(pSeq)
 	{
+		for(int i = 0; i < kEventTimelineLaneCount; ++i)
+		{
+			int lPar = pSeq->mvTracks[i].mlParentLane;
+			if(lPar >= 0 && lPar < kEventTimelineLaneCount && lPar != i && !pSeq->IsLaneHiddenByCollapse(i))
+				vlLastSubtrack[lPar] = i;
+		}
+	}
+
+	for(int lane = 0; lane < kEventTimelineLaneCount; ++lane)
+	{
+		float fLaneH = GetLaneHeight(lane);
+		float fLaneStride = GetLaneStride(lane);
+		if(fLaneStride <= 0.0f) continue;
+
 		float fLaneLocalY = LaneToCanvasY(lane);
 		float fY = vPos.y + fLaneLocalY;
-		if(fY + kLaneStride <= fRulerBottom || fY >= fCanvasBottom) continue;
+		if(fY + fLaneStride <= fRulerBottom || fY >= fCanvasBottom) continue;
 
+		const cEventTrackInfo* pTr = pSeq ? &pSeq->mvTracks[lane] : NULL;
+		bool bIsLeader = (pSeq != NULL && pSeq->IsLaneLeader(lane));
+		int lParent = (pTr && pTr->mlParentLane >= 0 && pTr->mlParentLane < kEventTimelineLaneCount) ? pTr->mlParentLane : -1;
+		bool bIsSubtrack = (lParent >= 0);
+		bool bTrackSel = (msetSelectedLanes.count(lane) > 0);
+		bool bLaneMutedDirect = (msetMutedLanes.count(lane) > 0);
+		bool bLaneMuted = !IsLaneAudible(lane);
+		bool bLaneSolo = (msetSoloLanes.count(lane) > 0);
+		bool bLaneLocked = IsLaneLocked(lane);
+
+		// Resolve track accent color: own custom color -> leader color (if subtrack) -> first clip track color
+		bool bHasCustomCol = (pTr && pTr->mbHasColor);
+		cColor colTrackAccent(0.32f, 0.36f, 0.44f, 0.7f);
+		bool bHasAccent = false;
+		if(bHasCustomCol)
+		{
+			colTrackAccent = pTr->mColor;
+			bHasAccent = true;
+		}
+		else if(bIsSubtrack && pSeq && pSeq->mvTracks[lParent].mbHasColor)
+		{
+			colTrackAccent = pSeq->mvTracks[lParent].mColor;
+			bHasAccent = true;
+		}
+		else if(vlLaneHasTrack[lane] >= 0)
+		{
+			colTrackAccent = cScriptEventProject::GetTrackColor((eEventTrack)vlLaneHasTrack[lane]);
+			bHasAccent = true;
+		}
+
+		// Timeline lane background (subtle tint from track color / group leader color!)
 		cColor colRow = (lane % 2 == 0) ? pal.mCodeBG : BlendCol(pal.mCodeBG, pal.mPanelSurface, 0.36f);
-		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fHeaderRight, fY, fZ), cVector2f(vSz.x - kLaneHeaderW, kLaneStride), colRow);
-		mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, fY + kLaneStride - 1.0f, fZ + 0.04f), cVector2f(vSz.x, 1.0f), pal.mBorderSubtle);
+		if(bHasAccent && (bHasCustomCol || bIsSubtrack || bIsLeader))
+			colRow = BlendCol(colRow, colTrackAccent, bIsLeader ? 0.11f : 0.06f);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fHeaderRight, fY, fZ), cVector2f(vSz.x - kLaneHeaderW, fLaneStride), colRow);
+
+		// Bottom divider line (glows when hovering/dragging to resize track height!)
+		bool bResizeHover = (mlHoverResizeLane == lane || (mDragMode == eDragMode_ResizeLane && mlDragResizeLane == lane));
+		cColor colDiv = bResizeHover ? pal.mAccent : pal.mBorderSubtle;
+		float fDivH = bResizeHover ? 2.0f : 1.0f;
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, fY + fLaneStride - fDivH, fZ + (bResizeHover ? 0.55f : 0.04f)),
+			cVector2f(vSz.x, fDivH), colDiv);
 
 		if(lane == lHighlightLane)
-			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fHeaderRight, fY, fZ + 0.03f), cVector2f(vSz.x - kLaneHeaderW, kLaneH), colHighlight);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fHeaderRight, fY, fZ + 0.03f), cVector2f(vSz.x - kLaneHeaderW, fLaneH), colHighlight);
 
-		// Left lane header ("Track 1" .. "Track 50") + mini Mute [M] toggle badge
-		bool bLaneMuted = (msetMutedLanes.count(lane) > 0);
-		mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, fY, fZ + 0.15f), cVector2f(kLaneHeaderW - 1.0f, kLaneStride - 1.0f), pal.mPanelSurface);
-		if(vlLaneHasTrack[lane] >= 0)
+		// Left Track Header background (tinted when selected or grouped!)
+		cColor colHdrBg = pal.mPanelSurface;
+		if(bHasAccent && (bHasCustomCol || bIsLeader || bIsSubtrack))
+			colHdrBg = BlendCol(colHdrBg, colTrackAccent, bIsLeader ? 0.20f : 0.10f);
+		if(bTrackSel)
+			colHdrBg = BlendCol(colHdrBg, pal.mAccent, 0.24f);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, fY, fZ + 0.15f), cVector2f(kLaneHeaderW - 1.0f, fLaneStride - 1.0f), colHdrBg);
+
+		if(bTrackSel)
+			DrawRectBorder(cVector3f(vPos.x + 0.5f, fY + 0.5f, fZ + 0.27f), cVector2f(kLaneHeaderW - 2.0f, fLaneStride - 2.0f), pal.mAccent);
+
+		// Left clickable Color Strip (7px wide; click to open Color Picker, right-click to clear!)
+		cColor colStrip = bHasAccent ? colTrackAccent : cColor(pal.mBorderStrong.r, pal.mBorderStrong.g, pal.mBorderStrong.b, 0.55f);
+		if(bLaneMuted) colStrip = cColor(0.45f, 0.46f, 0.50f, 0.70f);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, fY, fZ + 0.20f), cVector2f(7.0f, fLaneStride - 1.0f), colStrip);
+
+		// Sub-track tree connector bracket (visually ties sub-tracks directly to their Group Leader!)
+		float fTextStartX = vPos.x + 11.0f;
+		if(bIsSubtrack)
 		{
-			cColor colBadge = cScriptEventProject::GetTrackColor((eEventTrack)vlLaneHasTrack[lane]);
-			if(bLaneMuted) colBadge = cColor(0.45f, 0.46f, 0.50f, 0.7f);
-			mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, fY, fZ + 0.20f), cVector2f(4.0f, kLaneStride - 1.0f), colBadge);
+			cColor colTree = bHasAccent ? colTrackAccent : pal.mAccent;
+			colTree.a = 0.85f;
+			float fLineX = vPos.x + 13.0f;
+			float fMidY = fY + fLaneH * 0.5f;
+			bool bIsLastChild = (vlLastSubtrack[lParent] == lane);
+			// Vertical spine from top of row to middle (or full row if more siblings below)
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fLineX, fY, fZ + 0.22f),
+				cVector2f(2.0f, bIsLastChild ? (fLaneH * 0.5f + 1.0f) : fLaneStride), colTree);
+			// Horizontal branch into sub-track label
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fLineX, fMidY, fZ + 0.22f), cVector2f(8.0f, 2.0f), colTree);
+			fTextStartX = vPos.x + 24.0f;
 		}
-		char lbuf[24];
-		snprintf(lbuf, sizeof(lbuf), "Track %d", lane + 1);
-		mpSet->DrawFont(cString::To16Char(lbuf), pFont,
-			cVector3f(vPos.x + 9.0f, fY + (kLaneH - 11.0f) * 0.5f, fZ + 0.25f), cVector2f(10.5f, 10.5f),
-			(vlLaneHasTrack[lane] >= 0 && !bLaneMuted) ? pal.mTextPrimary : pal.mTextMuted, eFontAlign_Left);
-
-		if(vlLaneHasTrack[lane] >= 0 || bLaneMuted)
+		else if(bIsLeader)
 		{
-			float fMX = fHeaderRight - 21.0f;
-			float fMY = fY + (kLaneH - 16.0f) * 0.5f;
-			cColor colMBg = bLaneMuted ? cColor(0.86f, 0.24f, 0.24f, 0.92f) : cColor(pal.mInputWell.r, pal.mInputWell.g, pal.mInputWell.b, 0.85f);
-			cColor colMBrd = bLaneMuted ? cColor(1.0f, 0.50f, 0.50f, 1.0f) : pal.mBorderStrong;
-			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMX, fMY, fZ + 0.22f), cVector2f(16.0f, 16.0f), colMBg);
-			DrawRectBorder(cVector3f(fMX, fMY, fZ + 0.24f), cVector2f(16.0f, 16.0f), colMBrd);
-			mpSet->DrawFont(_W("M"), pFont, cVector3f(fMX + 8.0f, fMY + 2.5f, fZ + 0.26f),
-				cVector2f(10.0f, 10.0f), bLaneMuted ? cColor(1.0f, 1.0f, 1.0f, 1.0f) : pal.mTextMuted, eFontAlign_Center);
+			// Clickable Collapse Chevron [v] / [>] on Group Leader!
+			float fChX = vPos.x + 10.0f;
+			float fChY = fY + (fLaneH - 14.0f) * 0.5f;
+			cColor colChBg = cColor(pal.mInputWell.r, pal.mInputWell.g, pal.mInputWell.b, 0.82f);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fChX, fChY, fZ + 0.22f), cVector2f(14.0f, 14.0f), colChBg);
+			DrawRectBorder(cVector3f(fChX, fChY, fZ + 0.23f), cVector2f(14.0f, 14.0f), colStrip);
+			mpSet->DrawFont((pTr && pTr->mbCollapsed) ? _W(">") : _W("v"), pFont,
+				cVector3f(fChX + 7.0f, fChY + 1.5f, fZ + 0.25f), cVector2f(9.5f, 9.5f), pal.mTextPrimary, eFontAlign_Center);
+			fTextStartX = vPos.x + 27.0f;
+		}
+
+		// Track Label (custom name or "Track N", plus subtrack count badge on Group Leaders!)
+		tString sTrackDisp;
+		if(pTr && !pTr->msName.empty())
+			sTrackDisp = pTr->msName;
+		else
+		{
+			char lbuf[24];
+			snprintf(lbuf, sizeof(lbuf), "Track %d", lane + 1);
+			sTrackDisp = lbuf;
+		}
+		if(bIsLeader && pSeq)
+		{
+			int lSubs = pSeq->GetLaneSubtrackCount(lane);
+			sTrackDisp += " [" + cString::ToString(lSubs) + "]";
+		}
+
+		float fMaxLblW = (fHeaderRight - 56.0f) - fTextStartX;
+		if(mlRenamingLane != lane && fMaxLblW > 10.0f)
+		{
+			tWString sLblFit = FitTextToWidth(pFont, cString::To16Char(sTrackDisp), cVector2f(10.5f, 10.5f), fMaxLblW);
+			cColor colName = ((vlLaneHasTrack[lane] >= 0 || bIsLeader || (pTr && !pTr->msName.empty())) && !bLaneMuted)
+				? pal.mTextPrimary : pal.mTextMuted;
+			mpSet->DrawFont(sLblFit, pFont,
+				cVector3f(fTextStartX, fY + (fLaneH - 11.0f) * 0.5f, fZ + 0.25f), cVector2f(10.5f, 10.5f),
+				colName, eFontAlign_Left);
+		}
+
+		// Mini [L] Lock, [S] Solo, and [M] Mute toggle badges on Track Header!
+		if(vlLaneHasTrack[lane] >= 0 || bLaneMutedDirect || bLaneSolo || bLaneLocked || bIsLeader || bTrackSel)
+		{
+			float fBY = fY + (fLaneH - 15.0f) * 0.5f;
+			// [L] Lock badge
+			float fLX = fHeaderRight - 53.0f;
+			cColor colLBg = bLaneLocked ? cColor(0.24f, 0.72f, 0.94f, 0.90f)
+										: cColor(pal.mInputWell.r, pal.mInputWell.g, pal.mInputWell.b, 0.78f);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fLX, fBY, fZ + 0.22f), cVector2f(15.0f, 15.0f), colLBg);
+			DrawRectBorder(cVector3f(fLX, fBY, fZ + 0.24f), cVector2f(15.0f, 15.0f), bLaneLocked ? cColor(0.65f, 0.94f, 1.0f, 1.0f) : pal.mBorderStrong);
+			mpSet->DrawFont(_W("L"), pFont, cVector3f(fLX + 7.5f, fBY + 2.0f, fZ + 0.26f),
+				cVector2f(9.5f, 9.5f), bLaneLocked ? cColor(0.05f, 0.08f, 0.12f, 1.0f) : pal.mTextMuted, eFontAlign_Center);
+
+			// [S] Solo badge
+			float fSX = fHeaderRight - 36.0f;
+			cColor colSBg = bLaneSolo ? cColor(0.95f, 0.74f, 0.18f, 0.95f)
+									  : cColor(pal.mInputWell.r, pal.mInputWell.g, pal.mInputWell.b, 0.78f);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fSX, fBY, fZ + 0.22f), cVector2f(15.0f, 15.0f), colSBg);
+			DrawRectBorder(cVector3f(fSX, fBY, fZ + 0.24f), cVector2f(15.0f, 15.0f), bLaneSolo ? cColor(1.0f, 0.90f, 0.45f, 1.0f) : pal.mBorderStrong);
+			mpSet->DrawFont(_W("S"), pFont, cVector3f(fSX + 7.5f, fBY + 2.0f, fZ + 0.26f),
+				cVector2f(9.5f, 9.5f), bLaneSolo ? cColor(0.08f, 0.06f, 0.02f, 1.0f) : pal.mTextMuted, eFontAlign_Center);
+
+			// [M] Mute badge
+			float fMX = fHeaderRight - 19.0f;
+			cColor colMBg = bLaneMutedDirect ? cColor(0.86f, 0.24f, 0.24f, 0.94f)
+											 : (bLaneMuted ? cColor(0.55f, 0.22f, 0.22f, 0.45f)
+														   : cColor(pal.mInputWell.r, pal.mInputWell.g, pal.mInputWell.b, 0.78f));
+			cColor colMBrd = bLaneMutedDirect ? cColor(1.0f, 0.50f, 0.50f, 1.0f) : pal.mBorderStrong;
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMX, fBY, fZ + 0.22f), cVector2f(15.0f, 15.0f), colMBg);
+			DrawRectBorder(cVector3f(fMX, fBY, fZ + 0.24f), cVector2f(15.0f, 15.0f), colMBrd);
+			mpSet->DrawFont(_W("M"), pFont, cVector3f(fMX + 7.5f, fBY + 2.0f, fZ + 0.26f),
+				cVector2f(9.5f, 9.5f), bLaneMutedDirect ? cColor(1.0f, 1.0f, 1.0f, 1.0f) : pal.mTextMuted, eFontAlign_Center);
 		}
 	}
 
@@ -2837,7 +4970,7 @@ void cScriptEventWorkspace::DrawTimelineCanvas()
 				fDrawW = fCanvasRight - fDrawX;
 
 			bool bSel = IsClipSelected(pClip->mlId);
-			bool bMuted = (msetMutedLanes.count(pClip->mlLane) > 0);
+			bool bMuted = !IsLaneAudible(pClip->mlLane);
 			cColor colTrack = cScriptEventProject::GetTrackColor(pClip->mTrack);
 			if(bMuted) colTrack = BlendCol(colTrack, cColor(0.42f, 0.44f, 0.48f, 1.0f), 0.72f);
 			cColor colFill = pal.mbLightMode
@@ -2848,9 +4981,10 @@ void cScriptEventWorkspace::DrawTimelineCanvas()
 			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fDrawX, fDrawY, fZ + 0.30f), cVector2f(fDrawW, r.mfH), colFill);
 			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fDrawX, fDrawY, fZ + 0.34f), cVector2f(4.0f, r.mfH), colTrack);
 
-			if(pClip->IsAudioClip())
+			bool bShowCurveHere = (mbShowAutomation && pClip->HasAutomationCurve());
+			if(pClip->IsAudioClip() || bShowCurveHere)
 			{
-				// Subtle header strip on audio clip so waveform & automation dots have clean space below
+				// Subtle header strip on clips showing waveforms or automation curves
 				float fWaveTopLocal, fWaveH;
 				GetAudioWaveArea(r, fWaveTopLocal, fWaveH);
 				float fWaveTop = vPos.y + fWaveTopLocal;
@@ -2861,145 +4995,207 @@ void cScriptEventWorkspace::DrawTimelineCanvas()
 					mpSet->DrawGfx(mpWhiteGfx, cVector3f(fDrawX + 4.0f, fDrawY, fZ + 0.32f), cVector2f(cMath::Max(0.0f, fDrawW - 4.0f), fHdrH), colHdr);
 				}
 
-				// Center zero-crossing hairline in waveform area
+				// Center 50% horizontal guide hairline
 				float fMidY = fWaveTop + fWaveH * 0.5f;
 				mpSet->DrawGfx(mpWhiteGfx, cVector3f(fDrawX + 4.0f, fMidY, fZ + 0.32f), cVector2f(cMath::Max(0.0f, fDrawW - 8.0f), 1.0f),
 					cColor(colTrack.r, colTrack.g, colTrack.b, 0.24f));
 
-				// Real audio waveform bars (modulated live by FL Studio automation envelope!)
-				const sAudioWaveformData* pWave = GetOrLoadWaveform(pClip->msFile);
-				float fBarStep = 3.0f;
-				float fClipStartPx = fOrigX + 5.0f;
-				float fClipUsableW = cMath::Max(6.0f, r.mfW - 10.0f);
-				bool bLoop = (pClip->mType == eEventClip_PlayMusic && pClip->mbFlag1);
-
-				for(float bx = cMath::Max(fClipStartPx, fHeaderRight + 2.0f); bx < cMath::Min(fOrigX + r.mfW - 5.0f, fCanvasRight - 1.0f); bx += fBarStep)
+				// Subtle 25% & 75% guides on tall clips when Automation is visible
+				if(bShowCurveHere && fWaveH >= 38.0f)
 				{
-					float u = cMath::Clamp((bx - fClipStartPx) / fClipUsableW, 0.0f, 1.0f);
-					float fEnv = pClip->EvaluateEnvelope(u);
+					cColor colQ(colTrack.r, colTrack.g, colTrack.b, 0.13f);
+					mpSet->DrawGfx(mpWhiteGfx, cVector3f(fDrawX + 4.0f, fWaveTop + fWaveH * 0.25f, fZ + 0.32f), cVector2f(cMath::Max(0.0f, fDrawW - 8.0f), 1.0f), colQ);
+					mpSet->DrawGfx(mpWhiteGfx, cVector3f(fDrawX + 4.0f, fWaveTop + fWaveH * 0.75f, fZ + 0.32f), cVector2f(cMath::Max(0.0f, fDrawW - 8.0f), 1.0f), colQ);
+				}
 
-					float fRawAmp = 0.0f;
-					bool bPastNaturalEnd = false;
-					if(pWave && pWave->mbValid && !pWave->mvPeaks.empty())
+				// Real audio waveform bars (Audio clips only!)
+				if(pClip->IsAudioClip())
+				{
+					const sAudioWaveformData* pWave = GetOrLoadWaveform(pClip->msFile);
+					float fBarStep = 3.0f;
+					float fClipStartPx = fOrigX + 5.0f;
+					float fClipUsableW = cMath::Max(6.0f, r.mfW - 10.0f);
+					bool bLoop = (pClip->mType == eEventClip_PlayMusic && pClip->mbFlag1);
+
+					for(float bx = cMath::Max(fClipStartPx, fHeaderRight + 2.0f); bx < cMath::Min(fOrigX + r.mfW - 5.0f, fCanvasRight - 1.0f); bx += fBarStep)
 					{
-						float fSampleU = u;
-						if(pWave->mfNaturalDuration > 0.05f)
+						float u = cMath::Clamp((bx - fClipStartPx) / fClipUsableW, 0.0f, 1.0f);
+						float fEnv = pClip->EvaluateEnvelope(u);
+
+						float fRawAmp = 0.0f;
+						bool bPastNaturalEnd = false;
+						if(pWave && pWave->mbValid && !pWave->mvPeaks.empty())
 						{
-							float fLocalSec = u * pClip->mfDuration;
-							if(bLoop)
-								fSampleU = fmodf(fLocalSec, pWave->mfNaturalDuration) / pWave->mfNaturalDuration;
-							else if(fLocalSec > pWave->mfNaturalDuration)
-								bPastNaturalEnd = true;
-							else
-								fSampleU = fLocalSec / pWave->mfNaturalDuration;
+							float fSampleU = u;
+							if(pWave->mfNaturalDuration > 0.05f)
+							{
+								float fLocalSec = u * pClip->mfDuration;
+								if(bLoop)
+									fSampleU = fmodf(fLocalSec, pWave->mfNaturalDuration) / pWave->mfNaturalDuration;
+								else if(fLocalSec > pWave->mfNaturalDuration)
+									bPastNaturalEnd = true;
+								else
+									fSampleU = fLocalSec / pWave->mfNaturalDuration;
+							}
+							if(!bPastNaturalEnd)
+							{
+								int lBin = cMath::Clamp((int)(fSampleU * (float)(pWave->mvPeaks.size() - 1)), 0, (int)pWave->mvPeaks.size() - 1);
+								fRawAmp = pWave->mvPeaks[lBin];
+							}
 						}
-						if(!bPastNaturalEnd)
+						else
 						{
-							int lBin = cMath::Clamp((int)(fSampleU * (float)(pWave->mvPeaks.size() - 1)), 0, (int)pWave->mvPeaks.size() - 1);
-							fRawAmp = pWave->mvPeaks[lBin];
+							fRawAmp = 0.18f + 0.14f * fabsf(sinf(u * 26.0f + pClip->mlId * 1.7f));
+						}
+
+						float fMaxHalfH = (fWaveH - 4.0f) * 0.48f;
+						if(fRawAmp > 0.01f)
+						{
+							float fGhostH = cMath::Max(2.0f, fRawAmp * fMaxHalfH * 2.0f);
+							mpSet->DrawGfx(mpWhiteGfx, cVector3f(bx, fMidY - fGhostH * 0.5f, fZ + 0.33f),
+								cVector2f(2.0f, fGhostH), cColor(colTrack.r, colTrack.g, colTrack.b, 0.16f));
+
+							float fModH = cMath::Max(1.0f, fRawAmp * fEnv * fMaxHalfH * 2.0f);
+							if(fEnv > 0.01f)
+							{
+								cColor colWave = BlendCol(colTrack, cColor(1.0f, 0.92f, 0.65f, 1.0f), bSel ? 0.45f : 0.25f);
+								colWave.a = bSel ? 0.78f : 0.62f;
+								mpSet->DrawGfx(mpWhiteGfx, cVector3f(bx, fMidY - fModH * 0.5f, fZ + 0.34f),
+									cVector2f(2.0f, fModH), colWave);
+							}
 						}
 					}
-					else
-					{
-						// Subtle fallback pulse when file hasn't been resolved yet
-						fRawAmp = 0.18f + 0.14f * fabsf(sinf(u * 26.0f + pClip->mlId * 1.7f));
-					}
 
-					float fMaxHalfH = (fWaveH - 4.0f) * 0.48f;
-					if(fRawAmp > 0.01f)
+					// Natural audio end marker if user stretched a non-looping sound longer than its file length
+					if(pWave && pWave->mbValid && pWave->mfNaturalDuration > 0.05f && !bLoop && pClip->mfDuration > pWave->mfNaturalDuration + 0.05f)
 					{
-						// Faint un-attenuated original waveform ghost
-						float fGhostH = cMath::Max(2.0f, fRawAmp * fMaxHalfH * 2.0f);
-						mpSet->DrawGfx(mpWhiteGfx, cVector3f(bx, fMidY - fGhostH * 0.5f, fZ + 0.33f),
-							cVector2f(2.0f, fGhostH), cColor(colTrack.r, colTrack.g, colTrack.b, 0.16f));
-
-						// Bright envelope-modulated active waveform!
-						float fModH = cMath::Max(1.0f, fRawAmp * fEnv * fMaxHalfH * 2.0f);
-						if(fEnv > 0.01f)
+						float fEndX = fOrigX + (pWave->mfNaturalDuration / pClip->mfDuration) * r.mfW;
+						if(fEndX > fHeaderRight && fEndX < fCanvasRight)
 						{
-							cColor colWave = BlendCol(colTrack, cColor(1.0f, 0.92f, 0.65f, 1.0f), bSel ? 0.45f : 0.25f);
-							colWave.a = bSel ? 0.78f : 0.62f;
-							mpSet->DrawGfx(mpWhiteGfx, cVector3f(bx, fMidY - fModH * 0.5f, fZ + 0.34f),
-								cVector2f(2.0f, fModH), colWave);
+							mpSet->DrawGfx(mpWhiteGfx, cVector3f(fEndX, fWaveTop, fZ + 0.35f),
+								cVector2f(1.0f, fWaveH), cColor(1.0f, 0.55f, 0.35f, 0.55f));
 						}
 					}
 				}
 
-				// Natural audio end marker if user stretched a non-looping sound longer than its file length
-				if(pWave && pWave->mbValid && pWave->mfNaturalDuration > 0.05f && !bLoop && pClip->mfDuration > pWave->mfNaturalDuration + 0.05f)
+				// FL Studio-style Automation Curve & Draggable Control Dots (Audio + Camera/Dolly + FX!)
+				if(bShowCurveHere && pClip->mvEnvPoints.size() >= 2)
 				{
-					float fEndX = fOrigX + (pWave->mfNaturalDuration / pClip->mfDuration) * r.mfW;
-					if(fEndX > fHeaderRight && fEndX < fCanvasRight)
-					{
-						mpSet->DrawGfx(mpWhiteGfx, cVector3f(fEndX, fWaveTop, fZ + 0.35f),
-							cVector2f(1.0f, fWaveH), cColor(1.0f, 0.55f, 0.35f, 0.55f));
-					}
-				}
+					bool bSmoothSegs = pClip->UsesSmoothEnvelope();
+					cColor colCurve = pClip->IsAudioClip()
+						? (bSel ? cColor(0.98f, 0.98f, 1.0f, 0.95f) : cColor(1.0f, 0.92f, 0.62f, 0.85f))
+						: (bSel ? cColor(0.65f, 0.98f, 1.0f, 0.98f) : cColor(0.32f, 0.88f, 1.0f, 0.88f));
 
-				// FL Studio-style Automation Curve & Draggable Control Dots
-				if(pClip->mvEnvPoints.size() >= 2)
-				{
-					cColor colCurve = bSel ? cColor(0.98f, 0.98f, 1.0f, 0.95f) : cColor(1.0f, 0.92f, 0.62f, 0.85f);
+					// Draw curve segments (subdivide smooth camera S-curves so easing arcs look silky!)
+					const int lSubDiv = bSmoothSegs ? 6 : 1;
 					for(size_t p = 0; p + 1 < pClip->mvEnvPoints.size(); ++p)
 					{
-						cVector2f vA = EnvPointToCanvas(r, pClip->mvEnvPoints[p]);
-						cVector2f vB = EnvPointToCanvas(r, pClip->mvEnvPoints[p + 1]);
-						vA.x += vPos.x; vA.y += vPos.y;
-						vB.x += vPos.x; vB.y += vPos.y;
-						if(vB.x < fHeaderRight || vA.x > fCanvasRight) continue;
-						// Clamp segment horizontally into visible viewport
-						if(vA.x < fHeaderRight)
+						const cAudioEnvPoint& p0 = pClip->mvEnvPoints[p];
+						const cAudioEnvPoint& p1 = pClip->mvEnvPoints[p + 1];
+						for(int s = 0; s < lSubDiv; ++s)
 						{
-							float k = (fHeaderRight - vA.x) / cMath::Max(0.01f, vB.x - vA.x);
-							vA.y = vA.y + (vB.y - vA.y) * k;
-							vA.x = fHeaderRight;
+							float fA = (float)s / (float)lSubDiv;
+							float fB = (float)(s + 1) / (float)lSubDiv;
+							float kA = bSmoothSegs ? (fA * fA * (3.0f - 2.0f * fA)) : fA;
+							float kB = bSmoothSegs ? (fB * fB * (3.0f - 2.0f * fB)) : fB;
+							cAudioEnvPoint ptA(p0.mfNormTime + (p1.mfNormTime - p0.mfNormTime) * fA, p0.mfValue + (p1.mfValue - p0.mfValue) * kA);
+							cAudioEnvPoint ptB(p0.mfNormTime + (p1.mfNormTime - p0.mfNormTime) * fB, p0.mfValue + (p1.mfValue - p0.mfValue) * kB);
+
+							cVector2f vA = EnvPointToCanvas(r, ptA);
+							cVector2f vB = EnvPointToCanvas(r, ptB);
+							vA.x += vPos.x; vA.y += vPos.y;
+							vB.x += vPos.x; vB.y += vPos.y;
+							if(vB.x < fHeaderRight || vA.x > fCanvasRight) continue;
+							if(vA.x < fHeaderRight)
+							{
+								float k = (fHeaderRight - vA.x) / cMath::Max(0.01f, vB.x - vA.x);
+								vA.y = vA.y + (vB.y - vA.y) * k;
+								vA.x = fHeaderRight;
+							}
+							if(vB.x > fCanvasRight)
+							{
+								float k = (fCanvasRight - vA.x) / cMath::Max(0.01f, vB.x - vA.x);
+								vB.y = vA.y + (vB.y - vA.y) * k;
+								vB.x = fCanvasRight;
+							}
+							DrawLineSegment(vA, vB, fZ + 0.38f, bSel ? 2.0f : 1.5f, colCurve);
 						}
-						if(vB.x > fCanvasRight)
-						{
-							float k = (fCanvasRight - vA.x) / cMath::Max(0.01f, vB.x - vA.x);
-							vB.y = vA.y + (vB.y - vA.y) * k;
-							vB.x = fCanvasRight;
-						}
-						DrawLineSegment(vA, vB, fZ + 0.38f, bSel ? 2.0f : 1.5f, colCurve);
 					}
 
-					// Draw draggable control dots
+					// Draw crisp circular ring-with-dot draggable automation handles!
+					EnsureEnvHandleGfx();
+					const char* pParamName = pClip->GetAutomationParamLabel();
 					for(size_t p = 0; p < pClip->mvEnvPoints.size(); ++p)
 					{
 						cVector2f vPt = EnvPointToCanvas(r, pClip->mvEnvPoints[p]);
 						vPt.x += vPos.x; vPt.y += vPos.y;
 						if(vPt.x < fHeaderRight + 1.0f || vPt.x > fCanvasRight - 1.0f) continue;
 
-						bool bDraggingThis = (mDragMode == eDragMode_MoveEnvPoint && mlDragClipId == pClip->mlId && mlDragEnvPtIdx == (int)p);
+						bool bDraggingThis = (mDragMode == eDragMode_MoveEnvPoint && mbDragEnvUnlocked && mlDragClipId == pClip->mlId && mlDragEnvPtIdx == (int)p);
+						bool bSelPtThis = (mlSelectedEnvClipId == pClip->mlId && mlSelectedEnvPtIdx == (int)p);
 						bool bHoverThis = (mlHoverEnvClipId == pClip->mlId && mlHoverEnvPtIdx == (int)p);
-						float fDotSz = (bDraggingThis || bHoverThis) ? 9.0f : (bSel ? 7.0f : 5.5f);
-						float fHalf = fDotSz * 0.5f;
+						float fRingSz = (bDraggingThis || bSelPtThis || bHoverThis) ? 14.5f : (bSel ? 12.0f : 10.5f);
+						float fHalf = fRingSz * 0.5f;
 
-						cColor colOut(0.06f, 0.08f, 0.12f, 0.95f);
-						cColor colIn = bDraggingThis ? cColor(0.28f, 0.92f, 1.0f, 1.0f)
-									 : (bHoverThis ? cColor(1.0f, 0.98f, 0.72f, 1.0f)
-												   : (bSel ? cColor(0.96f, 0.98f, 1.0f, 1.0f) : cColor(1.0f, 0.82f, 0.38f, 0.90f)));
+						cColor colBack(0.05f, 0.07f, 0.11f, 0.92f);
+						cColor colRing = (bDraggingThis || bSelPtThis) ? cColor(0.28f, 0.94f, 1.0f, 1.0f)
+									   : (bHoverThis ? cColor(1.0f, 0.98f, 0.72f, 1.0f)
+													 : (bSel ? cColor(0.96f, 0.98f, 1.0f, 0.98f) : cColor(1.0f, 0.84f, 0.38f, 0.94f)));
 
-						mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPt.x - fHalf - 1.0f, vPt.y - fHalf - 1.0f, fZ + 0.42f),
-							cVector2f(fDotSz + 2.0f, fDotSz + 2.0f), colOut);
-						mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPt.x - fHalf, vPt.y - fHalf, fZ + 0.44f),
-							cVector2f(fDotSz, fDotSz), colIn);
+						if(mpEnvCircleGfx && mpEnvRingGfx)
+						{
+							// Soft glowing outer halo when selected or actively dragged
+							if(bSelPtThis || bDraggingThis)
+							{
+								float fHalo = fRingSz + 6.5f;
+								mpSet->DrawGfx(mpEnvRingGfx, cVector3f(vPt.x - fHalo * 0.5f, vPt.y - fHalo * 0.5f, fZ + 0.41f),
+									cVector2f(fHalo, fHalo), cColor(0.28f, 0.94f, 1.0f, 0.55f));
+							}
 
-						// Live floating FL Studio value readout while dragging this dot!
-						if(bDraggingThis)
+							// Dark circular backing disk for crisp contrast on any clip color/waveform
+							float fBgSz = fRingSz + 2.0f;
+							mpSet->DrawGfx(mpEnvCircleGfx, cVector3f(vPt.x - fBgSz * 0.5f, vPt.y - fBgSz * 0.5f, fZ + 0.42f),
+								cVector2f(fBgSz, fBgSz), colBack);
+
+							// Crisp outer ring
+							mpSet->DrawGfx(mpEnvRingGfx, cVector3f(vPt.x - fHalf, vPt.y - fHalf, fZ + 0.44f),
+								cVector2f(fRingSz, fRingSz), colRing);
+
+							// Crisp center dot inside the ring
+							float fDotSz = fRingSz * 0.36f;
+							mpSet->DrawGfx(mpEnvCircleGfx, cVector3f(vPt.x - fDotSz * 0.5f, vPt.y - fDotSz * 0.5f, fZ + 0.45f),
+								cVector2f(fDotSz, fDotSz), colRing);
+						}
+						else
+						{
+							mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPt.x - fHalf, vPt.y - fHalf, fZ + 0.44f),
+								cVector2f(fRingSz, fRingSz), colRing);
+						}
+
+						// Live floating FL Studio value readout while dragging OR when selected!
+						if(bDraggingThis || bSelPtThis)
 						{
 							int lPct = (int)(pClip->mvEnvPoints[p].mfValue * 100.0f + 0.5f);
 							float fSec = pClip->mvEnvPoints[p].mfNormTime * pClip->mfDuration;
-							char tipBuf[64];
-							snprintf(tipBuf, sizeof(tipBuf), "Vol %d%%  @ +%.2fs", lPct, fSec);
+							char tipBuf[96];
+							if(bSelPtThis && mfEnvToastTimer > 0.01f && !msEnvToastText.empty())
+								snprintf(tipBuf, sizeof(tipBuf), "%s  (%s %d%%)", msEnvToastText.c_str(), pParamName, lPct);
+							else if(bDraggingThis)
+								snprintf(tipBuf, sizeof(tipBuf), "%s %d%%  @ +%.2fs%s", pParamName, lPct, fSec, mbEnvSnapEnabled ? " [SNAP]" : "");
+							else if(mbHasCopiedEnvValue)
+								snprintf(tipBuf, sizeof(tipBuf), "%s %d%%  [Ctrl+C | Ctrl+V: %d%%]", pParamName, lPct, (int)(mfCopiedEnvValue * 100.0f + 0.5f));
+							else
+								snprintf(tipBuf, sizeof(tipBuf), "%s %d%%  [Ctrl+C Copy]", pParamName, lPct);
+
 							tWString sTip = cString::To16Char(tipBuf);
-							float fTipW = pFont->GetLength(cVector2f(10.5f, 10.5f), sTip.c_str()) + 12.0f;
+							float fTipW = pFont->GetLength(cVector2f(10.0f, 10.0f), sTip.c_str()) + 12.0f;
 							float fTipX = cMath::Clamp(vPt.x - fTipW * 0.5f, fHeaderRight + 4.0f, fCanvasRight - fTipW - 4.0f);
 							float fTipY = cMath::Max(vPos.y + kRulerH + 2.0f, vPt.y - 24.0f);
 							mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTipX, fTipY, fZ + 0.62f), cVector2f(fTipW, 17.0f), cColor(0.06f, 0.08f, 0.12f, 0.94f));
-							DrawRectBorder(cVector3f(fTipX, fTipY, fZ + 0.63f), cVector2f(fTipW, 17.0f), cColor(0.28f, 0.92f, 1.0f, 0.95f));
+							DrawRectBorder(cVector3f(fTipX, fTipY, fZ + 0.63f), cVector2f(fTipW, 17.0f),
+								(mfEnvToastTimer > 0.01f) ? cColor(0.30f, 0.96f, 0.60f, 0.98f) : cColor(0.28f, 0.92f, 1.0f, 0.95f));
 							mpSet->DrawFont(sTip, pFont, cVector3f(fTipX + 6.0f, fTipY + 3.0f, fZ + 0.65f),
-								cVector2f(10.5f, 10.5f), cColor(0.96f, 0.98f, 1.0f, 1.0f), eFontAlign_Left);
+								cVector2f(10.0f, 10.0f), cColor(0.96f, 0.98f, 1.0f, 1.0f), eFontAlign_Left);
 						}
 					}
 				}
@@ -3017,6 +5213,8 @@ void cScriptEventWorkspace::DrawTimelineCanvas()
 
 			// Label + detail text (sits in header strip for tall audio clips, centered for standard clips)
 			tString sTitle = pClip->msLabel.empty() ? cScriptEventProject::GetClipMeta(pClip->mType).mpLabel : pClip->msLabel;
+			if(pClip->mlLinkGroupId > 0)
+				sTitle = "[L" + cString::ToString(pClip->mlLinkGroupId) + "] " + sTitle;
 			if(pClip->IsAudioClip())
 			{
 				float fPk = 1.0f, fIn = 0.0f, fOut = 0.0f;
@@ -3033,13 +5231,14 @@ void cScriptEventWorkspace::DrawTimelineCanvas()
 			}
 			else if(fDrawW > 110.0f)
 			{
-				if(!pClip->msTextBody.empty()) sTitle += " — \"" + pClip->msTextBody + "\"";
+				if(!pClip->msTextBody.empty()) sTitle += " - \"" + pClip->msTextBody + "\"";
 				else if(!pClip->msFile.empty() && pClip->mType != eEventClip_CustomHps) sTitle += " (" + pClip->msFile + ")";
 				else if(!pClip->msTarget.empty()) sTitle += " -> " + pClip->msTarget;
 			}
 
-			cVector2f vTxtSz = (pClip->IsAudioClip() && r.mfH >= 34.0f) ? cVector2f(10.0f, 10.0f) : cVector2f(11.0f, 11.0f);
-			float fTxtY = (pClip->IsAudioClip() && r.mfH >= 34.0f) ? (fDrawY + 2.0f) : (fDrawY + (r.mfH - vTxtSz.y) * 0.5f);
+			bool bTopHeaderTitle = ((pClip->IsAudioClip() || bShowCurveHere) && r.mfH >= 34.0f);
+			cVector2f vTxtSz = bTopHeaderTitle ? cVector2f(10.0f, 10.0f) : cVector2f(11.0f, 11.0f);
+			float fTxtY = bTopHeaderTitle ? (fDrawY + 2.0f) : (fDrawY + (r.mfH - vTxtSz.y) * 0.5f);
 			tWString sFit = FitTextToWidth(pFont, cString::To16Char(sTitle), vTxtSz, fDrawW - 14.0f);
 			if(!sFit.empty())
 			{
@@ -3077,7 +5276,7 @@ void cScriptEventWorkspace::DrawTimelineCanvas()
 		float fGX = vPos.x + TimeToCanvasX(fDropTime);
 		float fGW = meta.mbHasDuration ? cMath::Max(22.0f, fGhostDur * mfPixelsPerSec) : cMath::Max(32.0f, 0.65f * mfPixelsPerSec);
 		float fGY = vPos.y + LaneToCanvasY(lLane) + 2.0f;
-		float fGH = kLaneH - 4.0f;
+		float fGH = cMath::Max(16.0f, GetLaneHeight(lLane) - 4.0f);
 
 		if(fGX < fHeaderRight) { fGW -= (fHeaderRight - fGX); fGX = fHeaderRight; }
 		if(fGX + fGW > fCanvasRight) fGW = fCanvasRight - fGX;
@@ -3102,7 +5301,37 @@ void cScriptEventWorkspace::DrawTimelineCanvas()
 	// 5. Top Time Ruler (drawn ABOVE scrolled lanes/clips so scrolled rows clip cleanly beneath it!)
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, vPos.y, fZ + 0.56f), cVector2f(vSz.x, kRulerH), pal.mHeaderBar);
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x, fRulerBottom - 1.0f, fZ + 0.58f), cVector2f(vSz.x, 1.0f), pal.mBorderStrong);
-	mpSet->DrawFont(_W("50 TRACKS"), pFont, cVector3f(vPos.x + 10.0f, vPos.y + 7.0f, fZ + 0.60f), cVector2f(10.0f, 10.0f), pal.mTextMuted, eFontAlign_Left);
+
+	// Track Group / Ungroup compact buttons right inside the top-left header corner!
+	{
+		bool bCanGrp = (msetSelectedLanes.size() >= 2);
+		bool bCanUngrp = false;
+		if(pSeq)
+		{
+			for(std::set<int>::const_iterator it = msetSelectedLanes.begin(); it != msetSelectedLanes.end(); ++it)
+			{
+				if(*it >= 0 && *it < kEventTimelineLaneCount && (pSeq->mvTracks[*it].mlParentLane >= 0 || pSeq->IsLaneLeader(*it)))
+				{
+					bCanUngrp = true;
+					break;
+				}
+			}
+		}
+
+		cColor colGrpBg = bCanGrp ? BlendCol(pal.mPanelSurface, pal.mAccent, 0.34f) : pal.mInputWell;
+		cColor colGrpBrd = bCanGrp ? pal.mAccent : pal.mBorderSubtle;
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x + 5.0f, vPos.y + 4.0f, fZ + 0.59f), cVector2f(58.0f, 18.0f), colGrpBg);
+		DrawRectBorder(cVector3f(vPos.x + 5.0f, vPos.y + 4.0f, fZ + 0.60f), cVector2f(58.0f, 18.0f), colGrpBrd);
+		mpSet->DrawFont(_W("Group"), pFont, cVector3f(vPos.x + 34.0f, vPos.y + 7.0f, fZ + 0.61f),
+			cVector2f(9.5f, 9.5f), bCanGrp ? pal.mTextPrimary : pal.mTextMuted, eFontAlign_Center);
+
+		cColor colUngBg = bCanUngrp ? BlendCol(pal.mPanelSurface, cColor(0.95f, 0.52f, 0.24f, 1.0f), 0.30f) : pal.mInputWell;
+		cColor colUngBrd = bCanUngrp ? cColor(0.95f, 0.58f, 0.26f, 0.95f) : pal.mBorderSubtle;
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(vPos.x + 67.0f, vPos.y + 4.0f, fZ + 0.59f), cVector2f(58.0f, 18.0f), colUngBg);
+		DrawRectBorder(cVector3f(vPos.x + 67.0f, vPos.y + 4.0f, fZ + 0.60f), cVector2f(58.0f, 18.0f), colUngBrd);
+		mpSet->DrawFont(_W("Ungrp"), pFont, cVector3f(vPos.x + 96.0f, vPos.y + 7.0f, fZ + 0.61f),
+			cVector2f(9.5f, 9.5f), bCanUngrp ? pal.mTextPrimary : pal.mTextMuted, eFontAlign_Center);
+	}
 
 	for(float t = fFirstMinor; t <= fVisEnd; t += fMinorStep)
 	{
@@ -3122,6 +5351,69 @@ void cScriptEventWorkspace::DrawTimelineCanvas()
 		{
 			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fX, fRulerBottom - 5.0f, fZ + 0.59f), cVector2f(1.0f, 5.0f), pal.mBorderStrong);
 		}
+	}
+
+	// 5b. Loop Region In/Out Brackets & Shaded Highlight on Ruler + Lanes!
+	if(pSeq && pSeq->mbLoopRegionEnabled && pSeq->mfLoopOutTime > pSeq->mfLoopInTime + 0.05f)
+	{
+		float fInX = vPos.x + TimeToCanvasX(pSeq->mfLoopInTime);
+		float fOutX = vPos.x + TimeToCanvasX(pSeq->mfLoopOutTime);
+		float fClIn = cMath::Clamp(fInX, fHeaderRight, fCanvasRight);
+		float fClOut = cMath::Clamp(fOutX, fHeaderRight, fCanvasRight);
+		if(fClOut > fClIn + 1.0f)
+		{
+			// Top 8px bright loop bar on ruler + subtle tinted region down timeline
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fClIn, vPos.y + 1.0f, fZ + 0.61f), cVector2f(fClOut - fClIn, 6.0f), cColor(0.22f, 0.88f, 0.62f, 0.72f));
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fClIn, fRulerBottom, fZ + 0.02f), cVector2f(fClOut - fClIn, vSz.y - kRulerH), cColor(0.22f, 0.88f, 0.62f, 0.06f));
+		}
+		if(fInX >= fHeaderRight && fInX <= fCanvasRight)
+		{
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fInX - 3.0f, vPos.y + 1.0f, fZ + 0.62f), cVector2f(7.0f, 10.0f), cColor(0.22f, 0.94f, 0.54f, 0.96f));
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fInX, fRulerBottom, fZ + 0.07f), cVector2f(1.0f, vSz.y - kRulerH), cColor(0.22f, 0.94f, 0.54f, 0.40f));
+		}
+		if(fOutX >= fHeaderRight && fOutX <= fCanvasRight)
+		{
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fOutX - 3.0f, vPos.y + 1.0f, fZ + 0.62f), cVector2f(7.0f, 10.0f), cColor(1.00f, 0.60f, 0.16f, 0.96f));
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fOutX, fRulerBottom, fZ + 0.07f), cVector2f(1.0f, vSz.y - kRulerH), cColor(1.00f, 0.60f, 0.16f, 0.40f));
+		}
+	}
+
+	// 5c. Named Cue Markers on Ruler + Vertical Cue Lines!
+	if(pSeq)
+	{
+		for(size_t m = 0; m < pSeq->mvMarkers.size(); ++m)
+		{
+			const cEventCueMarker& mk = pSeq->mvMarkers[m];
+			float fMX = vPos.x + TimeToCanvasX(mk.mfTime);
+			if(fMX < fHeaderRight - 2.0f || fMX > fCanvasRight) continue;
+
+			// Vertical marker guide line
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMX, fRulerBottom, fZ + 0.08f), cVector2f(1.0f, vSz.y - kRulerH),
+				cColor(mk.mColor.r, mk.mColor.g, mk.mColor.b, 0.32f));
+
+			// Colored flag pill on ruler
+			tWString sMLbl = FitTextToWidth(pFont, cString::To16Char(mk.msLabel), cVector2f(9.5f, 9.5f), 58.0f);
+			float fMW = cMath::Max(24.0f, pFont->GetLength(cVector2f(9.5f, 9.5f), sMLbl.c_str()) + 10.0f);
+			if(fMX + fMW > fCanvasRight) fMW = cMath::Max(8.0f, fCanvasRight - fMX);
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMX, vPos.y + 11.0f, fZ + 0.63f), cVector2f(fMW, 14.0f),
+				cColor(mk.mColor.r * 0.25f, mk.mColor.g * 0.25f, mk.mColor.b * 0.25f, 0.92f));
+			mpSet->DrawGfx(mpWhiteGfx, cVector3f(fMX, vPos.y + 11.0f, fZ + 0.64f), cVector2f(3.0f, 14.0f), mk.mColor);
+			DrawRectBorder(cVector3f(fMX, vPos.y + 11.0f, fZ + 0.64f), cVector2f(fMW, 14.0f), mk.mColor);
+			if(mlRenamingMarkerId != mk.mlId && fMW > 14.0f)
+				mpSet->DrawFont(sMLbl, pFont, cVector3f(fMX + 5.0f, vPos.y + 13.0f, fZ + 0.65f), cVector2f(9.5f, 9.5f), cColor(0.98f, 0.98f, 1.0f, 1.0f), eFontAlign_Left);
+		}
+	}
+
+	// Floating status toast (top-right of timeline ruler!)
+	if(mfEnvToastTimer > 0.01f && !msEnvToastText.empty())
+	{
+		tWString sTW = cString::To16Char(msEnvToastText);
+		float fTW = pFont->GetLength(cVector2f(10.5f, 10.5f), sTW.c_str()) + 16.0f;
+		float fTX = fCanvasRight - fTW - 8.0f;
+		float fTY = fRulerBottom + 6.0f;
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fTX, fTY, fZ + 0.72f), cVector2f(fTW, 20.0f), cColor(0.06f, 0.08f, 0.12f, 0.94f));
+		DrawRectBorder(cVector3f(fTX, fTY, fZ + 0.73f), cVector2f(fTW, 20.0f), pal.mAccent);
+		mpSet->DrawFont(sTW, pFont, cVector3f(fTX + 8.0f, fTY + 4.0f, fZ + 0.74f), cVector2f(10.5f, 10.5f), cColor(0.96f, 0.99f, 1.0f, 1.0f), eFontAlign_Left);
 	}
 
 	// 6. Magnetic Snap Guide Line & Live Floating Drag Timecode Badge!
@@ -3217,8 +5509,15 @@ void cScriptEventWorkspace::StartPlayback()
 	if(pSeq == NULL) return;
 
 	StopAllPreviewAudio();
-	if(mfPlayheadTime >= pSeq->mfLength - 0.05f)
+	if(pSeq->mbLoopRegionEnabled && pSeq->mfLoopOutTime > pSeq->mfLoopInTime + 0.05f)
+	{
+		if(mfPlayheadTime < pSeq->mfLoopInTime - 0.01f || mfPlayheadTime >= pSeq->mfLoopOutTime - 0.05f)
+			mfPlayheadTime = pSeq->mfLoopInTime;
+	}
+	else if(mfPlayheadTime >= pSeq->mfLength - 0.05f)
+	{
 		mfPlayheadTime = 0.0f;
+	}
 
 	mbPlaying = true;
 	msetTriggeredClipsInPlay.clear();
@@ -3231,7 +5530,7 @@ void cScriptEventWorkspace::StartPlayback()
 		{
 			msetTriggeredClipsInPlay.insert(cl.mlId);
 			if(cl.IsAudioClip() &&
-			   msetMutedLanes.count(cl.mlLane) == 0 &&
+			   IsLaneAudible(cl.mlLane) &&
 			   mfPlayheadTime < cl.mfStartTime + cl.mfDuration - 0.02f)
 			{
 				TriggerAudioForClip(cl, true, mfPlayheadTime - cl.mfStartTime);
@@ -3362,6 +5661,95 @@ void cScriptEventWorkspace::TriggerAudioForClip(const cScriptEventClip& aClip, b
 // Live 3D In-Game Scene Preview (Renders Open Level Editor Map!)
 //--------------------------------------------------------------------
 
+class cEventCamPath3DCallback : public iRendererCallback
+{
+public:
+	cEventCamPath3DCallback(cScriptEventWorkspace* apWS) : mpWS(apWS) {}
+
+	void OnPostSolidDraw(cRendererCallbackFunctions* apFunctions)
+	{
+		if(mpWS == NULL || apFunctions == NULL || mpWS->mbPlaying) return;
+		const cScriptEventSequence* pSeq = mpWS->GetActiveSequence();
+		if(pSeq == NULL) return;
+
+		iLowLevelGraphics* pGfx = apFunctions->GetLowLevelGfx();
+		if(pGfx == NULL) return;
+
+		// Gather all CameraMove clips in chronological order
+		std::vector<const cScriptEventClip*> vCams;
+		for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+		{
+			if(pSeq->mvClips[i].mType == eEventClip_CameraMove)
+				vCams.push_back(&pSeq->mvClips[i]);
+		}
+		if(vCams.empty()) return;
+
+		std::sort(vCams.begin(), vCams.end(), [](const cScriptEventClip* a, const cScriptEventClip* b)
+		{
+			if(a->mfStartTime != b->mfStartTime) return a->mfStartTime < b->mfStartTime;
+			return a->mlId < b->mlId;
+		});
+
+		apFunctions->SetDepthTest(true);
+		apFunctions->SetDepthWrite(false);
+		apFunctions->SetBlendMode(eMaterialBlendMode_None);
+		apFunctions->SetProgram(NULL);
+		apFunctions->SetTextureRange(NULL, 0);
+		apFunctions->SetMatrix(NULL);
+
+		const cVector3f vEye(0.0f, 1.55f, 0.0f);
+		cVector3f vLastEnd(0.0f, 0.0f, 0.0f);
+		bool bHasLast = false;
+
+		for(size_t i = 0; i < vCams.size(); ++i)
+		{
+			const cScriptEventClip& cl = *vCams[i];
+			cVector3f vFrom = bHasLast ? vLastEnd : cl.mFromPos;
+			if(!cl.msFile.empty() && cl.msFile != "<Current Player Pos>")
+			{
+				cVector3f vP;
+				if(mpWS->LookupMapObjectPosition(cl.msFile, vP)) vFrom = vP;
+			}
+			cVector3f vTo = cl.mToPos;
+			if(!cl.msTarget.empty())
+			{
+				cVector3f vP;
+				if(mpWS->LookupMapObjectPosition(cl.msTarget, vP)) vTo = vP;
+			}
+
+			cVector3f vA = vFrom + vEye;
+			cVector3f vB = vTo + vEye;
+			bool bActive = (mpWS->mfPlayheadTime >= cl.mfStartTime && mpWS->mfPlayheadTime <= cl.mfStartTime + cMath::Max(0.1f, cl.mfDuration));
+			cColor colLine = bActive ? cColor(0.32f, 0.96f, 1.0f, 1.0f) : cColor(0.18f, 0.65f, 0.85f, 1.0f);
+
+			// Draw 3D segmented trajectory spline & drop-to-floor ticks
+			const int lSteps = 12;
+			cVector3f vPrev = vA;
+			for(int s = 1; s <= lSteps; ++s)
+			{
+				float u = (float)s / (float)lSteps;
+				cVector3f vCur = vA + (vB - vA) * u;
+				pGfx->DrawLine(vPrev, vCur, colLine);
+				vPrev = vCur;
+			}
+
+			// Start (green) & End (amber) waypoint spheres + floor vertical posts
+			pGfx->DrawSphere(vA, 0.14f, cColor(0.30f, 0.95f, 0.55f, 1.0f));
+			pGfx->DrawLine(vFrom, vA, cColor(0.25f, 0.70f, 0.42f, 1.0f));
+			pGfx->DrawSphere(vB, 0.14f, cColor(0.98f, 0.72f, 0.22f, 1.0f));
+			pGfx->DrawLine(vTo, vB, cColor(0.75f, 0.55f, 0.20f, 1.0f));
+
+			vLastEnd = vTo;
+			bHasLast = true;
+		}
+	}
+
+	void OnPostTranslucentDraw(cRendererCallbackFunctions* apFunctions) {}
+
+private:
+	cScriptEventWorkspace* mpWS;
+};
+
 bool cScriptEventWorkspace::EnsureLive3DPreviewResources()
 {
 	if(mpLive3DViewport != NULL && mpLive3DGfx != NULL) return true;
@@ -3411,6 +5799,10 @@ bool cScriptEventWorkspace::EnsureLive3DPreviewResources()
 	mpLive3DViewport->SetActive(false);
 	mpLive3DViewport->SetVisible(false);
 
+	if(mpLive3DCamPathCallback == NULL)
+		mpLive3DCamPathCallback = hplNew(cEventCamPath3DCallback, (this));
+	mpLive3DViewport->AddRendererCallback(mpLive3DCamPathCallback);
+
 	mpLive3DGfx = pGui->CreateGfxTexture(mpLive3DTex, false, eGuiMaterial_Diffuse, cColor(1, 1, 1, 1), true, cVector2f(0, 0), cVector2f(1, 1));
 	return (mpLive3DGfx != NULL);
 }
@@ -3435,6 +5827,11 @@ void cScriptEventWorkspace::RestoreLive3DWorldState()
 				pL->SetVisible(it->second.mbVisible);
 			}
 		}
+		for(std::map<cSubMeshEntity*, cMatrixf>::iterator it = mmapSavedPreviewSubMeshes.begin(); it != mmapSavedPreviewSubMeshes.end(); ++it)
+		{
+			if(it->first)
+				it->first->SetMatrix(it->second);
+		}
 		for(std::map<cMeshEntity*, sSavedEntityState>::iterator it = mmapSavedPreviewMeshes.begin(); it != mmapSavedPreviewMeshes.end(); ++it)
 		{
 			cMeshEntity* pM = it->first;
@@ -3458,6 +5855,7 @@ void cScriptEventWorkspace::RestoreLive3DWorldState()
 
 	mmapSavedPreviewLights.clear();
 	mmapSavedPreviewMeshes.clear();
+	mmapSavedPreviewSubMeshes.clear();
 	mpLive3DLanternLight = NULL;
 	mbSavedLevelFullbright = false;
 }
@@ -3470,12 +5868,19 @@ void cScriptEventWorkspace::DestroyLive3DPreviewResources()
 
 	if(mpLive3DViewport)
 	{
+		if(mpLive3DCamPathCallback)
+			mpLive3DViewport->RemoveRendererCallback(mpLive3DCamPathCallback);
 		mpLive3DViewport->SetActive(false);
 		mpLive3DViewport->SetVisible(false);
 		mpLive3DViewport->SetWorld(NULL);
 		mpLive3DViewport->SetFrameBuffer(NULL);
 		pEng->GetScene()->DestroyViewport(mpLive3DViewport);
 		mpLive3DViewport = NULL;
+	}
+	if(mpLive3DCamPathCallback)
+	{
+		hplDelete(mpLive3DCamPathCallback);
+		mpLive3DCamPathCallback = NULL;
 	}
 	if(mpLive3DCam)
 	{
@@ -3505,6 +5910,178 @@ void cScriptEventWorkspace::DestroyLive3DPreviewResources()
 		mpLive3DTex = NULL;
 	}
 	mpLive3DWorld = NULL;
+	mmapDoorHingeCache.clear();
+}
+
+cScriptEventWorkspace::sDoorHingeInfo cScriptEventWorkspace::GetDoorHingeInfo(iEntityWrapper* apEnt, cMeshEntity* apMesh)
+{
+	sDoorHingeInfo info;
+	if(apEnt == NULL || mpEditor == NULL || mpEditor->GetEngine() == NULL) return info;
+
+	tString sFile;
+	if(apEnt->GetTypeID() == eEditorEntityType_Entity)
+		sFile = static_cast<cEntityWrapperEntity*>(apEnt)->GetFilename();
+
+	if(!sFile.empty())
+	{
+		std::map<tString, sDoorHingeInfo>::const_iterator it = mmapDoorHingeCache.find(sFile);
+		if(it != mmapDoorHingeCache.end()) return it->second;
+
+		cResources* pRes = mpEditor->GetEngine()->GetResources();
+		iXmlDocument* pDoc = pRes ? pRes->LoadXmlDocument(sFile) : NULL;
+		if(pDoc == NULL && pRes)
+		{
+			tString sFull = cString::To8Char(cString::AddSlashAtEndW(mpEditor->GetWorkingDir())) + sFile;
+			pDoc = pRes->LoadXmlDocument(sFull);
+		}
+
+		if(pDoc)
+		{
+			cXmlElement* pMD = pDoc->GetFirstElement("ModelData");
+			cXmlElement* pMeshEl = pMD ? pMD->GetFirstElement("Mesh") : NULL;
+			cXmlElement* pBodies = pMD ? pMD->GetFirstElement("Bodies") : NULL;
+			cXmlElement* pJoints = pMD ? pMD->GetFirstElement("Joints") : NULL;
+
+			// Map SubMesh ID -> Name and Body ID -> Child IDs (exact same hierarchy walk as EngineEntity.cpp!)
+			std::map<int, tString> mapSubIdToName;
+			if(pMeshEl)
+			{
+				cXmlNodeListIterator sit = pMeshEl->GetChildIterator();
+				while(sit.HasNext())
+				{
+					cXmlElement* pSE = sit.Next()->ToElement();
+					if(pSE && pSE->GetValue() == "SubMesh")
+					{
+						int lId = pSE->GetAttributeInt("ID", -1);
+						tString sN = pSE->GetAttributeString("Name", "");
+						if(lId >= 0 && !sN.empty()) mapSubIdToName[lId] = sN;
+					}
+				}
+			}
+
+			std::map<int, std::vector<int> > mapChildren;
+			if(pBodies)
+			{
+				cXmlNodeListIterator bit = pBodies->GetChildIterator();
+				while(bit.HasNext())
+				{
+					cXmlElement* pBE = bit.Next()->ToElement();
+					if(pBE && pBE->GetValue() == "Body")
+					{
+						int lBodyId = pBE->GetAttributeInt("ID", -1);
+						cXmlElement* pCh = pBE->GetFirstElement("Children");
+						if(lBodyId >= 0 && pCh)
+						{
+							cXmlNodeListIterator cit = pCh->GetChildIterator();
+							while(cit.HasNext())
+							{
+								cXmlElement* pCE = cit.Next()->ToElement();
+								if(pCE)
+								{
+									int lCid = pCE->GetAttributeInt("ID", -1);
+									if(lCid >= 0) mapChildren[lBodyId].push_back(lCid);
+								}
+							}
+						}
+					}
+				}
+			}
+
+			if(pJoints)
+			{
+				cXmlNodeListIterator jit = pJoints->GetChildIterator();
+				while(jit.HasNext())
+				{
+					cXmlElement* pJE = jit.Next()->ToElement();
+					if(pJE && cString::ToLowerCase(pJE->GetValue()) == "jointhinge")
+					{
+						sDoorSingleHinge sh;
+						sh.mvLocalPivot = pJE->GetAttributeVector3f("WorldPos", cVector3f(0.0f));
+						cVector3f vPin = pJE->GetAttributeVector3f("PinDir", cVector3f(0.0f));
+						if(vPin.SqrLength() < 0.0001f)
+						{
+							cVector3f vRot = pJE->GetAttributeVector3f("Rotation", cVector3f(0.0f));
+							cMatrixf mtxO = cMath::MatrixRotate(vRot, eEulerRotationOrder_XYZ).GetTranspose();
+							vPin = mtxO.GetUp();
+						}
+						if(vPin.SqrLength() < 0.0001f) vPin = cVector3f(0.0f, 1.0f, 0.0f);
+						else vPin.Normalize();
+						sh.mvPinDir = vPin;
+
+						float fMinA = pJE->GetAttributeFloat("MinAngle", 0.0f);
+						float fMaxA = pJE->GetAttributeFloat("MaxAngle", 90.0f);
+						sh.mfNaturalSign = (fabsf(fMinA) > fabsf(fMaxA)) ? -1.0f : 1.0f;
+
+						int lChildBodyId = pJE->GetAttributeInt("ConnectedChildBodyID", -1);
+						if(lChildBodyId >= 0)
+						{
+							std::set<int> setVis;
+							std::vector<int> vStack;
+							vStack.push_back(lChildBodyId);
+							while(!vStack.empty())
+							{
+								int cur = vStack.back(); vStack.pop_back();
+								if(!setVis.insert(cur).second) continue;
+								std::map<int, tString>::const_iterator sit = mapSubIdToName.find(cur);
+								if(sit != mapSubIdToName.end()) sh.mvSubMeshNames.push_back(sit->second);
+								std::map<int, std::vector<int> >::const_iterator cit = mapChildren.find(cur);
+								if(cit != mapChildren.end())
+								{
+									for(size_t k = 0; k < cit->second.size(); ++k)
+										vStack.push_back(cit->second[k]);
+								}
+							}
+						}
+
+						if(info.mvHinges.empty())
+						{
+							info.mvFallbackPivot = sh.mvLocalPivot;
+							info.mvFallbackPinDir = sh.mvPinDir;
+							info.mfFallbackSign = sh.mfNaturalSign;
+						}
+						info.mvHinges.push_back(sh);
+						info.mbValid = true;
+					}
+				}
+			}
+			pRes->DestroyXmlDocument(pDoc);
+		}
+
+		if(!info.mbValid && apMesh && apMesh->GetMesh())
+		{
+			// Fallback: compute local-space bounding box across submeshes (independent of world rotation/scale)
+			cVector3f vLo(1e9f), vHi(-1e9f);
+			bool bGotBV = false;
+			for(int si = 0; si < apMesh->GetSubMeshEntityNum(); ++si)
+			{
+				cSubMesh* pSub = apMesh->GetSubMeshEntity(si)->GetSubMesh();
+				if(pSub && pSub->GetVertexBuffer())
+				{
+					cBoundingVolume bv;
+					bv.AddArrayPoints(pSub->GetVertexBuffer()->GetFloatArray(eVertexBufferElement_Position),
+									  pSub->GetVertexBuffer()->GetVertexNum());
+					bv.CreateFromPoints(pSub->GetVertexBuffer()->GetElementNum(eVertexBufferElement_Position));
+					cVector3f mn = bv.GetMin(), mx = bv.GetMax();
+					if(!bGotBV) { vLo = mn; vHi = mx; bGotBV = true; }
+					else
+					{
+						vLo.x = cMath::Min(vLo.x, mn.x); vLo.y = cMath::Min(vLo.y, mn.y); vLo.z = cMath::Min(vLo.z, mn.z);
+						vHi.x = cMath::Max(vHi.x, mx.x); vHi.y = cMath::Max(vHi.y, mx.y); vHi.z = cMath::Max(vHi.z, mx.z);
+					}
+				}
+			}
+			if(bGotBV)
+			{
+				cVector3f vSz = vHi - vLo;
+				if(vSz.x >= vSz.z) info.mvFallbackPivot = cVector3f(vLo.x, 0.0f, (vLo.z + vHi.z) * 0.5f);
+				else               info.mvFallbackPivot = cVector3f((vLo.x + vHi.x) * 0.5f, 0.0f, vLo.z);
+				info.mbValid = true;
+			}
+		}
+
+		mmapDoorHingeCache[sFile] = info;
+	}
+	return info;
 }
 
 void cScriptEventWorkspace::DeactivateLive3DPreview()
@@ -3532,6 +6109,7 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 	{
 		mmapSavedPreviewLights.clear();
 		mmapSavedPreviewMeshes.clear();
+		mmapSavedPreviewSubMeshes.clear();
 		mpLive3DLanternLight = NULL;
 		mbSavedLevelFullbright = false;
 		mpLive3DWorld = NULL;
@@ -3546,6 +6124,8 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 		// World changed (new/loaded map) — drop stale pointers and bind new world
 		mmapSavedPreviewLights.clear();
 		mmapSavedPreviewMeshes.clear();
+		mmapSavedPreviewSubMeshes.clear();
+		mmapDoorHingeCache.clear();
 		mpLive3DLanternLight = NULL;
 		mbSavedLevelFullbright = false;
 		mpLive3DViewport->SetWorld(pLvlWorld);
@@ -3634,6 +6214,11 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 			it->first->SetVisible(it->second.mbVisible);
 		}
 	}
+	for(std::map<cSubMeshEntity*, cMatrixf>::iterator it = mmapSavedPreviewSubMeshes.begin(); it != mmapSavedPreviewSubMeshes.end(); ++it)
+	{
+		if(it->first)
+			it->first->SetMatrix(it->second);
+	}
 	for(std::map<cMeshEntity*, sSavedEntityState>::iterator it = mmapSavedPreviewMeshes.begin(); it != mmapSavedPreviewMeshes.end(); ++it)
 	{
 		if(it->first)
@@ -3669,6 +6254,56 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 			it = mmapSavedPreviewMeshes.insert(std::make_pair(apMesh, st)).first;
 		}
 		return it->second;
+	};
+	auto SnapshotSubMesh = [this](cSubMeshEntity* apSub) -> const cMatrixf&
+	{
+		std::map<cSubMeshEntity*, cMatrixf>::iterator it = mmapSavedPreviewSubMeshes.find(apSub);
+		if(it == mmapSavedPreviewSubMeshes.end())
+			it = mmapSavedPreviewSubMeshes.insert(std::make_pair(apSub, apSub->GetLocalMatrix())).first;
+		return it->second;
+	};
+	auto ApplyDoorHingeAngle = [&](iEntityWrapper* apEnt, cMeshEntity* apMesh, float afAngleRad, float afDirSign)
+	{
+		sDoorHingeInfo hingeInfo = GetDoorHingeInfo(apEnt, apMesh);
+		bool bRotatedSubMeshes = false;
+		for(size_t h = 0; h < hingeInfo.mvHinges.size(); ++h)
+		{
+			const sDoorSingleHinge& sh = hingeInfo.mvHinges[h];
+			if(sh.mvSubMeshNames.empty()) continue;
+			float fAng = afAngleRad * afDirSign * sh.mfNaturalSign;
+			cQuaternion qRot;
+			qRot.FromAngleAxis(-fAng, sh.mvPinDir); // Exact Amnesia cLuxProp_SwingDoor sign convention
+			cMatrixf mRot = cMath::MatrixQuaternion(qRot);
+			for(size_t s = 0; s < sh.mvSubMeshNames.size(); ++s)
+			{
+				for(int idx = 0; idx < apMesh->GetSubMeshEntityNum(); ++idx)
+				{
+					cSubMeshEntity* pSub = apMesh->GetSubMeshEntity(idx);
+					if(pSub && pSub->GetSubMesh() && pSub->GetSubMesh()->GetName() == sh.mvSubMeshNames[s])
+					{
+						const cMatrixf& mtxBase = SnapshotSubMesh(pSub);
+						cMatrixf mtxLoc = mtxBase;
+						mtxLoc.SetTranslation(mtxBase.GetTranslation() - sh.mvLocalPivot);
+						mtxLoc = cMath::MatrixMul(mRot, mtxLoc);
+						mtxLoc.SetTranslation(mtxLoc.GetTranslation() + sh.mvLocalPivot);
+						pSub->SetMatrix(mtxLoc);
+						bRotatedSubMeshes = true;
+						break;
+					}
+				}
+			}
+		}
+		if(!bRotatedSubMeshes)
+		{
+			const sSavedEntityState& base = SnapshotMesh(apMesh);
+			float fAng = afAngleRad * afDirSign * hingeInfo.mfFallbackSign;
+			cQuaternion qRot;
+			qRot.FromAngleAxis(-fAng, hingeInfo.mvFallbackPinDir);
+			cMatrixf mRot = cMath::MatrixQuaternion(qRot);
+			cMatrixf mLocal = cMath::MatrixMul(cMath::MatrixTranslate(hingeInfo.mvFallbackPivot),
+							  cMath::MatrixMul(mRot, cMath::MatrixTranslate(hingeInfo.mvFallbackPivot * -1.0f)));
+			apMesh->SetMatrix(cMath::MatrixMul(base.mMatrix, mLocal));
+		}
 	};
 
 	// 1. Default camera pose: first PlayerStart area in map (eye height +1.55m),
@@ -3736,6 +6371,7 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 		for(size_t i = 0; i < vOrdered.size(); ++i)
 		{
 			const cScriptEventClip& cl = *vOrdered[i];
+			if(!IsLaneAudible(cl.mlLane)) continue;
 			float fDur = cMath::Max(0.1f, cl.mfDuration);
 			float tEnd = cl.mfStartTime + fDur;
 			bool bActive = (t >= cl.mfStartTime && t <= tEnd);
@@ -3798,7 +6434,9 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 				LookupEntityPose(cl.msTarget, vTo, fToYaw, &bToIsPS);
 
 				float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
-				float sT = cl.mbFlag1 ? Smooth01(u) : u;
+				float sT = (cl.mvEnvPoints.size() >= 2)
+					? cl.EvaluateEnvelope(u, cl.mbFlag1)
+					: (cl.mbFlag1 ? Smooth01(u) : u);
 				vCamPos = vFrom + (vTo - vFrom) * sT + vEyeOff;
 
 				if(!cl.msTextEntry.empty())
@@ -3846,14 +6484,23 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 			}
 			else if(cl.mType == eEventClip_LookAt && t >= cl.mfStartTime && !cl.msTarget.empty())
 			{
-				// Authentic smooth exponential StartPlayerLookAt turn (never instant snap!)
+				// Smooth StartPlayerLookAt turn (follows custom LookAt automation curve when present!)
 				cVector3f vAim;
 				float fTY = fCamYaw, fTP = fCamPitch;
 				if(LookupTargetAimPos(cl.msTarget, vAim) && ComputeAimAngles(vCamPos + cVector3f(0.0f, fHeadY, 0.0f), vAim, fTY, fTP))
 				{
-					float fElapsed = cMath::Min(t - cl.mfStartTime, fDur);
-					float fRate = cMath::Clamp(cl.mfVal1, 0.35f, 12.0f) * 0.95f;
-					float fA = 1.0f - expf(-fRate * cMath::Max(0.0f, fElapsed));
+					float fA = 1.0f;
+					if(cl.mvEnvPoints.size() >= 2)
+					{
+						float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+						fA = cl.EvaluateEnvelope(u, true);
+					}
+					else
+					{
+						float fElapsed = cMath::Min(t - cl.mfStartTime, fDur);
+						float fRate = cMath::Clamp(cl.mfVal1, 0.35f, 12.0f) * 0.95f;
+						fA = 1.0f - expf(-fRate * cMath::Max(0.0f, fElapsed));
+					}
 					fCamYaw   = LerpAngle(fCamYaw, fTY, fA);
 					fCamPitch = fCamPitch + (fTP - fCamPitch) * fA;
 				}
@@ -3861,66 +6508,95 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 			else if(cl.mType == eEventClip_CameraRoll && t >= cl.mfStartTime)
 			{
 				float fTargetRoll = cMath::ToRad(cl.mfVal1);
-				float fRampIn = cMath::Clamp(18.0f / cMath::Max(1.0f, cl.mfVal2 * 9.0f), 0.15f, cMath::Min(1.2f, fDur * 0.45f));
-				float fInA = Smooth01((t - cl.mfStartTime) / fRampIn);
 				if(t <= tEnd)
 				{
-					fCamRoll = fCamRoll + (fTargetRoll - fCamRoll) * fInA;
+					float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+					if(cl.mvEnvPoints.size() >= 2)
+						fCamRoll = fTargetRoll * cl.EvaluateEnvelope(u, true);
+					else
+					{
+						float fRampIn = cMath::Clamp(18.0f / cMath::Max(1.0f, cl.mfVal2 * 9.0f), 0.15f, cMath::Min(1.2f, fDur * 0.45f));
+						float fInA = Smooth01((t - cl.mfStartTime) / fRampIn);
+						fCamRoll = fCamRoll + (fTargetRoll - fCamRoll) * fInA;
+					}
 				}
-				else if(cl.mbFlag1) // Auto straighten back to 0 smoothly after clip end
+				else if(cl.mbFlag1)
 				{
+					float fEndVal = (cl.mvEnvPoints.size() >= 2) ? (fTargetRoll * cl.mvEnvPoints.back().mfValue) : fTargetRoll;
 					float fOutA = Smooth01((t - tEnd) / 0.65f);
-					fCamRoll = fTargetRoll * (1.0f - fOutA);
+					fCamRoll = fEndVal * (1.0f - fOutA);
 				}
 				else
 				{
-					fCamRoll = fTargetRoll;
+					fCamRoll = (cl.mvEnvPoints.size() >= 2) ? (fTargetRoll * cl.mvEnvPoints.back().mfValue) : fTargetRoll;
 				}
 			}
 			else if(cl.mType == eEventClip_HeadMove && t >= cl.mfStartTime)
 			{
-				float fRampIn = cMath::Clamp(0.45f / cMath::Max(0.2f, cl.mfVal2 * 0.5f), 0.15f, cMath::Min(1.0f, fDur * 0.45f));
-				float fInA = Smooth01((t - cl.mfStartTime) / fRampIn);
 				if(t <= tEnd)
 				{
-					fHeadY = fHeadY + (cl.mfVal1 - fHeadY) * fInA;
+					float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+					if(cl.mvEnvPoints.size() >= 2)
+						fHeadY = cl.mfVal1 * cl.EvaluateEnvelope(u, true);
+					else
+					{
+						float fRampIn = cMath::Clamp(0.45f / cMath::Max(0.2f, cl.mfVal2 * 0.5f), 0.15f, cMath::Min(1.0f, fDur * 0.45f));
+						float fInA = Smooth01((t - cl.mfStartTime) / fRampIn);
+						fHeadY = fHeadY + (cl.mfVal1 - fHeadY) * fInA;
+					}
 				}
 				else if(cl.mbFlag1)
 				{
+					float fEndVal = (cl.mvEnvPoints.size() >= 2) ? (cl.mfVal1 * cl.mvEnvPoints.back().mfValue) : cl.mfVal1;
 					float fOutA = Smooth01((t - tEnd) / 0.55f);
-					fHeadY = cl.mfVal1 * (1.0f - fOutA);
+					fHeadY = fEndVal * (1.0f - fOutA);
 				}
 				else
 				{
-					fHeadY = cl.mfVal1;
+					fHeadY = (cl.mvEnvPoints.size() >= 2) ? (cl.mfVal1 * cl.mvEnvPoints.back().mfValue) : cl.mfVal1;
 				}
 			}
 			else if(cl.mType == eEventClip_FadeFOV && t >= cl.mfStartTime)
 			{
 				float fTargetFov = cMath::Clamp(cl.mfVal1, 0.45f, 1.45f);
-				float fRampIn = cMath::Clamp(0.55f / cMath::Max(0.2f, cl.mfVal2), 0.15f, cMath::Min(1.4f, fDur * 0.5f));
-				float fInA = Smooth01((t - cl.mfStartTime) / fRampIn);
 				if(t <= tEnd)
 				{
-					fFovMul = fFovMul + (fTargetFov - fFovMul) * fInA;
+					float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+					if(cl.mvEnvPoints.size() >= 2)
+						fFovMul = 1.0f + (fTargetFov - 1.0f) * cl.EvaluateEnvelope(u, true);
+					else
+					{
+						float fRampIn = cMath::Clamp(0.55f / cMath::Max(0.2f, cl.mfVal2), 0.15f, cMath::Min(1.4f, fDur * 0.5f));
+						float fInA = Smooth01((t - cl.mfStartTime) / fRampIn);
+						fFovMul = fFovMul + (fTargetFov - fFovMul) * fInA;
+					}
 				}
 				else if(cl.mbFlag1)
 				{
+					float fEndFov = (cl.mvEnvPoints.size() >= 2) ? (1.0f + (fTargetFov - 1.0f) * cl.mvEnvPoints.back().mfValue) : fTargetFov;
 					float fOutA = Smooth01((t - tEnd) / 0.65f);
-					fFovMul = fTargetFov + (1.0f - fTargetFov) * fOutA;
+					fFovMul = fEndFov + (1.0f - fEndFov) * fOutA;
 				}
 				else
 				{
-					fFovMul = fTargetFov;
+					fFovMul = (cl.mvEnvPoints.size() >= 2) ? (1.0f + (fTargetFov - 1.0f) * cl.mvEnvPoints.back().mfValue) : fTargetFov;
 				}
 			}
 			else if(cl.mType == eEventClip_ScreenShake && bActive)
 			{
-				float fFadeIn  = cMath::Max(0.05f, cl.mfVal2);
-				float fFadeOut = cMath::Max(0.05f, cl.mfVal3);
-				float fEnvIn  = cMath::Clamp((t - cl.mfStartTime) / fFadeIn, 0.0f, 1.0f);
-				float fEnvOut = cMath::Clamp((tEnd - t) / fFadeOut, 0.0f, 1.0f);
-				fShake = cMath::Max(fShake, cl.mfVal1 * fEnvIn * fEnvOut);
+				float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+				if(cl.mvEnvPoints.size() >= 2)
+				{
+					fShake = cMath::Max(fShake, cl.mfVal1 * cl.EvaluateEnvelope(u, true));
+				}
+				else
+				{
+					float fFadeIn  = cMath::Max(0.05f, cl.mfVal2);
+					float fFadeOut = cMath::Max(0.05f, cl.mfVal3);
+					float fEnvIn  = cMath::Clamp((t - cl.mfStartTime) / fFadeIn, 0.0f, 1.0f);
+					float fEnvOut = cMath::Clamp((tEnd - t) / fFadeOut, 0.0f, 1.0f);
+					fShake = cMath::Max(fShake, cl.mfVal1 * fEnvIn * fEnvOut);
+				}
 			}
 			else if(cl.mType == eEventClip_SanityHit && t >= cl.mfStartTime && t <= cl.mfStartTime + 1.25f)
 			{
@@ -3940,7 +6616,8 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 					if(pEngLight)
 					{
 						const sSavedLightState& base = SnapshotLight(pEngLight);
-						float u = Smooth01((t - cl.mfStartTime) / fDur);
+						float uRaw = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+						float u = (cl.mvEnvPoints.size() >= 2) ? cl.EvaluateEnvelope(uRaw, true) : Smooth01(uRaw);
 						cColor cur = pEngLight->GetDiffuseColor();
 						cColor dst = cl.mColor;
 						cColor col(
@@ -4029,11 +6706,83 @@ void cScriptEventWorkspace::UpdateLive3DPreview(float afTimeStep)
 				if(pEnt && pEnt->GetEngineEntity() && pEnt->GetEngineEntity()->GetMeshEntity())
 				{
 					cMeshEntity* pMesh = pEnt->GetEngineEntity()->GetMeshEntity();
-					const sSavedEntityState& base = SnapshotMesh(pMesh);
 					float uD = (t - cl.mfStartTime) / 0.55f;
 					float fJolt = sinf(uD * k2Pif * 2.5f) * (1.0f - uD) * 0.14f;
-					cMatrixf mSlam = cMath::MatrixMul(base.mMatrix, cMath::MatrixRotateY(fJolt));
-					pMesh->SetMatrix(mSlam);
+					ApplyDoorHingeAngle(pEnt, pMesh, fJolt, 1.0f);
+				}
+			}
+			else if(cl.mType == eEventClip_DoorMotion && t >= cl.mfStartTime && !cl.msTarget.empty())
+			{
+				// Real-time smooth automation-curve SwingDoor preview pivoting ONLY the door leaf on its TRUE .ent JointHinge!
+				iEntityWrapper* pEnt = pLvlEdWorld->GetEntityByName(cl.msTarget);
+				if(pEnt && pEnt->GetEngineEntity() && pEnt->GetEngineEntity()->GetMeshEntity())
+				{
+					cMeshEntity* pMesh = pEnt->GetEngineEntity()->GetMeshEntity();
+					float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+					float fOpen = (cl.mvEnvPoints.size() >= 2)
+						? cl.EvaluateEnvelope(u, cl.UsesSmoothEnvelope())
+						: (cl.mbFlag1 ? Smooth01(u) : u);
+					float fDir = (cl.mfVal3 < 0.0f) ? -1.0f : 1.0f;
+					float fMaxRad = cMath::ToRad(cMath::Clamp(cl.mfVal1, 5.0f, 140.0f));
+					ApplyDoorHingeAngle(pEnt, pMesh, fOpen * fMaxRad, fDir);
+				}
+			}
+			else if(cl.mType == eEventClip_PlayerMotion && t >= cl.mfStartTime)
+			{
+				// Smooth crouch height drop in Live 3D preview when Force Crouch is active!
+				if(cl.mbFlag1)
+				{
+					float fCrouchDrop = -0.58f;
+					float fEndAmt = (cl.mvEnvPoints.size() >= 2) ? cl.mvEnvPoints.back().mfValue : 1.0f;
+					if(t <= tEnd)
+					{
+						float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+						float fAmt = (cl.mvEnvPoints.size() >= 2)
+							? cl.EvaluateEnvelope(u, true)
+							: Smooth01(cMath::Clamp((t - cl.mfStartTime) / cMath::Min(0.45f, fDur * 0.4f), 0.0f, 1.0f));
+						fHeadY += fCrouchDrop * fAmt;
+					}
+					else if(cl.mbFlag2)
+					{
+						float fOutA = Smooth01((t - tEnd) / 0.45f);
+						fHeadY += fCrouchDrop * fEndAmt * (1.0f - fOutA);
+					}
+					else
+					{
+						fHeadY += fCrouchDrop * fEndAmt;
+					}
+				}
+			}
+			else if(cl.mType == eEventClip_MoveObject && t >= cl.mfStartTime && !cl.msTarget.empty())
+			{
+				// Non-destructive MoveObject state visual preview (slides smoothly along Y axis by target state)
+				iEntityWrapper* pEnt = pLvlEdWorld->GetEntityByName(cl.msTarget);
+				if(pEnt && pEnt->GetEngineEntity() && pEnt->GetEngineEntity()->GetMeshEntity())
+				{
+					cMeshEntity* pMesh = pEnt->GetEngineEntity()->GetMeshEntity();
+					const sSavedEntityState& base = SnapshotMesh(pMesh);
+					float u = cMath::Clamp((t - cl.mfStartTime) / fDur, 0.0f, 1.0f);
+					float sM = (cl.mvEnvPoints.size() >= 2) ? cl.EvaluateEnvelope(u, true) : Smooth01(u);
+					cMatrixf mMoved = base.mMatrix;
+					mMoved.SetTranslation(base.mMatrix.GetTranslation() + cVector3f(0.0f, cl.mfVal1 * sM * 0.65f, 0.0f));
+					pMesh->SetMatrix(mMoved);
+				}
+			}
+			else if(cl.mType == eEventClip_PropImpulse && t >= cl.mfStartTime && t <= cl.mfStartTime + 0.65f && !cl.msTarget.empty())
+			{
+				// Subtle non-destructive kick impulse preview on the target prop
+				iEntityWrapper* pEnt = pLvlEdWorld->GetEntityByName(cl.msTarget);
+				if(pEnt && pEnt->GetEngineEntity() && pEnt->GetEngineEntity()->GetMeshEntity())
+				{
+					cMeshEntity* pMesh = pEnt->GetEngineEntity()->GetMeshEntity();
+					const sSavedEntityState& base = SnapshotMesh(pMesh);
+					float uP = (t - cl.mfStartTime) / 0.65f;
+					cVector3f vDir(cl.mfVal1, cl.mfVal2, cl.mfVal3);
+					float fLen = vDir.Length();
+					if(fLen > 0.01f) vDir = vDir * (cMath::Min(0.65f, fLen * 0.04f) / fLen);
+					cMatrixf mKick = base.mMatrix;
+					mKick.SetTranslation(base.mMatrix.GetTranslation() + vDir * sinf(uP * kPif));
+					pMesh->SetMatrix(mKick);
 				}
 			}
 		}
@@ -4122,16 +6871,29 @@ float cScriptEventWorkspace::ProbeAudioDurationSeconds(const tWString& asFilePat
 
 void cScriptEventWorkspace::Update(float afTimeStep)
 {
+	if(mbCloseStretchDialogPending)
+		CloseTimeStretchDialog();
+
 	if(!mbVisible)
 	{
 		DeactivateLive3DPreview();
 		return;
 	}
 
+	if(mfEnvToastTimer > 0.0f)
+		mfEnvToastTimer = cMath::Max(0.0f, mfEnvToastTimer - afTimeStep);
+
 	// Keep Live 3D In-Game Preview camera synced both while scrubbing AND playing!
 	UpdateLive3DPreview(afTimeStep);
 
-	if(!mbPlaying) return;
+	if(!mbPlaying)
+	{
+		mfMeterLevelL = cMath::Max(0.0f, mfMeterLevelL - afTimeStep * 3.2f);
+		mfMeterLevelR = cMath::Max(0.0f, mfMeterLevelR - afTimeStep * 3.2f);
+		if(mfMeterPeakTimer > 0.0f) mfMeterPeakTimer -= afTimeStep;
+		else mfMeterPeakHold = cMath::Max(0.0f, mfMeterPeakHold - afTimeStep * 1.4f);
+		return;
+	}
 
 	const cScriptEventSequence* pSeq = GetActiveSequence();
 	if(pSeq == NULL) { StopPlayback(); return; }
@@ -4139,7 +6901,7 @@ void cScriptEventWorkspace::Update(float afTimeStep)
 	float fPrev = mfPlayheadTime;
 	mfPlayheadTime += afTimeStep;
 
-	// Trigger any newly reached audio clips (respecting muted tracks!)
+	// Trigger any newly reached audio clips (respecting Solo & Mute!)
 	for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
 	{
 		const cScriptEventClip& cl = pSeq->mvClips[i];
@@ -4147,12 +6909,13 @@ void cScriptEventWorkspace::Update(float afTimeStep)
 		if(cl.mfStartTime >= fPrev - 0.01f && cl.mfStartTime <= mfPlayheadTime)
 		{
 			msetTriggeredClipsInPlay.insert(cl.mlId);
-			if(cl.IsAudioClip() && msetMutedLanes.count(cl.mlLane) == 0)
+			if(cl.IsAudioClip() && IsLaneAudible(cl.mlLane))
 				TriggerAudioForClip(cl, true);
 		}
 	}
 
-	// Modulate live audio volume from FL Studio automation curves, respect muted tracks, & trim at clip end!
+	// Modulate live audio volume from FL Studio automation curves & compute real Master Peak Meter!
+	float fTargetMeter = 0.0f;
 	if(mpEditor && mpEditor->GetEngine() && mpEditor->GetEngine()->GetSound())
 	{
 		cSoundHandler* pSH = mpEditor->GetEngine()->GetSound()->GetSoundHandler();
@@ -4167,16 +6930,36 @@ void cScriptEventWorkspace::Update(float afTimeStep)
 			if(!h.mbApplyEnvelope) continue;
 
 			const cScriptEventClip* pClip = pSeq->FindClip(h.mlClipId);
-			if(pClip == NULL || mfPlayheadTime >= h.mfStartTime + h.mfDuration || msetMutedLanes.count(pClip->mlLane) > 0)
+			if(pClip == NULL || mfPlayheadTime >= h.mfStartTime + h.mfDuration || !IsLaneAudible(pClip->mlLane))
 			{
 				h.mpEntry->Stop();
 				mvActiveAudio.erase(mvActiveAudio.begin() + i);
 				continue;
 			}
 			float fNorm = cMath::Clamp((mfPlayheadTime - h.mfStartTime) / cMath::Max(0.05f, h.mfDuration), 0.0f, 1.0f);
-			h.mpEntry->SetVolumeMul(cMath::Clamp(pClip->EvaluateEnvelope(fNorm), 0.0f, 1.0f));
+			float fGain = cMath::Clamp(pClip->EvaluateEnvelope(fNorm), 0.0f, 1.0f);
+			h.mpEntry->SetVolumeMul(fGain);
+
+			float fWavePeak = 0.65f;
+			if(const sAudioWaveformData* pW = GetOrLoadWaveform(pClip->msFile))
+			{
+				if(pW->mbValid && !pW->mvPeaks.empty())
+				{
+					int lBin = cMath::Clamp((int)(fNorm * (float)pW->mvPeaks.size()), 0, (int)pW->mvPeaks.size() - 1);
+					fWavePeak = pW->mvPeaks[lBin];
+				}
+			}
+			fTargetMeter += fWavePeak * fGain;
 		}
 	}
+	fTargetMeter = cMath::Clamp(fTargetMeter, 0.0f, 1.0f);
+	float fJitter = 0.94f + 0.06f * sinf(mfPlayheadTime * 27.0f);
+	mfMeterLevelL = mfMeterLevelL * 0.55f + fTargetMeter * 0.45f;
+	mfMeterLevelR = mfMeterLevelR * 0.55f + (fTargetMeter * fJitter) * 0.45f;
+	float fCurPeak = cMath::Max(mfMeterLevelL, mfMeterLevelR);
+	if(fCurPeak >= mfMeterPeakHold) { mfMeterPeakHold = fCurPeak; mfMeterPeakTimer = 0.75f; }
+	else if(mfMeterPeakTimer > 0.0f) mfMeterPeakTimer -= afTimeStep;
+	else mfMeterPeakHold = cMath::Max(fCurPeak, mfMeterPeakHold - afTimeStep * 0.9f);
 
 	// Playhead Auto-Follow during playback!
 	if(mpTimelineCanvas)
@@ -4188,6 +6971,27 @@ void cScriptEventWorkspace::Update(float afTimeStep)
 			mfScrollTime = cMath::Max(0.0f, mfPlayheadTime - (fTrackW * 0.22f) / cMath::Max(4.0f, mfPixelsPerSec));
 			UpdateTimelineScrollbars();
 		}
+	}
+
+	// Loop Region In/Out playback wrapping (only when Loop toggle is ON!)
+	float fEffLoopOut = cMath::Min(pSeq->mfLoopOutTime, pSeq->mfLength);
+	if(mbLoopPlayback && pSeq->mbLoopRegionEnabled && fEffLoopOut > pSeq->mfLoopInTime + 0.1f && mfPlayheadTime >= fEffLoopOut)
+	{
+		StopAllPreviewAudio();
+		msetTriggeredClipsInPlay.clear();
+		mfPlayheadTime = pSeq->mfLoopInTime;
+		for(size_t i = 0; i < pSeq->mvClips.size(); ++i)
+		{
+			const cScriptEventClip& cl = pSeq->mvClips[i];
+			float fEnd = cl.mfStartTime + cMath::Max(0.1f, cl.mfDuration);
+			if(cl.IsAudioClip() && IsLaneAudible(cl.mlLane) && cl.mfStartTime <= mfPlayheadTime && fEnd > mfPlayheadTime + 0.05f)
+			{
+				msetTriggeredClipsInPlay.insert(cl.mlId);
+				TriggerAudioForClip(cl, true, mfPlayheadTime - cl.mfStartTime);
+			}
+		}
+		UpdateTimecodeLabel();
+		return;
 	}
 
 	if(mfPlayheadTime >= pSeq->mfLength)
@@ -4220,6 +7024,10 @@ bool cScriptEventWorkspace::SeqCombo_Changed(iWidget* apWidget, const cGuiMessag
 	mlActiveSeqIdx = mpCmbSeq->GetSelectedItem();
 	mlSelectedClipId = -1;
 	msetSelectedClipIds.clear();
+	mlSelectedEnvClipId = -1;
+	mlSelectedEnvPtIdx = -1;
+	msetSelectedLanes.clear();
+	CommitTrackRename(false);
 	mfPlayheadTime = 0.0f;
 	mfScrollTime = 0.0f;
 	mfScrollLaneY = 0.0f;
@@ -4237,6 +7045,10 @@ bool cScriptEventWorkspace::BtnNewSeq_Pressed(iWidget* apWidget, const cGuiMessa
 	mlActiveSeqIdx = mProject.AddSequence("NewEvent");
 	mlSelectedClipId = -1;
 	msetSelectedClipIds.clear();
+	mlSelectedEnvClipId = -1;
+	mlSelectedEnvPtIdx = -1;
+	msetSelectedLanes.clear();
+	CommitTrackRename(false);
 	mfPlayheadTime = 0.0f;
 	mfScrollTime = 0.0f;
 	mfScrollLaneY = 0.0f;
@@ -4290,6 +7102,10 @@ bool cScriptEventWorkspace::BtnDelSeq_Pressed(iWidget* apWidget, const cGuiMessa
 		mlActiveSeqIdx = mProject.GetSequenceCount() - 1;
 	mlSelectedClipId = -1;
 	msetSelectedClipIds.clear();
+	mlSelectedEnvClipId = -1;
+	mlSelectedEnvPtIdx = -1;
+	msetSelectedLanes.clear();
+	CommitTrackRename(false);
 	mfPlayheadTime = 0.0f;
 	RebuildSequenceCombo();
 	SyncSequenceSettingsUI();
@@ -4386,23 +7202,275 @@ bool cScriptEventWorkspace::BtnLantern_Pressed(iWidget* apWidget, const cGuiMess
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnLantern_Pressed);
 
+static void DrawToolbarPillSwitch(cGuiSet* apSet, cGuiGfxElement* apRect, iFontData* apFont,
+								  cWidgetFrame* apFrame, const tWString& asLabel, bool abOn)
+{
+	if(apSet == NULL || apRect == NULL || apFrame == NULL) return;
+	cVector3f vPos = apFrame->GetGlobalPosition();
+	cVector2f vSz  = apFrame->GetSize();
+	float fZ = vPos.z + 0.1f;
+
+	float fX = vPos.x;
+	float fY = vPos.y + 2.0f;
+	float fW = vSz.x;
+	float fH = vSz.y - 4.0f;
+
+	cColor colTrack  = abOn ? cColor(0.11f, 0.48f, 0.30f, 0.96f) : cColor(0.14f, 0.16f, 0.21f, 0.96f);
+	cColor colBorder = abOn ? cColor(0.28f, 0.92f, 0.56f, 0.98f) : cColor(0.32f, 0.36f, 0.44f, 0.85f);
+	cColor colKnob   = abOn ? cColor(0.88f, 1.0f, 0.94f, 1.0f)   : cColor(0.56f, 0.60f, 0.68f, 0.95f);
+	cColor colText   = abOn ? cColor(0.92f, 1.0f, 0.95f, 1.0f)   : cColor(0.62f, 0.66f, 0.74f, 0.95f);
+
+	apSet->DrawGfx(apRect, cVector3f(fX + 2.0f, fY, fZ), cVector2f(fW - 4.0f, fH), colTrack);
+	apSet->DrawGfx(apRect, cVector3f(fX, fY + 2.0f, fZ), cVector2f(fW, fH - 4.0f), colTrack);
+
+	apSet->DrawGfx(apRect, cVector3f(fX + 2.0f, fY, fZ + 0.02f), cVector2f(fW - 4.0f, 1.0f), colBorder);
+	apSet->DrawGfx(apRect, cVector3f(fX + 2.0f, fY + fH - 1.0f, fZ + 0.02f), cVector2f(fW - 4.0f, 1.0f), colBorder);
+	apSet->DrawGfx(apRect, cVector3f(fX, fY + 2.0f, fZ + 0.02f), cVector2f(1.0f, fH - 4.0f), colBorder);
+	apSet->DrawGfx(apRect, cVector3f(fX + fW - 1.0f, fY + 2.0f, fZ + 0.02f), cVector2f(1.0f, fH - 4.0f), colBorder);
+
+	float fKnobSz = fH - 6.0f;
+	float fKnobX = abOn ? (fX + fW - fKnobSz - 3.5f) : (fX + 3.5f);
+	float fKnobY = fY + 3.0f;
+	apSet->DrawGfx(apRect, cVector3f(fKnobX + 1.0f, fKnobY, fZ + 0.05f), cVector2f(fKnobSz - 2.0f, fKnobSz), colKnob);
+	apSet->DrawGfx(apRect, cVector3f(fKnobX, fKnobY + 1.0f, fZ + 0.05f), cVector2f(fKnobSz, fKnobSz - 2.0f), colKnob);
+
+	if(apFont)
+	{
+		float fTextCenterX = abOn ? (fX + (fW - fKnobSz - 3.5f) * 0.5f + 1.0f)
+								  : (fX + fKnobSz + 3.5f + (fW - fKnobSz - 3.5f) * 0.5f - 1.0f);
+		apSet->DrawFont(asLabel, apFont, cVector3f(fTextCenterX, fY + 4.5f, fZ + 0.08f),
+			cVector2f(9.2f, 9.2f), colText, eFontAlign_Center);
+	}
+}
+
+bool cScriptEventWorkspace::PillAuto_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillShowAuto, _W("AUTO"), mbShowAutomation);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillAuto_OnDraw);
+
+bool cScriptEventWorkspace::PillAuto_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return true;
+	mbShowAutomation = !mbShowAutomation;
+	if(!mbShowAutomation)
+	{
+		mlSelectedEnvClipId = -1;
+		mlSelectedEnvPtIdx = -1;
+		mlHoverEnvClipId = -1;
+		mlHoverEnvPtIdx = -1;
+	}
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillAuto_OnMouseDown);
+
+bool cScriptEventWorkspace::PillAuto_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillAuto_OnMouseMove);
+
+bool cScriptEventWorkspace::PillEnvSnap_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillEnvSnap, _W("A-SNP"), mbEnvSnapEnabled);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillEnvSnap_OnDraw);
+
+bool cScriptEventWorkspace::PillEnvSnap_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return true;
+	mbEnvSnapEnabled = !mbEnvSnapEnabled;
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillEnvSnap_OnMouseDown);
+
+bool cScriptEventWorkspace::PillEnvSnap_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillEnvSnap_OnMouseMove);
+
+bool cScriptEventWorkspace::PillRipple_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(apWidget == NULL || mpWhiteGfx == NULL) return true;
+	iFontData* pFont = mpUiFont ? mpUiFont : mpCodeFont;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	cVector3f vP = apWidget->GetGlobalPosition();
+	cVector2f vS = apWidget->GetSize();
+	float fZ = vP.z + 0.3f;
+
+	cColor colBg = mbRippleEdit ? cColor(0.95f, 0.54f, 0.14f, 0.28f) : pal.mInputWell;
+	cColor colBrd = mbRippleEdit ? cColor(1.00f, 0.62f, 0.18f, 0.95f) : pal.mBorderStrong;
+	cColor colKnob = mbRippleEdit ? cColor(1.00f, 0.72f, 0.26f, 1.0f) : pal.mTextMuted;
+
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vP.x, vP.y + 2.0f, fZ), cVector2f(vS.x, vS.y - 4.0f), colBg);
+	DrawRectBorder(cVector3f(vP.x, vP.y + 2.0f, fZ + 0.04f), cVector2f(vS.x, vS.y - 4.0f), colBrd);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vP.x + (mbRippleEdit ? 5.0f : 4.0f), vP.y + 7.0f, fZ + 0.08f), cVector2f(6.0f, 10.0f), colKnob);
+	if(pFont)
+		mpSet->DrawFont(_W("RIPPLE"), pFont, cVector3f(vP.x + 15.0f, vP.y + 6.5f, fZ + 0.08f),
+			cVector2f(9.5f, 9.5f), mbRippleEdit ? cColor(1.0f, 0.92f, 0.75f, 1.0f) : pal.mTextMuted, eFontAlign_Left);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillRipple_OnDraw);
+
+bool cScriptEventWorkspace::PillRipple_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(!(aData.mlVal & eGuiMouseButton_Left)) return true;
+	mbRippleEdit = !mbRippleEdit;
+	ShowToast(mbRippleEdit ? "Ripple Edit ON (downstream clips shift)" : "Ripple Edit OFF");
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillRipple_OnMouseDown);
+
+bool cScriptEventWorkspace::PillRipple_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillRipple_OnMouseMove);
+
+bool cScriptEventWorkspace::BtnAddMarker_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	AddMarkerAtPlayhead();
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnAddMarker_Pressed);
+
+bool cScriptEventWorkspace::BtnStretch_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	OpenTimeStretchDialog();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnStretch_Pressed);
+
+bool cScriptEventWorkspace::BtnSaveSnippet_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	SaveSelectionAsSnippet();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnSaveSnippet_Pressed);
+
+bool cScriptEventWorkspace::StretchModal_BtnPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	auto DeferClose = [this]()
+	{
+		if(mpStretchWindow) { mpStretchWindow->SetVisible(false); mpStretchWindow->SetEnabled(false); }
+		mbCloseStretchDialogPending = true;
+		FocusTimeline();
+	};
+	static const float kChips[5] = { 0.75f, 0.85f, 1.15f, 1.25f, 1.50f };
+	for(int i = 0; i < 5; ++i)
+	{
+		if(apWidget == mvBtnStretchChip[i])
+		{
+			ApplyTimeStretch(kChips[i]);
+			DeferClose();
+			return true;
+		}
+	}
+	if(apWidget == mpBtnStretchApply)
+	{
+		float fFac = mpTxtStretchFactor ? cString::ToFloat(cString::To8Char(mpTxtStretchFactor->GetText()).c_str(), 1.0f) : 1.0f;
+		ApplyTimeStretch(fFac);
+		DeferClose();
+	}
+	else if(apWidget == mpBtnStretchCancel)
+	{
+		DeferClose();
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, StretchModal_BtnPressed);
+
+bool cScriptEventWorkspace::StretchModal_Close(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpStretchWindow) { mpStretchWindow->SetVisible(false); mpStretchWindow->SetEnabled(false); }
+	mbCloseStretchDialogPending = true;
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, StretchModal_Close);
+
+int cScriptEventWorkspace::PushSubtitlesToLangEditor(bool abWriteDiskFile, bool abShowPopup)
+{
+	// Collect all Subtitle & VoiceLine entries across all sequences
+	std::vector<std::pair<tString, std::pair<tString, tString> > > vSubs;
+	for(int s = 0; s < mProject.GetSequenceCount(); ++s)
+	{
+		const cScriptEventSequence* pSeq = mProject.GetSequence(s);
+		if(pSeq == NULL) continue;
+		for(size_t c = 0; c < pSeq->mvClips.size(); ++c)
+		{
+			const cScriptEventClip& cl = pSeq->mvClips[c];
+			bool bIsLangClip = (cl.mType == eEventClip_Subtitle || cl.mType == eEventClip_VoiceLine ||
+								(cl.mType == eEventClip_OverlayFlash && cl.mbFlag1));
+			if(!bIsLangClip) continue;
+			if(cl.msTextCat.empty() || cl.msTextEntry.empty()) continue;
+			vSubs.push_back(std::make_pair(cl.msTextCat, std::make_pair(cl.msTextEntry, cl.msTextBody)));
+		}
+	}
+
+	tWString sLangPath = FindStoryLangPathFromScript(mpOwner ? mpOwner->GetFilePath() : _W(""));
+	int lDiskCount = 0;
+	bool bWroteDisk = false;
+	if(abWriteDiskFile && !sLangPath.empty() && !vSubs.empty())
+	{
+		bWroteDisk = mProject.SyncSubtitlesToLangFile(sLangPath, lDiskCount);
+	}
+
+	// Push live straight into the Lang Editor tab (index 5 = eToolhubTab_Lang) if initialized!
+	int lLiveCount = 0;
+	if(mpEditor && mpEditor->GetToolhubHost() && !vSubs.empty())
+	{
+		iEditorBase* pLangEdBase = mpEditor->GetToolhubHost()->GetToolhubEditor(5); // eToolhubTab_Lang
+		if(pLangEdBase)
+		{
+			cLangEditor* pLangEd = static_cast<cLangEditor*>(pLangEdBase);
+			if(pLangEd && pLangEd->GetLangWindow())
+			{
+				lLiveCount = pLangEd->GetLangWindow()->SyncEntriesFromEventCreator(vSubs, sLangPath, bWroteDisk);
+			}
+		}
+	}
+
+	int lTotal = cMath::Max(lDiskCount, lLiveCount);
+	if(abShowPopup && mpEditor)
+	{
+		if(sLangPath.empty() && lLiveCount == 0)
+		{
+			mpEditor->ShowMessageBox(_W("Sync .lang"),
+				_W("Save your .hps inside a Custom Story folder (or open the Lang Editor tab) so Toolhub can sync your subtitles!"),
+				_W("OK"), _W(""), NULL, NULL);
+		}
+		else if(vSubs.empty())
+		{
+			mpEditor->ShowMessageBox(_W("Sync .lang"),
+				_W("No Subtitle or Voice clips with Category & Entry names found in this script yet."),
+				_W("OK"), _W(""), NULL, NULL);
+		}
+		else
+		{
+			tWString sMsg = _W("Synced ") + cString::ToStringW(lTotal) + _W(" subtitle/voice entry(s)");
+			if(bWroteDisk) sMsg += _W(" to ") + cString::GetFileNameW(sLangPath);
+			if(lLiveCount > 0) sMsg += _W(" and live-updated the Lang Editor tab!");
+			else sMsg += _W("!");
+			mpEditor->ShowMessageBox(_W("Subtitles Synced"), sMsg, _W("OK"), _W(""), NULL, NULL);
+		}
+	}
+	return lTotal;
+}
+
 bool cScriptEventWorkspace::BtnSyncLang_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	tWString sLangPath = FindStoryLangPathFromScript(mpOwner ? mpOwner->GetFilePath() : _W(""));
-	if(sLangPath.empty())
-	{
-		if(mpEditor)
-			mpEditor->ShowMessageBox(_W("Sync .lang"), _W("Save your .hps inside a Custom Story folder first so Toolhub can locate extra_english.lang!"), _W("OK"), _W(""), NULL, NULL);
-		return true;
-	}
-	int lCount = 0;
-	if(mProject.SyncSubtitlesToLangFile(sLangPath, lCount))
-	{
-		if(mpEditor)
-			mpEditor->ShowMessageBox(_W("Subtitles Synced"),
-				_W("Synced ") + cString::ToStringW(lCount) + _W(" subtitle/voice entry(s) into ") + cString::GetFileNameW(sLangPath) + _W("!"),
-				_W("OK"), _W(""), NULL, NULL);
-	}
+	PushSubtitlesToLangEditor(true, true);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnSyncLang_Pressed);
@@ -4429,7 +7497,7 @@ bool cScriptEventWorkspace::PaletteFilter_Pressed(iWidget* apWidget, const cGuiM
 {
 	if(apWidget == NULL) return true;
 	mlPaletteTrackFilter = apWidget->GetUserValue();
-	for(int i = 0; i < 5; ++i)
+	for(int i = 0; i < 7; ++i)
 		if(mpBtnPalFilter[i]) mpBtnPalFilter[i]->SetPressed(mpBtnPalFilter[i]->GetUserValue() == mlPaletteTrackFilter, false);
 	RebuildPaletteList();
 	return true;
@@ -4447,6 +7515,7 @@ kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PaletteList_DoubleClick);
 bool cScriptEventWorkspace::PaletteList_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	if(!(aData.mlVal & eGuiMouseButton_Left) || mpLstPalette == NULL) return false;
+	if(mlPaletteTrackFilter == 5) return false; // Snippets use Double-Click or Add button
 	int lSel = mpLstPalette->GetSelectedItem();
 	if(lSel >= 0 && lSel < (int)mvFilteredPaletteTypes.size())
 	{
@@ -4555,6 +7624,11 @@ kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, Root_OnDraw);
 bool cScriptEventWorkspace::BtnAddClip_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	int lSel = mpLstPalette ? mpLstPalette->GetSelectedItem() : -1;
+	if(mlPaletteTrackFilter == 5)
+	{
+		InsertSnippetAtPlayhead(lSel);
+		return true;
+	}
 	if(lSel < 0 || lSel >= (int)mvFilteredPaletteTypes.size()) return true;
 
 	PushUndo();
@@ -4672,7 +7746,7 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 		}
 		else if(bShiftHeld || vLocal.x < kLaneHeaderW)
 		{
-			mfScrollLaneY = cMath::Max(0.0f, mfScrollLaneY - kLaneStride * 1.5f);
+			mfScrollLaneY = cMath::Max(0.0f, mfScrollLaneY - (kEventDefaultLaneH + kLaneGap) * 1.5f);
 		}
 		else
 		{
@@ -4692,7 +7766,7 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 		}
 		else if(bShiftHeld || vLocal.x < kLaneHeaderW)
 		{
-			mfScrollLaneY += kLaneStride * 1.5f;
+			mfScrollLaneY += (kEventDefaultLaneH + kLaneGap) * 1.5f;
 		}
 		else
 		{
@@ -4714,20 +7788,74 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 		return true;
 	}
 
-	// Right click inside an audio clip -> delete interior automation dot OR add new FL Studio dot!
+	// Right click on ruler (Cue Markers / Loop Region), track header (Color), or automation curve!
 	if(aData.mlVal & eGuiMouseButton_Right)
 	{
+		if(mlRenamingLane >= 0 || mlRenamingMarkerId >= 0) CommitTrackRename(true);
 		cScriptEventSequence* pSeq = GetActiveSequence();
 		if(pSeq == NULL) return true;
 
+		// Right-click on Cue Marker -> delete marker; right-click on Loop Region bar -> clear Loop Region
+		if(vLocal.y <= kRulerH && vLocal.x >= kLaneHeaderW)
+		{
+			int lHitMk = HitTestMarkerOnRuler(vLocal);
+			if(lHitMk >= 0)
+			{
+				PushUndo();
+				pSeq->RemoveMarker(lHitMk);
+				NotifyProjectModified();
+				ShowToast("Cue marker deleted");
+				return true;
+			}
+			if(pSeq->mbLoopRegionEnabled && vLocal.y <= 11.0f)
+			{
+				PushUndo();
+				pSeq->mbLoopRegionEnabled = false;
+				NotifyProjectModified();
+				ShowToast("Loop Region cleared");
+				return true;
+			}
+			return true;
+		}
+
+		if(vLocal.x < kLaneHeaderW && vLocal.y > kRulerH)
+		{
+			int lLane = CanvasYToLane(vLocal.y);
+			if(vLocal.x <= 9.0f)
+			{
+				// Right-click left color strip -> reset custom track color back to default!
+				if(pSeq->mvTracks[lLane].mbHasColor)
+				{
+					PushUndo();
+					pSeq->mvTracks[lLane].mbHasColor = false;
+					NotifyProjectModified();
+				}
+			}
+			else
+			{
+				OpenTrackColorPicker(lLane);
+			}
+			return true;
+		}
+
 		int lEnvClipId = -1, lEnvPtIdx = -1;
-		if(HitTestEnvelopePoint(vLocal, lEnvClipId, lEnvPtIdx))
+		if(mbShowAutomation && HitTestEnvelopePoint(vLocal, lEnvClipId, lEnvPtIdx))
 		{
 			cScriptEventClip* pClip = pSeq->FindClip(lEnvClipId);
-			if(pClip && pClip->IsAudioClip() && lEnvPtIdx > 0 && lEnvPtIdx < (int)pClip->mvEnvPoints.size() - 1 && pClip->mvEnvPoints.size() > 2)
+			if(pClip && IsLaneLocked(pClip->mlLane))
+			{
+				ShowToast("Track is locked (Alt+L to unlock)");
+				return true;
+			}
+			if(pClip && pClip->HasAutomationCurve() && lEnvPtIdx > 0 && lEnvPtIdx < (int)pClip->mvEnvPoints.size() - 1 && pClip->mvEnvPoints.size() > 2)
 			{
 				PushUndo();
 				pClip->mvEnvPoints.erase(pClip->mvEnvPoints.begin() + lEnvPtIdx);
+				if(mlSelectedEnvClipId == lEnvClipId)
+				{
+					mlSelectedEnvClipId = -1;
+					mlSelectedEnvPtIdx = -1;
+				}
 				mlSelectedClipId = pClip->mlId;
 				SyncClipInspectorUI();
 				NotifyProjectModified();
@@ -4737,10 +7865,15 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 
 		bool bRes = false;
 		int lHitId = HitTestClip(vLocal, bRes);
-		if(lHitId >= 0)
+		if(mbShowAutomation && lHitId >= 0)
 		{
 			cScriptEventClip* pClip = pSeq->FindClip(lHitId);
-			if(pClip && pClip->IsAudioClip())
+			if(pClip && IsLaneLocked(pClip->mlLane))
+			{
+				ShowToast("Track is locked (Alt+L to unlock)");
+				return true;
+			}
+			if(pClip && pClip->HasAutomationCurve())
 			{
 				std::vector<sClipDrawRect> vRects;
 				ComputeClipRects(vRects);
@@ -4750,10 +7883,11 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 					const sClipDrawRect& r = vRects[i];
 					float fWTop, fWH;
 					GetAudioWaveArea(r, fWTop, fWH);
-					float fPadX = 6.0f;
-					float fUsableW = cMath::Max(8.0f, r.mfW - fPadX * 2.0f);
-					float fNormT = cMath::Clamp((vLocal.x - (r.mfX + fPadX)) / fUsableW, 0.02f, 0.98f);
+					float fUsableW = cMath::Max(1.0f, r.mfW);
+					float fNormT = cMath::Clamp((vLocal.x - r.mfX) / fUsableW, 0.01f, 0.99f);
 					float fNormV = cMath::Clamp(1.0f - (vLocal.y - (fWTop + 2.0f)) / cMath::Max(6.0f, fWH - 4.0f), 0.0f, 1.0f);
+					if(mbEnvSnapEnabled)
+						fNormV = cMath::Clamp(floorf(fNormV * 20.0f + 0.5f) / 20.0f, 0.0f, 1.0f);
 
 					PushUndo();
 					pClip->EnsureDefaultEnvelope();
@@ -4763,6 +7897,17 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 						return a.mfNormTime < b.mfNormTime;
 					});
 					mlSelectedClipId = pClip->mlId;
+					// Auto-select the newly inserted point!
+					mlSelectedEnvClipId = pClip->mlId;
+					mlSelectedEnvPtIdx = -1;
+					for(size_t pi = 0; pi < pClip->mvEnvPoints.size(); ++pi)
+					{
+						if(cMath::Abs(pClip->mvEnvPoints[pi].mfNormTime - fNormT) < 0.001f)
+						{
+							mlSelectedEnvPtIdx = (int)pi;
+							break;
+						}
+					}
 					SyncClipInspectorUI();
 					NotifyProjectModified();
 					return true;
@@ -4774,21 +7919,130 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 
 	if(!(aData.mlVal & eGuiMouseButton_Left)) return true;
 
-	// Click on left Track header [M] mute badge -> toggle track mute!
+	if(mlRenamingLane >= 0 || mlRenamingMarkerId >= 0) CommitTrackRename(true);
+
+	// Click on top-left Ruler Corner [Group] / [Ungrp] buttons!
+	if(vLocal.x < kLaneHeaderW && vLocal.y <= kRulerH)
+	{
+		if(vLocal.x >= 4.0f && vLocal.x <= 63.0f)
+			GroupSelectedLanes();
+		else if(vLocal.x >= 66.0f && vLocal.x <= 126.0f)
+			UngroupSelectedLanes();
+		return true;
+	}
+
+	// Check drag on track bottom divider line to resize track height!
+	int lDivLane = HitTestLaneDivider(vLocal);
+	if(lDivLane >= 0)
+	{
+		mDragMode = eDragMode_ResizeLane;
+		mlDragResizeLane = lDivLane;
+		mfDragStartMouseY = vLocal.y;
+		mfDragResizeOrigH = GetLaneHeight(lDivLane);
+		mbDragChanged = false;
+		return true;
+	}
+
+	// Click on left Track Header: Color Strip | Collapse Chevron | Select / Multi-Select | Lock [L] | Solo [S] | Mute [M]!
 	if(vLocal.x < kLaneHeaderW && vLocal.y > kRulerH)
 	{
-		if(vLocal.x >= kLaneHeaderW - 24.0f)
+		int lLane = CanvasYToLane(vLocal.y);
+		cScriptEventSequence* pSeq = GetActiveSequence();
+
+		// 1. Left 8px Color Strip -> open Track Color Picker!
+		if(vLocal.x <= 8.5f)
 		{
-			int lLane = CanvasYToLane(vLocal.y);
+			OpenTrackColorPicker(lLane);
+			return true;
+		}
+		// 2. [L] Lock badge -> toggle track lock!
+		if(vLocal.x >= kLaneHeaderW - 55.0f && vLocal.x < kLaneHeaderW - 38.0f)
+		{
+			if(pSeq && lLane >= 0 && lLane < kEventTimelineLaneCount)
+			{
+				PushUndo();
+				pSeq->mvTracks[lLane].mbLocked = !pSeq->mvTracks[lLane].mbLocked;
+				NotifyProjectModified();
+				ShowToast(pSeq->mvTracks[lLane].mbLocked
+					? ("Track " + cString::ToString(lLane + 1) + " Locked")
+					: ("Track " + cString::ToString(lLane + 1) + " Unlocked"));
+			}
+			return true;
+		}
+		// 3. [S] Solo badge -> toggle track solo!
+		if(vLocal.x >= kLaneHeaderW - 38.0f && vLocal.x < kLaneHeaderW - 21.0f)
+		{
+			if(msetSoloLanes.count(lLane) > 0) msetSoloLanes.erase(lLane);
+			else msetSoloLanes.insert(lLane);
+			ShowToast(msetSoloLanes.count(lLane) > 0
+				? ("Solo Track " + cString::ToString(lLane + 1))
+				: ("Unsolo Track " + cString::ToString(lLane + 1)));
+			return true;
+		}
+		// 4. [M] Mute badge -> toggle track mute!
+		if(vLocal.x >= kLaneHeaderW - 21.0f)
+		{
 			if(msetMutedLanes.count(lLane) > 0) msetMutedLanes.erase(lLane);
 			else msetMutedLanes.insert(lLane);
+			return true;
+		}
+		// 5. Group Leader collapse chevron [v] / [>]!
+		if(pSeq && pSeq->IsLaneLeader(lLane) && vLocal.x >= 9.0f && vLocal.x <= 25.0f)
+		{
+			PushUndo();
+			pSeq->mvTracks[lLane].mbCollapsed = !pSeq->mvTracks[lLane].mbCollapsed;
+			UpdateTimelineScrollbars();
+			NotifyProjectModified();
+			return true;
+		}
+		// 6. Select track (Shift+Click = range select, Ctrl+Click = toggle multi-select!)
+		if(bShiftHeld && mlLastClickedLane >= 0)
+		{
+			int lA = cMath::Min(mlLastClickedLane, lLane);
+			int lB = cMath::Max(mlLastClickedLane, lLane);
+			if(!bCtrlHeld) msetSelectedLanes.clear();
+			for(int k = lA; k <= lB; ++k)
+			{
+				if(pSeq == NULL || !pSeq->IsLaneHiddenByCollapse(k))
+					msetSelectedLanes.insert(k);
+			}
+		}
+		else if(bCtrlHeld)
+		{
+			if(msetSelectedLanes.count(lLane) > 0) msetSelectedLanes.erase(lLane);
+			else msetSelectedLanes.insert(lLane);
+			mlLastClickedLane = lLane;
+		}
+		else
+		{
+			msetSelectedLanes.clear();
+			msetSelectedLanes.insert(lLane);
+			mlLastClickedLane = lLane;
 		}
 		return true;
 	}
 
-	// Click on ruler -> scrub playhead
+	// Click on ruler -> Loop In/Out brackets, Cue Markers, or scrub playhead!
 	if(vLocal.y <= kRulerH && vLocal.x >= kLaneHeaderW)
 	{
+		int lLoopH = HitTestLoopHandleOnRuler(vLocal);
+		if(lLoopH == 1 || lLoopH == 2)
+		{
+			mDragMode = (lLoopH == 1) ? eDragMode_LoopIn : eDragMode_LoopOut;
+			mfDragStartMouseX = vLocal.x;
+			mbDragChanged = false;
+			return true;
+		}
+		int lHitMk = HitTestMarkerOnRuler(vLocal);
+		if(lHitMk >= 0)
+		{
+			mDragMode = eDragMode_MoveMarker;
+			mlDragMarkerId = lHitMk;
+			mfDragStartMouseX = vLocal.x;
+			mbDragChanged = false;
+			return true;
+		}
+
 		StopPlayback();
 		mDragMode = eDragMode_ScrubRuler;
 		mfPlayheadTime = cMath::Max(0.0f, CanvasXToTime(vLocal.x));
@@ -4796,20 +8050,40 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 		return true;
 	}
 
-	// 1. Check FL Studio automation dots first (highest priority so grabbing dots is effortless!)
+	// 1. Check FL Studio automation dots first (selects cleanly; requires 4.5px drag before moving!)
 	int lEnvClipId = -1, lEnvPtIdx = -1;
 	if(HitTestEnvelopePoint(vLocal, lEnvClipId, lEnvPtIdx))
 	{
+		if(const cScriptEventSequence* pSeq = GetActiveSequence())
+		{
+			if(const cScriptEventClip* pEC = pSeq->FindClip(lEnvClipId))
+			{
+				if(IsLaneLocked(pEC->mlLane))
+				{
+					ShowToast("Track is locked (Alt+L to unlock)");
+					return true;
+				}
+			}
+		}
 		mlSelectedClipId = lEnvClipId;
 		msetSelectedClipIds.clear();
 		msetSelectedClipIds.insert(lEnvClipId);
+		mlSelectedEnvClipId = lEnvClipId;
+		mlSelectedEnvPtIdx = lEnvPtIdx;
 		SyncClipInspectorUI();
 		mDragMode = eDragMode_MoveEnvPoint;
 		mlDragClipId = lEnvClipId;
 		mlDragEnvPtIdx = lEnvPtIdx;
+		mbDragEnvUnlocked = false;
+		mfDragEnvPressX = vLocal.x;
+		mfDragEnvPressY = vLocal.y;
 		mbDragChanged = false;
 		return true;
 	}
+
+	// Clicking away from an automation dot clears automation point selection
+	mlSelectedEnvClipId = -1;
+	mlSelectedEnvPtIdx = -1;
 
 	// 2. Click on a clip body or right-edge resize grip? (Shift+Click toggles Multi-Select!)
 	bool bResize = false;
@@ -4845,6 +8119,12 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 
 		if(cScriptEventClip* pClip = GetSelectedClip())
 		{
+			if(IsLaneLocked(pClip->mlLane))
+			{
+				ShowToast("Track is locked (Alt+L to unlock)");
+				return true;
+			}
+
 			mDragMode = bResize ? eDragMode_ResizeClip : eDragMode_MoveClip;
 			mlDragClipId = lHitId;
 			mfDragStartMouseX = vLocal.x;
@@ -4852,16 +8132,59 @@ bool cScriptEventWorkspace::Timeline_MouseDown(iWidget* apWidget, const cGuiMess
 			mfDragOrigTime = pClip->mfStartTime;
 			mfDragOrigDuration = pClip->mfDuration;
 			mlDragOrigLane = pClip->mlLane;
+			mvDragOrigEnvPoints = pClip->mvEnvPoints;
 			mbDragChanged = false;
 			mfMagneticSnapLineTime = -1.0f;
 
 			mmapDragOrigClips.clear();
+			mmapRippleOrigTimes.clear();
 			if(const cScriptEventSequence* pSeq = GetActiveSequence())
 			{
-				for(std::set<int>::iterator it = msetSelectedClipIds.begin(); it != msetSelectedClipIds.end(); ++it)
+				// Expand move selection to include any linked clip partners (on unlocked tracks)
+				std::set<int> setMoveIds;
+				if(bResize) setMoveIds.insert(lHitId);
+				else pSeq->CollectLinkedClipIds(msetSelectedClipIds, setMoveIds);
+				for(std::set<int>::iterator it = setMoveIds.begin(); it != setMoveIds.end(); ++it)
 				{
 					if(const cScriptEventClip* pSel = pSeq->FindClip(*it))
-						mmapDragOrigClips[*it] = std::make_pair(pSel->mfStartTime, pSel->mlLane);
+					{
+						if(!IsLaneLocked(pSel->mlLane))
+							mmapDragOrigClips[*it] = std::make_pair(pSel->mfStartTime, pSel->mlLane);
+					}
+				}
+
+				// Capture downstream unlocked clips when Ripple Edit Mode is ON!
+				if(mbRippleEdit)
+				{
+					if(bResize)
+					{
+						float fTail = pClip->mfStartTime + pClip->mfDuration - 0.01f;
+						for(size_t ci = 0; ci < pSeq->mvClips.size(); ++ci)
+						{
+							const cScriptEventClip& ex = pSeq->mvClips[ci];
+							if(ex.mlId != pClip->mlId && ex.mlLane == pClip->mlLane && ex.mfStartTime >= fTail)
+								mmapRippleOrigTimes[ex.mlId] = ex.mfStartTime;
+						}
+					}
+					else
+					{
+						std::map<int, float> mapLaneAnchor;
+						for(std::map<int, std::pair<float, int> >::const_iterator it = mmapDragOrigClips.begin(); it != mmapDragOrigClips.end(); ++it)
+						{
+							int lL = it->second.second;
+							float fS = it->second.first;
+							if(mapLaneAnchor.find(lL) == mapLaneAnchor.end() || fS < mapLaneAnchor[lL])
+								mapLaneAnchor[lL] = fS;
+						}
+						for(size_t ci = 0; ci < pSeq->mvClips.size(); ++ci)
+						{
+							const cScriptEventClip& ex = pSeq->mvClips[ci];
+							if(mmapDragOrigClips.count(ex.mlId) > 0 || IsLaneLocked(ex.mlLane)) continue;
+							std::map<int, float>::const_iterator ait = mapLaneAnchor.find(ex.mlLane);
+							if(ait != mapLaneAnchor.end() && ex.mfStartTime >= ait->second - 0.005f)
+								mmapRippleOrigTimes[ex.mlId] = ex.mfStartTime;
+						}
+					}
 				}
 			}
 			if(mmapDragOrigClips.empty())
@@ -4891,11 +8214,125 @@ bool cScriptEventWorkspace::Timeline_MouseMove(iWidget* apWidget, const cGuiMess
 	cVector3f vPos = mpTimelineCanvas->GetGlobalPosition();
 	cVector2f vLocal(aData.mvPos.x - vPos.x, aData.mvPos.y - vPos.y);
 
-	// Track hover over automation dots for crisp visual feedback even when not dragging
+	// Track hover & update native OS cursor shape (Move cursor ONLY while actively moving!)
 	if(mDragMode == eDragMode_None)
 	{
+		mlHoverResizeLane = HitTestLaneDivider(vLocal);
 		HitTestEnvelopePoint(vLocal, mlHoverEnvClipId, mlHoverEnvPtIdx);
+
+		if(mpSet)
+		{
+			if(mlHoverResizeLane >= 0)
+			{
+				mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_SizeNS);
+			}
+			else if(mlHoverEnvClipId >= 0)
+			{
+				mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+			}
+			else if(vLocal.x < kLaneHeaderW)
+			{
+				if(vLocal.y <= kRulerH || vLocal.x <= 8.5f || vLocal.x >= kLaneHeaderW - 55.0f)
+					mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+				else
+				{
+					int lLane = CanvasYToLane(vLocal.y);
+					const cScriptEventSequence* pSeqH = GetActiveSequence();
+					if(pSeqH && pSeqH->IsLaneLeader(lLane) && vLocal.x >= 9.0f && vLocal.x <= 25.0f)
+						mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+				}
+			}
+			else if(vLocal.y <= kRulerH)
+			{
+				int lLH = HitTestLoopHandleOnRuler(vLocal);
+				if(lLH == 1 || lLH == 2)
+					mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_SizeWE);
+				else
+					mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+			}
+			else
+			{
+				bool bHoverResize = false;
+				int lHoverClip = HitTestClip(vLocal, bHoverResize);
+				if(lHoverClip >= 0 && bHoverResize)
+				{
+					mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_SizeWE);
+				}
+			}
+		}
 		return false;
+	}
+
+	if(mpSet)
+	{
+		if(mDragMode == eDragMode_ResizeLane)        mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_SizeNS);
+		else if(mDragMode == eDragMode_ResizeClip || mDragMode == eDragMode_LoopIn || mDragMode == eDragMode_LoopOut)
+			mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_SizeWE);
+		else if(mDragMode == eDragMode_ScrubRuler)   mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+		else if(mDragMode == eDragMode_MoveEnvPoint && !mbDragEnvUnlocked)
+			mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+		else                                         mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Move);
+	}
+
+	if(mDragMode == eDragMode_MoveMarker)
+	{
+		if(cScriptEventSequence* pSeqM = GetActiveSequence())
+		{
+			if(cEventCueMarker* pMk = pSeqM->FindMarker(mlDragMarkerId))
+			{
+				float fNewT = SnapTime(cMath::Max(0.0f, CanvasXToTime(vLocal.x)));
+				if(cMath::Abs(fNewT - pMk->mfTime) > 0.001f)
+				{
+					if(!mbDragChanged) { PushUndo(); mbDragChanged = true; }
+					pMk->mfTime = fNewT;
+				}
+			}
+		}
+		return true;
+	}
+	if(mDragMode == eDragMode_LoopIn || mDragMode == eDragMode_LoopOut)
+	{
+		if(cScriptEventSequence* pSeqL = GetActiveSequence())
+		{
+			float fT = SnapTime(cMath::Max(0.0f, CanvasXToTime(vLocal.x)));
+			if(mDragMode == eDragMode_LoopIn)
+			{
+				float fClamped = cMath::Min(fT, cMath::Max(0.0f, pSeqL->mfLoopOutTime - 0.25f));
+				if(cMath::Abs(fClamped - pSeqL->mfLoopInTime) > 0.001f)
+				{
+					if(!mbDragChanged) { PushUndo(); mbDragChanged = true; }
+					pSeqL->mfLoopInTime = fClamped;
+				}
+			}
+			else
+			{
+				float fClamped = cMath::Max(fT, pSeqL->mfLoopInTime + 0.25f);
+				if(cMath::Abs(fClamped - pSeqL->mfLoopOutTime) > 0.001f)
+				{
+					if(!mbDragChanged) { PushUndo(); mbDragChanged = true; }
+					pSeqL->mfLoopOutTime = fClamped;
+				}
+			}
+		}
+		return true;
+	}
+
+	if(mDragMode == eDragMode_ResizeLane)
+	{
+		if(cScriptEventSequence* pSeq = GetActiveSequence())
+		{
+			if(mlDragResizeLane >= 0 && mlDragResizeLane < kEventTimelineLaneCount)
+			{
+				float fNewH = cMath::Clamp(mfDragResizeOrigH + (vLocal.y - mfDragStartMouseY), kEventMinLaneH, kEventMaxLaneH);
+				if(cMath::Abs(fNewH - pSeq->mvTracks[mlDragResizeLane].mfHeight) > 0.25f)
+				{
+					if(!mbDragChanged) { PushUndo(); mbDragChanged = true; }
+					pSeq->mvTracks[mlDragResizeLane].mfHeight = fNewH;
+					UpdateTimelineScrollbars();
+				}
+			}
+		}
+		return true;
 	}
 
 	if(mDragMode == eDragMode_PanTimeline)
@@ -4920,6 +8357,25 @@ bool cScriptEventWorkspace::Timeline_MouseMove(iWidget* apWidget, const cGuiMess
 	if(mDragMode == eDragMode_MoveEnvPoint)
 	{
 		if(mlDragEnvPtIdx < 0 || mlDragEnvPtIdx >= (int)pClip->mvEnvPoints.size()) return false;
+
+		// 4.5px click-drag deadzone: clicking a dot to select it NEVER accidentally nudges its value!
+		if(!mbDragEnvUnlocked)
+		{
+			float fDx = vLocal.x - mfDragEnvPressX;
+			float fDy = vLocal.y - mfDragEnvPressY;
+			if(fDx * fDx + fDy * fDy < 4.5f * 4.5f)
+				return true;
+			mbDragEnvUnlocked = true;
+		}
+
+		bool bAltHeld = false;
+		if(mpEditor && mpEditor->GetEngine() && mpEditor->GetEngine()->GetInput())
+		{
+			if(iKeyboard* pKB = mpEditor->GetEngine()->GetInput()->GetKeyboard())
+				bAltHeld = pKB->KeyIsDown(eKey_LeftAlt) || pKB->KeyIsDown(eKey_RightAlt);
+		}
+		bool bSnapEnv = (mbEnvSnapEnabled && !bAltHeld);
+
 		std::vector<sClipDrawRect> vRects;
 		ComputeClipRects(vRects);
 		for(size_t i = 0; i < vRects.size(); ++i)
@@ -4928,10 +8384,12 @@ bool cScriptEventWorkspace::Timeline_MouseMove(iWidget* apWidget, const cGuiMess
 			const sClipDrawRect& r = vRects[i];
 			float fWTop, fWH;
 			GetAudioWaveArea(r, fWTop, fWH);
-			float fPadX = 6.0f;
-			float fUsableW = cMath::Max(8.0f, r.mfW - fPadX * 2.0f);
+			float fUsableW = cMath::Max(1.0f, r.mfW);
 
 			float fNewV = cMath::Clamp(1.0f - (vLocal.y - (fWTop + 2.0f)) / cMath::Max(6.0f, fWH - 4.0f), 0.0f, 1.0f);
+			if(bSnapEnv)
+				fNewV = cMath::Clamp(floorf(fNewV * 20.0f + 0.5f) / 20.0f, 0.0f, 1.0f); // Crisp 5% value snaps!
+
 			float fNewT = pClip->mvEnvPoints[mlDragEnvPtIdx].mfNormTime;
 			if(mlDragEnvPtIdx == 0)
 				fNewT = 0.0f;
@@ -4939,9 +8397,25 @@ bool cScriptEventWorkspace::Timeline_MouseMove(iWidget* apWidget, const cGuiMess
 				fNewT = 1.0f;
 			else
 			{
-				float fMinT = pClip->mvEnvPoints[mlDragEnvPtIdx - 1].mfNormTime + 0.015f;
-				float fMaxT = pClip->mvEnvPoints[mlDragEnvPtIdx + 1].mfNormTime - 0.015f;
-				float fRawT = (vLocal.x - (r.mfX + fPadX)) / fUsableW;
+				float fPrevT = pClip->mvEnvPoints[mlDragEnvPtIdx - 1].mfNormTime;
+				float fNextT = pClip->mvEnvPoints[mlDragEnvPtIdx + 1].mfNormTime;
+				float fMargin = cMath::Min(0.015f, cMath::Max(0.0005f, (fNextT - fPrevT) * 0.45f));
+				float fMinT = fPrevT + fMargin;
+				float fMaxT = fNextT - fMargin;
+				float fRawT = (vLocal.x - r.mfX) / fUsableW;
+				if(bSnapEnv)
+				{
+					if(mbSnapEnabled && mfSnapStep > 0.01f && pClip->mfDuration > 0.1f)
+					{
+						float fAbsSec = pClip->mfStartTime + fRawT * pClip->mfDuration;
+						float fSnappedSec = floorf(fAbsSec / mfSnapStep + 0.5f) * mfSnapStep;
+						fRawT = (fSnappedSec - pClip->mfStartTime) / pClip->mfDuration;
+					}
+					else
+					{
+						fRawT = floorf(fRawT * 20.0f + 0.5f) / 20.0f;
+					}
+				}
 				fNewT = cMath::Clamp(fRawT, fMinT, cMath::Max(fMinT, fMaxT));
 			}
 
@@ -4951,14 +8425,17 @@ bool cScriptEventWorkspace::Timeline_MouseMove(iWidget* apWidget, const cGuiMess
 				if(!mbDragChanged) { PushUndo(); mbDragChanged = true; }
 				pt.mfNormTime = fNewT;
 				pt.mfValue = fNewV;
-				float fPk = 1.0f, fIn = 0.0f, fOut = 0.0f;
-				pClip->GetEnvelopeSummary(fPk, fIn, fOut);
-				if(pClip->mType == eEventClip_PlayMusic || pClip->mType == eEventClip_PlayGuiSound)
-					pClip->mfVal1 = fPk;
-				if(pClip->mType == eEventClip_PlaySound)
-					pClip->mfVal1 = fIn;
-				if(pClip->mType == eEventClip_PlayMusic)
-					pClip->mfVal3 = fIn;
+				if(pClip->IsAudioClip())
+				{
+					float fPk = 1.0f, fIn = 0.0f, fOut = 0.0f;
+					pClip->GetEnvelopeSummary(fPk, fIn, fOut);
+					if(pClip->mType == eEventClip_PlayMusic || pClip->mType == eEventClip_PlayGuiSound)
+						pClip->mfVal1 = fPk;
+					if(pClip->mType == eEventClip_PlaySound)
+						pClip->mfVal1 = fIn;
+					if(pClip->mType == eEventClip_PlayMusic)
+						pClip->mfVal3 = fIn;
+				}
 				UpdateClipHpsPreview();
 			}
 			break;
@@ -4995,10 +8472,12 @@ bool cScriptEventWorkspace::Timeline_MouseMove(iWidget* apWidget, const cGuiMess
 				float fA0 = cMath::Max(0.0f, it->second.first + afDT);
 				float fA1 = fA0 + cScriptEventSequence::GetCollisionDuration(*pC);
 				int lL = cMath::Clamp(it->second.second + alDL, 0, kEventTimelineLaneCount - 1);
+				if(IsLaneLocked(lL)) return false;
 				for(size_t j = 0; j < pSeq->mvClips.size(); ++j)
 				{
 					const cScriptEventClip& ex = pSeq->mvClips[j];
 					if(setDraggedIds.count(ex.mlId) > 0 || ex.mlLane != lL) continue;
+					if(mbRippleEdit && alDL == 0 && mmapRippleOrigTimes.count(ex.mlId) > 0) continue;
 					float fB0 = ex.mfStartTime;
 					float fB1 = fB0 + cScriptEventSequence::GetCollisionDuration(ex);
 					if(fA0 < fB1 - 0.005f && fA1 > fB0 + 0.005f) return false;
@@ -5038,6 +8517,16 @@ bool cScriptEventWorkspace::Timeline_MouseMove(iWidget* apWidget, const cGuiMess
 					pC->mlLane = cMath::Clamp(it->second.second + lApplyDL, 0, kEventTimelineLaneCount - 1);
 				}
 			}
+			// Live NLE Ripple Shift for downstream clips on same lane!
+			if(mbRippleEdit && !mmapRippleOrigTimes.empty())
+			{
+				float fRipDT = (lApplyDL == 0) ? fApplyDT : 0.0f;
+				for(std::map<int, float>::const_iterator rit = mmapRippleOrigTimes.begin(); rit != mmapRippleOrigTimes.end(); ++rit)
+				{
+					if(cScriptEventClip* pRC = pSeq->FindClip(rit->first))
+						pRC->mfStartTime = cMath::Max(0.0f, rit->second + fRipDT);
+				}
+			}
 			pSeq->RecalcLength();
 			mbSyncingUI = true;
 			if(mpTxtClipStart) mpTxtClipStart->SetText(FormatFloatCompactW(pClip->mfStartTime));
@@ -5050,14 +8539,87 @@ bool cScriptEventWorkspace::Timeline_MouseMove(iWidget* apWidget, const cGuiMess
 	{
 		std::set<int> setIgn;
 		setIgn.insert(pClip->mlId);
+		if(mbRippleEdit)
+		{
+			for(std::map<int, float>::const_iterator rit = mmapRippleOrigTimes.begin(); rit != mmapRippleOrigTimes.end(); ++rit)
+				setIgn.insert(rit->first);
+		}
 		float fRawEnd = cMath::Max(pClip->mfStartTime + 0.25f, pClip->mfStartTime + mfDragOrigDuration + fDeltaSec);
 		float fSnappedEnd = ApplyMagneticSnap(fRawEnd, 0.0f, setIgn);
 		float fDesiredDur = cMath::Max(0.25f, fSnappedEnd - pClip->mfStartTime);
-		float fNewDur = pSeq->ClampDurationToAvoidOverlap(pClip->mlLane, pClip->mfStartTime, fDesiredDur, pClip->mlId);
+		float fNewDur = mbRippleEdit
+			? fDesiredDur
+			: pSeq->ClampDurationToAvoidOverlap(pClip->mlLane, pClip->mfStartTime, fDesiredDur, pClip->mlId);
 		if(cMath::Abs(fNewDur - pClip->mfDuration) > 0.001f)
 		{
 			if(!mbDragChanged) { PushUndo(); mbDragChanged = true; }
 			pClip->mfDuration = fNewDur;
+
+			// Anchor all existing automation points to their exact real-time timestamps so extending/retracting NEVER stretches them!
+			if(pClip->HasAutomationCurve() && mvDragOrigEnvPoints.size() >= 2 && mfDragOrigDuration > 0.01f)
+			{
+				bool bSmooth = pClip->UsesSmoothEnvelope();
+				auto EvalOrig = [&](float u) -> float
+				{
+					u = cMath::Clamp(u, 0.0f, 1.0f);
+					if(u <= mvDragOrigEnvPoints.front().mfNormTime) return mvDragOrigEnvPoints.front().mfValue;
+					for(size_t i = 0; i + 1 < mvDragOrigEnvPoints.size(); ++i)
+					{
+						const cAudioEnvPoint& a = mvDragOrigEnvPoints[i];
+						const cAudioEnvPoint& b = mvDragOrigEnvPoints[i + 1];
+						if(u <= b.mfNormTime || i + 2 == mvDragOrigEnvPoints.size())
+						{
+							float span = b.mfNormTime - a.mfNormTime;
+							float f = (span > 0.0001f) ? cMath::Clamp((u - a.mfNormTime) / span, 0.0f, 1.0f) : 1.0f;
+							if(bSmooth) f = f * f * (3.0f - 2.0f * f);
+							return a.mfValue + (b.mfValue - a.mfValue) * f;
+						}
+					}
+					return mvDragOrigEnvPoints.back().mfValue;
+				};
+
+				std::vector<cAudioEnvPoint> vRemapped;
+				vRemapped.push_back(cAudioEnvPoint(0.0f, mvDragOrigEnvPoints.front().mfValue));
+				if(fNewDur > mfDragOrigDuration + 0.0005f)
+				{
+					for(size_t i = 1; i < mvDragOrigEnvPoints.size(); ++i)
+					{
+						float fSec = mvDragOrigEnvPoints[i].mfNormTime * mfDragOrigDuration;
+						float fNewN = cMath::Clamp(fSec / fNewDur, 0.001f, 0.999f);
+						if(i + 1 == mvDragOrigEnvPoints.size() && vRemapped.size() >= 2 &&
+						   cMath::Abs(mvDragOrigEnvPoints[i].mfValue - vRemapped.back().mfValue) < 0.001f)
+							continue;
+						vRemapped.push_back(cAudioEnvPoint(fNewN, mvDragOrigEnvPoints[i].mfValue));
+					}
+					vRemapped.push_back(cAudioEnvPoint(1.0f, mvDragOrigEnvPoints.back().mfValue));
+				}
+				else if(fNewDur < mfDragOrigDuration - 0.0005f)
+				{
+					for(size_t i = 1; i + 1 < mvDragOrigEnvPoints.size(); ++i)
+					{
+						float fSec = mvDragOrigEnvPoints[i].mfNormTime * mfDragOrigDuration;
+						if(fSec < fNewDur - 0.02f)
+							vRemapped.push_back(cAudioEnvPoint(cMath::Clamp(fSec / fNewDur, 0.001f, 0.995f), mvDragOrigEnvPoints[i].mfValue));
+					}
+					vRemapped.push_back(cAudioEnvPoint(1.0f, EvalOrig(fNewDur / mfDragOrigDuration)));
+				}
+				else
+				{
+					vRemapped = mvDragOrigEnvPoints;
+				}
+				if(vRemapped.size() >= 2)
+					pClip->mvEnvPoints = vRemapped;
+			}
+
+			if(mbRippleEdit && !mmapRippleOrigTimes.empty())
+			{
+				float fDeltaDur = fNewDur - mfDragOrigDuration;
+				for(std::map<int, float>::const_iterator rit = mmapRippleOrigTimes.begin(); rit != mmapRippleOrigTimes.end(); ++rit)
+				{
+					if(cScriptEventClip* pRC = pSeq->FindClip(rit->first))
+						pRC->mfStartTime = cMath::Max(pClip->mfStartTime + fNewDur, rit->second + fDeltaDur);
+				}
+			}
 			pSeq->RecalcLength();
 			mbSyncingUI = true;
 			if(mpTxtClipDur) mpTxtClipDur->SetText(FormatFloatCompactW(pClip->mfDuration));
@@ -5089,22 +8651,125 @@ kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, TimelineHScroll_Move);
 bool cScriptEventWorkspace::Timeline_MouseUp(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	if(mDragMode == eDragMode_None) return false;
-	bool bWasEnv = (mDragMode == eDragMode_MoveEnvPoint);
+	bool bRefreshInsp = (mDragMode == eDragMode_MoveEnvPoint || mDragMode == eDragMode_ResizeClip);
 	bool bNotify = mbDragChanged;
 	mDragMode = eDragMode_None;
 	mlDragClipId = -1;
+	mlDragMarkerId = -1;
 	mlDragEnvPtIdx = -1;
+	mlDragResizeLane = -1;
 	mfMagneticSnapLineTime = -1.0f;
 	mmapDragOrigClips.clear();
+	mmapRippleOrigTimes.clear();
+	mvDragOrigEnvPoints.clear();
 	mbDragChanged = false;
 	if(bNotify)
 	{
-		if(bWasEnv) SyncClipInspectorUI();
+		if(bRefreshInsp) SyncClipInspectorUI();
 		NotifyProjectModified();
 	}
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, Timeline_MouseUp);
+
+bool cScriptEventWorkspace::Timeline_MouseDoubleClick(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpTimelineCanvas == NULL || !(aData.mlVal & eGuiMouseButton_Left)) return false;
+	cVector3f vPos = mpTimelineCanvas->GetGlobalPosition();
+	cVector2f vLocal(aData.mvPos.x - vPos.x, aData.mvPos.y - vPos.y);
+
+	// Double-click Cue Marker on ruler -> inline Rename Marker!
+	if(vLocal.y <= kRulerH && vLocal.x >= kLaneHeaderW)
+	{
+		int lHitMk = HitTestMarkerOnRuler(vLocal);
+		if(lHitMk >= 0)
+		{
+			BeginMarkerRename(lHitMk);
+			return true;
+		}
+	}
+
+	// Double-click track bottom divider -> reset track height back to default 48px!
+	int lDivLane = HitTestLaneDivider(vLocal);
+	if(lDivLane >= 0)
+	{
+		if(cScriptEventSequence* pSeq = GetActiveSequence())
+		{
+			if(cMath::Abs(pSeq->mvTracks[lDivLane].mfHeight - kEventDefaultLaneH) > 0.25f)
+			{
+				PushUndo();
+				pSeq->mvTracks[lDivLane].mfHeight = kEventDefaultLaneH;
+				UpdateTimelineScrollbars();
+				NotifyProjectModified();
+			}
+		}
+		return true;
+	}
+
+	// Double-click track header -> inline Rename Track!
+	if(vLocal.x > 8.5f && vLocal.x < kLaneHeaderW - 56.0f && vLocal.y > kRulerH)
+	{
+		int lLane = CanvasYToLane(vLocal.y);
+		BeginTrackRename(lLane);
+		return true;
+	}
+
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, Timeline_MouseDoubleClick);
+
+bool cScriptEventWorkspace::TrackRename_Enter(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	CommitTrackRename(true);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, TrackRename_Enter);
+
+bool cScriptEventWorkspace::TrackRename_LostFocus(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	CommitTrackRename(true);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, TrackRename_LostFocus);
+
+bool cScriptEventWorkspace::TrackRename_KeyPress(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(aData.mKeyPress.mKey == eKey_Escape)
+	{
+		CommitTrackRename(false);
+		return true;
+	}
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, TrackRename_KeyPress);
+
+bool cScriptEventWorkspace::TrackColor_Callback(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL || mlColorPickLane < 0 || mlColorPickLane >= kEventTimelineLaneCount) return true;
+
+	PushUndo();
+	mTrackPickerColor.a = 1.0f;
+	if(msetSelectedLanes.count(mlColorPickLane) > 0 && msetSelectedLanes.size() > 1)
+	{
+		for(std::set<int>::const_iterator it = msetSelectedLanes.begin(); it != msetSelectedLanes.end(); ++it)
+		{
+			if(*it >= 0 && *it < kEventTimelineLaneCount)
+			{
+				pSeq->mvTracks[*it].mbHasColor = true;
+				pSeq->mvTracks[*it].mColor = mTrackPickerColor;
+			}
+		}
+	}
+	else
+	{
+		pSeq->mvTracks[mlColorPickLane].mbHasColor = true;
+		pSeq->mvTracks[mlColorPickLane].mColor = mTrackPickerColor;
+	}
+	NotifyProjectModified();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, TrackColor_Callback);
 
 bool cScriptEventWorkspace::Timeline_KeyPress(iWidget* apWidget, const cGuiMessageData& aData)
 {
@@ -5113,8 +8778,91 @@ bool cScriptEventWorkspace::Timeline_KeyPress(iWidget* apWidget, const cGuiMessa
 		return false;
 
 	const cKeyPress& kp = aData.mKeyPress;
-	bool bCtrl = (kp.mlModifier & eKeyModifier_Ctrl) != 0;
+	bool bCtrl  = (kp.mlModifier & eKeyModifier_Ctrl) != 0;
+	bool bShift = (kp.mlModifier & eKeyModifier_Shift) != 0;
 	const cEditorKeybindings& kb = cEditorKeybindings::Get();
+
+	// Automation Clip Point Copy (Ctrl+C), Paste (Ctrl+V), Fine Adjust (Up/Down), & Delete!
+	if(mlSelectedEnvClipId >= 0 && mlSelectedEnvPtIdx >= 0)
+	{
+		if(bCtrl && kp.mKey == eKey_C)
+		{
+			CopySelectedEnvPointValue();
+			return true;
+		}
+		if(bCtrl && kp.mKey == eKey_V)
+		{
+			PasteCopiedEnvPointValue();
+			return true;
+		}
+		if(kp.mKey == eKey_Up || kp.mKey == eKey_Down)
+		{
+			if(cScriptEventSequence* pSeq = GetActiveSequence())
+			{
+				if(cScriptEventClip* pClip = pSeq->FindClip(mlSelectedEnvClipId))
+				{
+					if(pClip->HasAutomationCurve() && mlSelectedEnvPtIdx < (int)pClip->mvEnvPoints.size())
+					{
+						float fStep = bShift ? 0.05f : 0.02f;
+						float fDelta = (kp.mKey == eKey_Up) ? fStep : -fStep;
+						PushUndo();
+						pClip->mvEnvPoints[mlSelectedEnvPtIdx].mfValue =
+							cMath::Clamp(pClip->mvEnvPoints[mlSelectedEnvPtIdx].mfValue + fDelta, 0.0f, 1.0f);
+						if(pClip->IsAudioClip())
+						{
+							float fPk = 1.0f, fIn = 0.0f, fOut = 0.0f;
+							pClip->GetEnvelopeSummary(fPk, fIn, fOut);
+							if(pClip->mType == eEventClip_PlayMusic || pClip->mType == eEventClip_PlayGuiSound)
+								pClip->mfVal1 = fPk;
+						}
+						SyncClipInspectorUI();
+						NotifyProjectModified();
+						return true;
+					}
+				}
+			}
+		}
+		if(kb.Matches(eKeyAct_Event_Delete, kp) || kp.mKey == eKey_BackSpace)
+		{
+			if(cScriptEventSequence* pSeq = GetActiveSequence())
+			{
+				if(cScriptEventClip* pClip = pSeq->FindClip(mlSelectedEnvClipId))
+				{
+					if(IsLaneLocked(pClip->mlLane))
+					{
+						ShowToast("Track is locked (Alt+L to unlock)");
+						return true;
+					}
+					if(pClip->HasAutomationCurve() && mlSelectedEnvPtIdx > 0 &&
+					   mlSelectedEnvPtIdx < (int)pClip->mvEnvPoints.size() - 1 && pClip->mvEnvPoints.size() > 2)
+					{
+						PushUndo();
+						pClip->mvEnvPoints.erase(pClip->mvEnvPoints.begin() + mlSelectedEnvPtIdx);
+						mlSelectedEnvClipId = -1;
+						mlSelectedEnvPtIdx = -1;
+						SyncClipInspectorUI();
+						NotifyProjectModified();
+						return true;
+					}
+				}
+			}
+		}
+	}
+
+	// Ctrl+S saves script & syncs subtitles directly from Event Creator!
+	if(bCtrl && kp.mKey == eKey_S)
+	{
+		if(mpOwner) mpOwner->TriggerSave();
+		return true;
+	}
+
+	// Track Subtracking / Grouping shortcuts: Ctrl+G (Group) & Ctrl+Shift+G (Ungroup)!
+	if(bCtrl && kp.mKey == eKey_G)
+	{
+		if(bShift) UngroupSelectedLanes();
+		else       GroupSelectedLanes();
+		return true;
+	}
 
 	if(kb.Matches(eKeyAct_Event_PlayPause, kp))
 	{
@@ -5174,6 +8922,62 @@ bool cScriptEventWorkspace::Timeline_KeyPress(iWidget* apWidget, const cGuiMessa
 		if(mpBtnLoop) mpBtnLoop->SetPressed(mbLoopPlayback, false);
 		return true;
 	}
+	if(kb.Matches(eKeyAct_Event_AddMarker, kp))
+	{
+		AddMarkerAtPlayhead();
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_PrevMarker, kp))
+	{
+		JumpToAdjacentMarker(-1);
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_NextMarker, kp))
+	{
+		JumpToAdjacentMarker(+1);
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_SetLoopIn, kp))
+	{
+		SetLoopRegionBound(false);
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_SetLoopOut, kp))
+	{
+		SetLoopRegionBound(true);
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_ToggleRipple, kp))
+	{
+		mbRippleEdit = !mbRippleEdit;
+		ShowToast(mbRippleEdit ? "Ripple Edit Mode: ON" : "Ripple Edit Mode: OFF");
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_LinkClips, kp))
+	{
+		ToggleLinkSelectedClips();
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_SoloTrack, kp))
+	{
+		ToggleSoloActiveLane();
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_LockTrack, kp))
+	{
+		ToggleLockActiveLane();
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_TimeStretch, kp))
+	{
+		OpenTimeStretchDialog();
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Event_SaveSnippet, kp))
+	{
+		SaveSelectionAsSnippet();
+		return true;
+	}
 	if(kp.mKey == eKey_Left)
 	{
 		NudgeSelectedClips(-(mbSnapEnabled ? mfSnapStep : 0.05f), 0);
@@ -5206,8 +9010,8 @@ bool cScriptEventWorkspace::Inspector_Changed(iWidget* apWidget, const cGuiMessa
 {
 	if(mbSyncingUI) return true;
 	CommitInspectorChanges(true);
-	// Refresh layout if VoiceLine 3D checkbox toggled target visibility
-	if(apWidget == mpChkFlag1)
+	// Refresh layout when dynamic inspector fields depend on a flag or preset dropdown
+	if(apWidget == mpChkFlag1 || apWidget == mpCmbLookTarget)
 		SyncClipInspectorUI();
 	return true;
 }
@@ -5224,7 +9028,7 @@ bool cScriptEventWorkspace::InspectorBrowse_Pressed(iWidget* apWidget, const cGu
 	tWString sCat = _W("All Files");
 	tWString sFilter = _W("*.*");
 
-	if(pClip->mType == eEventClip_PlaySound || pClip->mType == eEventClip_PlayGuiSound)
+	if(pClip->mType == eEventClip_PlaySound || pClip->mType == eEventClip_PlayGuiSound || pClip->mType == eEventClip_OverlayFlash)
 	{
 		sStart = sWorkDir + _W("sounds/");
 		sCat = _W("Sound Entities (*.snt)");
@@ -5242,6 +9046,12 @@ bool cScriptEventWorkspace::InspectorBrowse_Pressed(iWidget* apWidget, const cGu
 		sCat = _W("Particles (*.ps)");
 		sFilter = _W("*.ps");
 	}
+	else if(pClip->mType == eEventClip_OverlayMask)
+	{
+		sStart = sWorkDir + _W("graphics/");
+		sCat = _W("Overlay Images (*.png;*.tga;*.dds)");
+		sFilter = _W("*.png;*.tga;*.dds");
+	}
 
 	if(!cPlatform::FolderExists(sStart)) sStart = sWorkDir;
 	cGuiPopUpFilePicker* pPicker = mpSet->CreatePopUpLoadFilePicker(mvPickerFiles, false, sStart, false, this, kGuiCallback(InspectorBrowse_Callback));
@@ -5258,7 +9068,10 @@ bool cScriptEventWorkspace::InspectorBrowse_Callback(iWidget* apWidget, const cG
 
 	PushUndo();
 	tWString sPicked = mvPickerFiles[0];
-	pClip->msFile = cString::To8Char(cString::GetFileNameW(sPicked));
+	if(pClip->mType == eEventClip_OverlayMask)
+		pClip->msFile = cString::To8Char(sPicked);
+	else
+		pClip->msFile = cString::To8Char(cString::GetFileNameW(sPicked));
 
 	// Auto-measure exact real audio duration & pre-decode waveform for EVERY audio clip (no artificial cap!)
 	if(pClip->IsAudioClip())
@@ -5317,6 +9130,13 @@ bool cScriptEventWorkspace::InspectorColor_Callback(iWidget* apWidget, const cGu
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, InspectorColor_Callback);
 
+bool cScriptEventWorkspace::BtnExportOverlayPack_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	ExportFcOverlayPack();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnExportOverlayPack_Pressed);
+
 bool cScriptEventWorkspace::BtnDupClip_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	std::set<int> setIds = msetSelectedClipIds;
@@ -5351,10 +9171,62 @@ bool cScriptEventWorkspace::BtnDelClip_Pressed(iWidget* apWidget, const cGuiMess
 	if(mlSelectedClipId >= 0) setIds.insert(mlSelectedClipId);
 	if(setIds.empty()) return true;
 
+	cScriptEventSequence* pSeq = GetActiveSequence();
+	if(pSeq == NULL) return true;
+
+	// Filter out clips on locked tracks and collect per-lane individual intervals for accurate multi-gap Ripple Delete!
+	std::set<int> setDeleteIds;
+	struct sRippleInterval { float mfStart; float mfEnd; };
+	std::map<int, std::vector<sRippleInterval> > mapLaneGaps;
+
+	for(std::set<int>::iterator it = setIds.begin(); it != setIds.end(); ++it)
+	{
+		const cScriptEventClip* pC = pSeq->FindClip(*it);
+		if(pC == NULL || IsLaneLocked(pC->mlLane)) continue;
+		setDeleteIds.insert(*it);
+
+		if(mbRippleEdit)
+		{
+			sRippleInterval iv;
+			iv.mfStart = pC->mfStartTime;
+			iv.mfEnd   = iv.mfStart + cScriptEventSequence::GetCollisionDuration(*pC);
+			mapLaneGaps[pC->mlLane].push_back(iv);
+		}
+	}
+
+	if(setDeleteIds.empty())
+	{
+		ShowToast("Track is locked (Alt+L to unlock)");
+		return true;
+	}
+
 	StopAllPreviewAudio();
 	PushUndo();
-	for(std::set<int>::iterator it = setIds.begin(); it != setIds.end(); ++it)
+	for(std::set<int>::iterator it = setDeleteIds.begin(); it != setDeleteIds.end(); ++it)
 		mProject.RemoveClip(mlActiveSeqIdx, *it);
+
+	// Ripple Delete: collapse each deleted clip's gap right-to-left so surviving clips in between stay intact!
+	if(mbRippleEdit && !mapLaneGaps.empty())
+	{
+		std::set<int> emptyIgn;
+		for(std::map<int, std::vector<sRippleInterval> >::iterator git = mapLaneGaps.begin(); git != mapLaneGaps.end(); ++git)
+		{
+			std::vector<sRippleInterval>& vGaps = git->second;
+			std::sort(vGaps.begin(), vGaps.end(), [](const sRippleInterval& a, const sRippleInterval& b)
+			{
+				return a.mfStart > b.mfStart; // Right-to-left!
+			});
+			for(size_t k = 0; k < vGaps.size(); ++k)
+			{
+				float fSpan = vGaps[k].mfEnd - vGaps[k].mfStart;
+				if(fSpan > 0.01f)
+					ApplyRippleShiftAfter(git->first, vGaps[k].mfStart, -fSpan, emptyIgn);
+			}
+		}
+		if(cScriptEventSequence* pSeqPost = GetActiveSequence())
+			pSeqPost->RecalcLength();
+	}
+
 	mlSelectedClipId = -1;
 	msetSelectedClipIds.clear();
 	SyncClipInspectorUI();

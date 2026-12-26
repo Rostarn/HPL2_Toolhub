@@ -133,6 +133,10 @@ namespace hpl {
                 // instance # increases as devices are plugged and unplugged.
                 cEngine::SetDeviceWasRemoved();
             } else if (sdlEvent.type==SDL_WINDOWEVENT &&
+                       sdlEvent.window.event==SDL_WINDOWEVENT_CLOSE)
+            {
+                mbQuitMessagePosted = true;
+            } else if (sdlEvent.type==SDL_WINDOWEVENT &&
                        (sdlEvent.window.event==SDL_WINDOWEVENT_SIZE_CHANGED ||
                         sdlEvent.window.event==SDL_WINDOWEVENT_RESIZED))
             {

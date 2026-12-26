@@ -122,6 +122,10 @@ namespace hpl {
 
 		mbInitHasBeenRun = false;
 		mbWindowResized = false;
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+		for(int i=0; i<eSystemCursor_LastEnum; ++i) mvSystemCursors[i] = NULL;
+		mCurrentSystemCursor = eSystemCursor_Arrow;
+#endif
 
 		//Init extra stuff
 #ifdef WITH_CG
@@ -159,6 +163,14 @@ namespace hpl {
 #endif
 		//TTF_Quit();
 #if SDL_VERSION_ATLEAST(2, 0, 0)
+		for(int i=0; i<eSystemCursor_LastEnum; ++i)
+		{
+			if(mvSystemCursors[i])
+			{
+				SDL_FreeCursor(mvSystemCursors[i]);
+				mvSystemCursors[i] = NULL;
+			}
+		}
         SDL_DestroyWindow(mpScreen);
 #endif
 	}
@@ -638,12 +650,42 @@ namespace hpl {
 
 	void cLowLevelGraphicsSDL::ShowCursor(bool abX)
 	{
-		;
-
 		if(abX)
 			SDL_ShowCursor(SDL_ENABLE);
 		else
 			SDL_ShowCursor(SDL_DISABLE);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cLowLevelGraphicsSDL::SetSystemCursor(eSystemCursor aCursor)
+	{
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+		int lIdx = (int)aCursor;
+		if(lIdx < 0 || lIdx >= eSystemCursor_LastEnum) lIdx = (int)eSystemCursor_Arrow;
+		if(mCurrentSystemCursor == (eSystemCursor)lIdx && mvSystemCursors[lIdx] != NULL) return;
+
+		if(mvSystemCursors[lIdx] == NULL)
+		{
+			SDL_SystemCursor sdlId = SDL_SYSTEM_CURSOR_ARROW;
+			switch((eSystemCursor)lIdx)
+			{
+			case eSystemCursor_IBeam:     sdlId = SDL_SYSTEM_CURSOR_IBEAM; break;
+			case eSystemCursor_Hand:      sdlId = SDL_SYSTEM_CURSOR_HAND; break;
+			case eSystemCursor_Move:      sdlId = SDL_SYSTEM_CURSOR_SIZEALL; break;
+			case eSystemCursor_SizeWE:    sdlId = SDL_SYSTEM_CURSOR_SIZEWE; break;
+			case eSystemCursor_SizeNS:    sdlId = SDL_SYSTEM_CURSOR_SIZENS; break;
+			case eSystemCursor_Crosshair: sdlId = SDL_SYSTEM_CURSOR_CROSSHAIR; break;
+			default:                      sdlId = SDL_SYSTEM_CURSOR_ARROW; break;
+			}
+			mvSystemCursors[lIdx] = SDL_CreateSystemCursor(sdlId);
+		}
+		if(mvSystemCursors[lIdx])
+		{
+			SDL_SetCursor(mvSystemCursors[lIdx]);
+			mCurrentSystemCursor = (eSystemCursor)lIdx;
+		}
+#endif
 	}
     
 	//-----------------------------------------------------------------------

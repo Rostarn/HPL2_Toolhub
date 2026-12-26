@@ -23,6 +23,7 @@
 #include "../common/StdAfx.h"
 using namespace hpl;
 
+#include <set>
 #include <vector>
 
 //--------------------------------------------------------------------
@@ -33,6 +34,7 @@ enum eEventTrack
 	eEventTrack_AudioMusic,
 	eEventTrack_Subtitles,
 	eEventTrack_WorldScares,
+	eEventTrack_Overlays,
 
 	eEventTrack_LastEnum
 };
@@ -51,6 +53,8 @@ enum eEventClipType
 	eEventClip_FlashbackFX,
 	eEventClip_FadeFOV,
 	eEventClip_TeleportPlayer,
+	eEventClip_PlayerMotion,
+	eEventClip_PostFX,
 
 	// Audio & Music
 	eEventClip_PlaySound,
@@ -64,11 +68,21 @@ enum eEventClipType
 	// World & Scares
 	eEventClip_SetEntityActive,
 	eEventClip_DoorSlam,
+	eEventClip_DoorMotion,
+	eEventClip_PropImpulse,
+	eEventClip_MoveObject,
+	eEventClip_EnemyPatrol,
 	eEventClip_FadeLight,
 	eEventClip_ToggleLamp,
 	eEventClip_Particle,
 	eEventClip_SanityHit,
 	eEventClip_CustomHps,
+
+	// Screen Overlays (Hybrid: Vanilla-native & FC graphics!)
+	eEventClip_OverlayBlackBars,
+	eEventClip_OverlayMask,
+	eEventClip_OverlayBlood,
+	eEventClip_OverlayFlash,
 
 	eEventClip_LastEnum
 };
@@ -118,6 +132,50 @@ struct cAudioEnvPoint
 };
 
 static const int kEventTimelineLaneCount = 50;
+static const float kEventDefaultLaneH = 48.0f;
+static const float kEventMinLaneH     = 28.0f;
+static const float kEventMaxLaneH     = 148.0f;
+
+struct cEventCueMarker
+{
+	int mlId;
+	float mfTime;
+	tString msLabel;
+	cColor mColor;
+
+	cEventCueMarker()
+		: mlId(0), mfTime(0.0f), msLabel("Cue"), mColor(0.98f, 0.76f, 0.22f, 1.0f) {}
+};
+
+struct cEventTrackInfo
+{
+	tString msName;        // Custom track name (empty -> "Track N")
+	float mfHeight;        // Height in px (default 48.0f, draggable 28..148)
+	bool mbHasColor;       // Custom track tint color enabled
+	cColor mColor;         // Custom RGB color
+	int mlParentLane;      // -1 = top-level track, >= 0 = group leader lane index
+	bool mbCollapsed;      // On group leaders: hides child sub-tracks when true
+	bool mbLocked;         // Prevents accidental edits/moves/ripple on this track
+
+	cEventTrackInfo()
+		: mfHeight(kEventDefaultLaneH)
+		, mbHasColor(false)
+		, mColor(0.30f, 0.62f, 0.92f, 1.0f)
+		, mlParentLane(-1)
+		, mbCollapsed(false)
+		, mbLocked(false)
+	{}
+
+	bool IsDefault() const
+	{
+		return msName.empty() &&
+			   cMath::Abs(mfHeight - kEventDefaultLaneH) < 0.25f &&
+			   !mbHasColor &&
+			   mlParentLane < 0 &&
+			   !mbCollapsed &&
+			   !mbLocked;
+	}
+};
 
 struct cScriptEventClip
 {
@@ -127,6 +185,7 @@ struct cScriptEventClip
 	float mfStartTime;
 	float mfDuration;
 	int mlLane;           // Unified playlist lane (0 .. kEventTimelineLaneCount - 1)
+	int mlLinkGroupId;    // 0 = unlinked, > 0 = linked bundle moved together
 	tString msLabel;
 
 	// Unified flexible fields (interpreted per mType)
@@ -153,9 +212,21 @@ struct cScriptEventClip
 	cScriptEventClip();
 
 	bool IsAudioClip() const;
+	bool HasAutomationCurve() const;
+	bool UsesSmoothEnvelope() const;
+	const char* GetAutomationParamLabel() const;
 	void EnsureDefaultEnvelope();
-	float EvaluateEnvelope(float afNormTime) const;
+	float EvaluateEnvelope(float afNormTime, bool abSmoothSegments = false) const;
 	void GetEnvelopeSummary(float& afOutPeakVol, float& afOutFadeInSec, float& afOutFadeOutSec) const;
+};
+
+struct cEventSnippet
+{
+	tString msName;
+	std::vector<cScriptEventClip> mvClips; // Relative start times (>=0) & relative lanes (>=0)
+	bool mbBuiltIn;
+
+	cEventSnippet() : mbBuiltIn(false) {}
 };
 
 struct cScriptEventSequence
@@ -168,13 +239,32 @@ struct cScriptEventSequence
 	bool mbReturnPlayerAtEnd;
 	float mfLength;
 	int mlNextClipId;
+	int mlNextMarkerId;
+	int mlNextLinkGroupId;
+	bool mbLoopRegionEnabled;
+	float mfLoopInTime;
+	float mfLoopOutTime;
 	std::vector<cScriptEventClip> mvClips;
+	std::vector<cEventCueMarker> mvMarkers;
+	cEventTrackInfo mvTracks[kEventTimelineLaneCount];
 
 	cScriptEventSequence();
 
 	cScriptEventClip* FindClip(int alClipId);
 	const cScriptEventClip* FindClip(int alClipId) const;
+	cEventCueMarker* FindMarker(int alMarkerId);
+	cEventCueMarker* AddMarker(float afTime, const tString& asLabel = "");
+	bool RemoveMarker(int alMarkerId);
+	void CollectLinkedClipIds(const std::set<int>& asetSeedIds, std::set<int>& asetOut) const;
+	int ToggleLinkClips(const std::set<int>& asetClipIds);
 	void RecalcLength();
+
+	bool IsLaneLeader(int alLane) const;
+	int GetLaneSubtrackCount(int alLane) const;
+	bool IsLaneHiddenByCollapse(int alLane) const;
+	bool IsLaneEffectivelyMuted(int alLane, const std::set<int>& asetMuted) const;
+	int GroupLanes(const std::set<int>& asetLanes);
+	void UngroupLanes(const std::set<int>& asetLanes);
 
 	static float GetCollisionDuration(const cScriptEventClip& aClip);
 	bool HasOverlap(int alLane, float afStart, float afDur, int alIgnoreClipId = -1) const;

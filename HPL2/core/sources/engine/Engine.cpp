@@ -436,7 +436,16 @@ namespace hpl {
 		{
 			//////////////////////////
 			//Check if application is in focus.
-			if(mbWaitIfAppOutOfFocus) CheckIfAppInFocusElseWait();
+			if(mbWaitIfAppOutOfFocus)
+			{
+				CheckIfAppInFocusElseWait();
+				if(mpInput->isQuitMessagePosted())
+				{
+					mpUpdater->RunMessage(eUpdateableMessage_OnQuit);
+					mpInput->resetQuitMessagePosted();
+					if(GetGameIsDone()) break;
+				}
+			}
 
 			//////////////////////////
 			//Check if paused
@@ -447,6 +456,10 @@ namespace hpl {
 				bIsUpdated = true;
 
 				mpUpdater->RunMessage(eUpdateableMessage_OnPauseUpdate, 1.0f/100.0f);
+				if (mpInput->isQuitMessagePosted()) {
+					mpUpdater->RunMessage(eUpdateableMessage_OnQuit);
+					mpInput->resetQuitMessagePosted();
+				}
 			}
 			else
 			{
@@ -864,6 +877,8 @@ namespace hpl {
 		{
 			cPlatform::Sleep(100);
 			mpInput->Update(1.0f/10.0f);
+			if(mpInput->isQuitMessagePosted())
+				break;
 		}
 	}
 

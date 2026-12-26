@@ -122,6 +122,9 @@ public:
 
 	void SyncWithMapFile(const tWString& asMapPath);
 	void ScanMapAndScript();
+	int SyncEntriesFromEventCreator(const std::vector<std::pair<tString, std::pair<tString, tString> > >& avEntries,
+									const tWString& asLangFilePath,
+									bool abAlreadySavedOnDisk);
 
 	bool IsModified() const { return mbModified; }
 	const tWString& GetCurrentFilePath() const { return msCurrentFile; }

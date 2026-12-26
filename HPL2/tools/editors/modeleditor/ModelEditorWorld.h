@@ -99,7 +99,7 @@ public:
 	float GetSpecialEventTime() { return mfSpecialEventTime; }
 
 	tAnimEventWrapperVec& GetEvents() { return mvEvents; }
-	cAnimationEventWrapper* GetEvent(int alIdx) { return &mvEvents[alIdx]; }
+	cAnimationEventWrapper* GetEvent(int alIdx) { return (alIdx >= 0 && alIdx < (int)mvEvents.size()) ? &mvEvents[alIdx] : NULL; }
 	int AddEvent();
 	void RemoveEvent(int alIdx);
 	void ClearEvents();
@@ -142,6 +142,7 @@ public:
 	void SetTempValues(tVarValueMap& amapX);
 	void SetType(cEditorUserClassSubType* apType, bool abKeepValues=true);
 	cEditorClassInstance* GetClass() { return mpClass; }
+	bool ApplyEntityClassPreset(const tString& asTypeName, const tString& asSubTypeName);
 
 	cXmlElement* GetWorldDataElement(iXmlDocument* apXmlDoc);
 	void LoadWorldData(cXmlElement* apWorldDataElement);

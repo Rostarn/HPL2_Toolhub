@@ -61,10 +61,24 @@ namespace hpl {
 		 */
 		virtual int GetCaps(eGraphicCaps aType)=0;
 		
+		enum eSystemCursor
+		{
+			eSystemCursor_Arrow = 0,
+			eSystemCursor_IBeam,
+			eSystemCursor_Hand,
+			eSystemCursor_Move,
+			eSystemCursor_SizeWE,
+			eSystemCursor_SizeNS,
+			eSystemCursor_Crosshair,
+			eSystemCursor_LastEnum
+		};
+
 		/**
 		 * Show the cursor or not. Default is false
 		 */
 		virtual void ShowCursor(bool abX)=0;
+
+		virtual void SetSystemCursor(eSystemCursor aCursor) {}
 
 		virtual void SetWindowGrab(bool abX)=0;
 

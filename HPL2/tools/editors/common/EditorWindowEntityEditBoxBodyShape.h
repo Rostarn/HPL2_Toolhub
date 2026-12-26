@@ -61,6 +61,9 @@ protected:
 	cWidgetTab* mpTabBodyShape;
 
 	cWidgetButton* mvButtons[2];
+	cWidgetLabel* mpLPreset;
+	cWidgetComboBox* mpCBPreset;
+	cWidgetCheckBox* mpChkPresetExtras;
 
 	cWidgetGroup* mpGCenterSubMesh;
 	cWidgetComboBox* mpCBSubMeshes;

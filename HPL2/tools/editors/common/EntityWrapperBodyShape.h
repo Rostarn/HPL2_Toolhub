@@ -46,6 +46,67 @@ enum eShapeStr
 	eShapeStr_LastEnum,
 };
 
+enum eShapeFitMode
+{
+	eShapeFitMode_Single = 0,
+	eShapeFitMode_SmartMultiBox,
+	eShapeFitMode_PerSubMesh,
+
+	eShapeFitMode_LastEnum
+};
+
+enum eBodyPreset
+{
+	eBodyPreset_Custom = 0,
+	eBodyPreset_SwingDoor,
+	eBodyPreset_MetalDoor,
+	eBodyPreset_DrawerSlide,
+	eBodyPreset_DesktopProp,
+	eBodyPreset_HeavyBox,
+	eBodyPreset_PushFurniture,
+	eBodyPreset_StaticProp,
+	eBodyPreset_PickupItem,
+	eBodyPreset_Lever,
+	eBodyPreset_Wheel,
+	eBodyPreset_Lamp,
+
+	eBodyPreset_LastEnum
+};
+
+enum eBodyPresetExtra
+{
+	eBodyPresetExtra_None = 0,
+	eBodyPresetExtra_DoorHinge,
+	eBodyPresetExtra_DrawerSlider,
+	eBodyPresetExtra_LeverHinge,
+	eBodyPresetExtra_WheelHinge,
+	eBodyPresetExtra_LampLight
+};
+
+struct cBodyPresetDef
+{
+	eBodyPreset mPreset;
+	const char* mpLabel;
+	const char* mpSummary;
+	eEditorBodyShape mRecommendedShape;
+	const char* mpMaterial;
+	const char* mpMaterialFallback;
+	float mfMass;
+	float mfAngularDamping;
+	float mfLinearDamping;
+	float mfMaxAngularSpeed;
+	float mfMaxLinearSpeed;
+	bool mbCollideCharacter;
+	bool mbBlocksSound;
+	bool mbHasGravity;
+	bool mbPushedByCharGravity;
+	eBodyPresetExtra mExtra;
+	const char* mpEntityType;
+	const char* mpEntitySubType;
+};
+
+//---------------------------------------------------------------
+
 class cEntityWrapperTypeBodyShape : public iEntityWrapperType
 {
 public:
@@ -136,19 +197,42 @@ public:
 	void SetRelativeMatrix(const cMatrixf& amtxRelMatrix) { mpRelativeMatrix = (cMatrixf*)&amtxRelMatrix; }
 	cMatrixf* GetRelativeMatrix() { return mpRelativeMatrix; }
 
-	iEditorAction* CreateActionCreateBody();
-	static iEditorAction* CreateActionCreateBodyFromShapes(iEditorWorld* apWorld, const tIntList& alstShapeIDs);
+	static const cBodyPresetDef& GetBodyPresetDef(eBodyPreset aPreset);
+	static tString ResolveBestPhysicsMaterial(iEditorWorld* apWorld, const char* apPrimary, const char* apFallback);
+	static void ApplyPresetPropertiesToBodyData(iEditorWorld* apWorld, iEntityWrapperData* apBodyData, eBodyPreset aPreset);
+	static iEditorAction* CreateActionApplyPresetToBody(iEditorWorld* apWorld, cEntityWrapperBody* apBody,
+														eBodyPreset aPreset, bool abApplyEntityType = true);
+
+	iEditorAction* CreateActionCreateBody(eBodyPreset aPreset = eBodyPreset_Custom, bool abApplyJointAndType = true);
+	static iEditorAction* CreateActionCreateBodyFromShapes(iEditorWorld* apWorld, const tIntList& alstShapeIDs,
+														   eBodyPreset aPreset = eBodyPreset_Custom,
+														   bool abApplyJointAndType = true);
 
 	static void GetAllSubMeshesInWorld(iEditorWorld* apWorld, tEntityWrapperList& alstOutSubMeshes);
 	static bool ComputeSubMeshesWorldBounds(const tEntityWrapperList& alstSubMeshes, cVector3f& avOutMin, cVector3f& avOutMax);
+	struct sFittedBox
+	{
+		cVector3f mvPos;
+		cVector3f mvRot;
+		cVector3f mvScale;
+		sFittedBox() : mvPos(0), mvRot(0), mvScale(0.1f) {}
+	};
+
 	static void ComputeFittedShapeTransform(const cVector3f& avMin, const cVector3f& avMax,
 											eEditorBodyShape aShapeType, eShapeFitAxis aAxis,
 											cVector3f& avOutPos, cVector3f& avOutRot, cVector3f& avOutScale);
+	static bool ComputeSmartMultiBoxes(const tEntityWrapperList& alstSubMeshes,
+									   int alMaxBoxes,
+									   std::vector<sFittedBox>& avOutBoxes);
 	static iEditorAction* CreateActionFitShapeToSubMeshes(iEditorWorld* apWorld,
 														  const tEntityWrapperList& alstSubMeshes,
 														  eEditorBodyShape aShapeType,
 														  eShapeFitAxis aAxis,
-														  bool abCreateBodyAndAttach);
+														  bool abCreateBodyAndAttach,
+														  eBodyPreset aPreset = eBodyPreset_Custom,
+														  bool abApplyJointAndType = true,
+														  eShapeFitMode aFitMode = eShapeFitMode_Single,
+														  int alMaxBoxes = 12);
 	static iEditorAction* CreateActionCenterShapesOnSubMeshes(iEditorWorld* apWorld,
 															  const tIntList& alstShapeIDs,
 															  const tEntityWrapperList& alstSubMeshes);

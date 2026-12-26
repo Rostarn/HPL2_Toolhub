@@ -39,6 +39,12 @@ public:
 	void OnInitLayout();
 	void OnUpdate(float afTimeStep);
 
+	void AddSectionSeparator(const tWString& asTitle=_W(""));
+	cWidgetButton* AddToolButton(const tWString& asLabel,
+								 const tString& asIconFile,
+								 const tWString& asTooltip,
+								 void* apCallbackObject,
+								 tGuiCallbackFunc apCallback);
     
 protected:
 	///////////////////////////
@@ -49,6 +55,10 @@ protected:
 	///////////////////////////
 	// Data
 	std::vector<cWidgetButton*> mvEditModeButtons;
+	std::vector<cWidgetButton*> mvToolButtons;
+	std::vector<cWidgetFrame*> mvSectionDividers;
+	std::vector<cWidgetLabel*> mvSectionLabels;
+	float mfNextButtonY;
 };
 
 //----------------------------------------------------------------

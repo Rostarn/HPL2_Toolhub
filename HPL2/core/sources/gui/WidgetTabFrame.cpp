@@ -54,7 +54,7 @@ namespace hpl
 
 	//-------------------------------------------------------------------
 
-	cWidgetTabLabel::cWidgetTabLabel(cGuiSet* apSet, cGuiSkin* apSkin) : iWidget(eWidgetType_Label, apSet, apSkin)
+	cWidgetTabLabel::cWidgetTabLabel(cGuiSet* apSet, cGuiSkin* apSkin) : iWidget(eWidgetType_TabLabel, apSet, apSkin)
 	{
 		mpGfxIcon = NULL;
 
@@ -501,6 +501,9 @@ namespace hpl
 			mpSet->DestroyWidget(*it);
 
 		mvTabs.clear();
+		mlFirstVisibleTab = 0;
+		mlLastVisibleTab = 0;
+		mpTopTab = NULL;
 	}
 
 	//-------------------------------------------------------------------
@@ -660,43 +663,81 @@ namespace hpl
 
 	void cWidgetTabFrame::UpdateTabVisibility()
 	{
+		if(mvTabs.empty())
+		{
+			if(mvArrowButtons[0]) { mvArrowButtons[0]->SetVisible(false); mvArrowButtons[0]->SetEnabled(false); }
+			if(mvArrowButtons[1]) { mvArrowButtons[1]->SetVisible(false); mvArrowButtons[1]->SetEnabled(false); }
+			return;
+		}
+
+		// First check if ALL tabs fit inside mvSize.x without needing scroll arrows at all!
+		float fTotalW = mfFirstTabOffset;
+		for(size_t i = 0; i < mvTabs.size(); ++i)
+		{
+			fTotalW += mvTabs[i]->mpTabLabel->GetSize().x;
+			if(i + 1 < mvTabs.size()) fTotalW += mfTabSeparation;
+		}
+
+		if(fTotalW <= mvSize.x + 1.0f)
+		{
+			mlFirstVisibleTab = 0;
+			mlLastVisibleTab = (int)mvTabs.size() - 1;
+			float fPosX = mfFirstTabOffset;
+			for(size_t i = 0; i < mvTabs.size(); ++i)
+			{
+				cWidgetTab* pTab = mvTabs[i];
+				pTab->mpTabLabel->SetVisible(true);
+				pTab->mpTabLabel->SetEnabled(true);
+				pTab->SetLabelPosX(fPosX);
+				fPosX += pTab->mpTabLabel->GetSize().x + mfTabSeparation;
+			}
+			mvArrowButtons[0]->SetEnabled(false);
+			mvArrowButtons[1]->SetEnabled(false);
+			mvArrowButtons[0]->SetVisible(false);
+			mvArrowButtons[1]->SetVisible(false);
+			return;
+		}
+
+		// Tabs genuinely exceed width: reserve clean space on the right for < > arrows
+		// and never allow a tab label to bleed underneath the arrow buttons!
+		mlFirstVisibleTab = cMath::Clamp(mlFirstVisibleTab, 0, (int)mvTabs.size() - 1);
+		float fRightLimit = mvSize.x - (mfButtonSize * 2.0f + 6.0f);
 		float fPosX = mfFirstTabOffset;
-		
-		///////////////////////////////
-		// Hide tabs at the left of the first visible
-		for(int i=0; i<mlFirstVisibleTab; ++i)
+
+		for(int i = 0; i < mlFirstVisibleTab; ++i)
 		{
 			cWidgetTab* pTab = mvTabs[i];
-
 			pTab->mpTabLabel->SetVisible(false);
 			pTab->mpTabLabel->SetEnabled(false);
 		}
 
-		////////////////////////////////
-		// Check how many tabs are visible
-		for(int i=mlFirstVisibleTab; i<(int) mvTabs.size(); ++i)
+		mlLastVisibleTab = mlFirstVisibleTab;
+		bool bStopped = false;
+		for(int i = mlFirstVisibleTab; i < (int)mvTabs.size(); ++i)
 		{
 			cWidgetTab* pTab = mvTabs[i];
+			float fLabelW = pTab->mpTabLabel->GetSize().x;
 
-			pTab->mpTabLabel->SetVisible(true);
-			pTab->mpTabLabel->SetEnabled(true);
-			pTab->SetLabelPosX(fPosX);
-				
-
-			if(fPosX+pTab->mpTabLabel->GetSize().x < mvSize.x-(mfButtonSize*2+2))
-                mlLastVisibleTab = i;
-
-			fPosX += pTab->mpTabLabel->GetSize().x + mfTabSeparation;
+			if(!bStopped && (i == mlFirstVisibleTab || (fPosX + fLabelW <= fRightLimit)))
+			{
+				pTab->mpTabLabel->SetVisible(true);
+				pTab->mpTabLabel->SetEnabled(true);
+				pTab->SetLabelPosX(fPosX);
+				mlLastVisibleTab = i;
+				fPosX += fLabelW + mfTabSeparation;
+			}
+			else
+			{
+				bStopped = true;
+				pTab->mpTabLabel->SetVisible(false);
+				pTab->mpTabLabel->SetEnabled(false);
+			}
 		}
 
-		////////////////////////////////
-		// Update arrow buttons
-		mvArrowButtons[0]->SetEnabled(mlFirstVisibleTab>0);
-		mvArrowButtons[1]->SetEnabled(mlLastVisibleTab<(int)mvTabs.size()-1);
-
-		bool bArrowsShown = (mlLastVisibleTab-mlFirstVisibleTab<(int)mvTabs.size()-1);
-		mvArrowButtons[0]->SetVisible(bArrowsShown);
-		mvArrowButtons[1]->SetVisible(bArrowsShown);
+		mvArrowButtons[0]->SetEnabled(mlFirstVisibleTab > 0);
+		mvArrowButtons[1]->SetEnabled(mlLastVisibleTab < (int)mvTabs.size() - 1);
+		mvArrowButtons[0]->SetVisible(true);
+		mvArrowButtons[1]->SetVisible(true);
 	}
 
 	//-------------------------------------------------------------------

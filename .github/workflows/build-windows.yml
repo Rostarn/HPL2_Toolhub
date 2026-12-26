@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version label (e.g. V1)"
+        description: "Release version label (e.g. V1.5)"
         required: false
-        default: "V1.4"
+        default: "V1.5"
   push:
     tags:
       - "v*"

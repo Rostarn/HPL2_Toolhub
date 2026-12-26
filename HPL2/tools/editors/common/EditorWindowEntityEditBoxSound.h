@@ -74,6 +74,16 @@ protected:
 	bool VolFader_MouseUp(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(VolFader_MouseUp);
 
+	void UpdateDistSliderFromMouse(float afGlobalX, bool abCommitAction);
+	bool DistSlider_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(DistSlider_OnDraw);
+	bool DistSlider_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(DistSlider_MouseDown);
+	bool DistSlider_MouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(DistSlider_MouseMove);
+	bool DistSlider_MouseUp(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(DistSlider_MouseUp);
+
 	tWStringVec mvLoadedFiles;
 	static tWString msLastPath;
 
@@ -88,6 +98,7 @@ protected:
 	cWidgetLabel* mpLblOverrideHint;
 
 	cEditorInputVec2* mpInpDistance;
+	cWidgetFrame* mpDistSliderFrame;
 	cWidgetLabel* mpLblDistHelp;
 
 	cWidgetLabel* mpLblVolumeReadout;
@@ -103,6 +114,12 @@ protected:
 	cGuiGfxElement* mpWhiteGfx;
 	bool mbDraggingVol;
 	float mfDragVolume;
+	int mlDraggingDistHandle; // 0 = none, 1 = min, 2 = max
+	float mfDragMinDist;
+	float mfDragMaxDist;
+	float mfDragStartMinDist;
+	float mfDragStartMaxDist;
+	float mfDragRangeMax;
 
 	cSoundEntity* mpPreviewSound;
 };

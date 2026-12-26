@@ -93,9 +93,34 @@ protected:
 	void UngroupSelected();
 	void SelectAllNodes();
 	void AlignSelectedNodes(bool abStackVertically);
+	void AlignSelectedNodesTop();
+	void AutoArrangeGraph();
+	void AddStickyNoteAtCursor();
+	void InsertRerouteOnWire(int alLinkIdx, const cVector2f& avWorldPos);
+	void CenterCameraOnNode(int alNodeId);
+
+	// Graph Validator, Debug Trace & Toast helpers
+	struct sNodeValidationInfo
+	{
+		int mlSeverity; // 0 = ok, 1 = warning, 2 = error
+		std::vector<tString> mvMessages;
+		sNodeValidationInfo() : mlSeverity(0) {}
+	};
+	void ValidateGraph();
+	void JumpToNextIssue();
+	void ToggleDebugTrace();
+	void SyncToolbarBadges();
+	void ShowToast(const tString& asMsg, float afDur = 2.0f);
+
+	// Minimap helpers
+	bool GetMinimapRect(cVector2f& avOutPos, cVector2f& avOutSize, cVector2f& avOutWorldMin, cVector2f& avOutWorldMax) const;
+	bool IsPointInMinimap(const cVector2f& avCanvasLocal) const;
+	void PanCameraFromMinimap(const cVector2f& avCanvasLocal);
+	void DrawMinimap(const cVector3f& avCanvasPos, const cVector2f& avCanvasSz, float afZ);
 
 	// Hit testing
 	int HitTestNode(const cVector2f& avWorld) const;
+	int HitTestStickyResizeHandle(const cVector2f& avWorld) const;
 	int HitTestGroup(const cVector2f& avWorld) const;
 	bool HitTestOutputPin(const cVector2f& avWorld, int& alOutNodeId, int& alOutPinIdx) const;
 	int HitTestInputPin(const cVector2f& avWorld) const;
@@ -242,11 +267,32 @@ protected:
 	bool BtnClearCanvas_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnClearCanvas_Pressed);
 
+	bool BtnAutoLayout_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnAutoLayout_Pressed);
+
+	bool BtnAddNote_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnAddNote_Pressed);
+
+	bool BtnMinimap_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnMinimap_Pressed);
+
+	bool BtnDebugTrace_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnDebugTrace_Pressed);
+
+	bool BtnIssues_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnIssues_Pressed);
+
+	bool BtnViewRawCode_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnViewRawCode_Pressed);
+
 	bool Canvas_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Canvas_OnDraw);
 
 	bool Canvas_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Canvas_MouseDown);
+
+	bool Canvas_MouseDoubleClick(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Canvas_MouseDoubleClick);
 
 	bool Canvas_MouseMove(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Canvas_MouseMove);
@@ -341,6 +387,23 @@ protected:
 	int mlDragGroupId;
 	cVector2f mvDragGroupOrigin;
 
+	// Resizable Sticky Note state
+	bool mbResizingSticky;
+	int mlResizeStickyNodeId;
+	cVector2f mvResizeStickyOrigSz;
+
+	// Interactive Minimap & Validator & Toast state
+	bool mbShowMinimap;
+	bool mbDraggingMinimap;
+	cVector2f mvMinimapDragWMin;
+	cVector2f mvMinimapDragWMax;
+	std::map<int, sNodeValidationInfo> mmapValidation;
+	int mlErrorCount;
+	int mlWarningCount;
+	int mlIssueCycleIdx;
+	tString msToastText;
+	float mfToastTimer;
+
 	// Left-click marquee box selection
 	bool mbBoxSelecting;
 	bool mbBoxAdditive;
@@ -417,6 +480,11 @@ protected:
 	cWidgetButton* mpBtnDupNode;
 	cWidgetButton* mpBtnDelNode;
 	cWidgetButton* mpBtnClearCanvas;
+	cWidgetButton* mpBtnAutoLayout;
+	cWidgetButton* mpBtnAddNote;
+	cWidgetButton* mpBtnMinimap;
+	cWidgetButton* mpBtnDebugTrace;
+	cWidgetButton* mpBtnIssues;
 	cWidgetLabel* mpLblCanvasHint;
 	cWidgetFrame* mpCanvasFrame;
 
@@ -430,6 +498,8 @@ protected:
 	std::vector<iWidget*> mvPendingDestroyWidgets;
 	cWidgetButton* mpBtnUnlinkNode;
 	cWidgetFrame* mpInspPreviewFrame;
+	cWidgetLabel* mpLblInspPreviewHdr;
+	cWidgetButton* mpBtnViewRawCode;
 	cWidgetLabel* mpLblInspPreview;
 
 	// Blender-style Shift+A Floating Quick-Add Search Popup

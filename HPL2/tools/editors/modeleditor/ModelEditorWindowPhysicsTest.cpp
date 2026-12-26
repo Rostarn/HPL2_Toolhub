@@ -23,6 +23,7 @@
 #include "ModelEditorWorld.h"
 
 #include <algorithm>
+#include <cstdio>
 
 //------------------------------------------------------------------------------------
 
@@ -166,6 +167,18 @@ cModelEditorWindowPhysicsTest::cModelEditorWindowPhysicsTest(iEditorBase* apEdit
 
 	mpPrevAttention = NULL;
 
+	mpAnimBarFrame = NULL;
+	mpBtnAnimPlayPause = NULL;
+	mpBtnAnimReset = NULL;
+	mpAnimTrackFrame = NULL;
+	mpLblAnimTime = NULL;
+	mpBtnSetSpecial = NULL;
+	mpBtnAddStepEv = NULL;
+	mpBtnAddSoundEv = NULL;
+	mbAnimPaused = false;
+	mbScrubbingAnim = false;
+	mfPendingSoundEventTime = 0.0f;
+
 	mbViewMode = false;
 
 	mRenderCallback.mpBodyPicker = &mBodyPicker;
@@ -224,6 +237,7 @@ bool cModelEditorWindowPhysicsTest::WindowSpecificInputCallback(iEditorInput* ap
 	if(apInput==mpInpAnimations)
 	{
 		int lAnim = mpInpAnimations->GetValue();
+		mbAnimPaused = false;
 		if(lAnim<=0)
 		{
 			if(mpTestEntity)
@@ -233,8 +247,13 @@ bool cModelEditorWindowPhysicsTest::WindowSpecificInputCallback(iEditorInput* ap
 		{
 			lAnim--;
 			if(mpTestEntity)
+			{
 				mpTestEntity->Play(lAnim, true,true);
+				if(cAnimationState* pSt = mpTestEntity->GetAnimationState(lAnim))
+					pSt->SetPaused(false);
+			}
 		}
+		UpdateAnimScrubberUI();
 	}
 	else if(apInput==mpInpShowDebug)
 		mRenderCallback.mbDrawDebug = mpInpShowDebug->GetValue();
@@ -495,10 +514,58 @@ void cModelEditorWindowPhysicsTest::OnInitLayout()
 	mpInpBuoyancyAngularViscosity->SetValue(mfBuoyancyAngularViscosity, false);
 	mpInpBuoyancyLinearViscosity->SetValue(mfBuoyancyLinearViscosity, false);
 
+	///////////////////////////////////////////
+	// Animation Event Timeline Scrubber Bar
+	mpAnimBarFrame = mpSet->CreateWidgetFrame(cVector3f(2, 62, 0.2f), cVector2f(mpBGFrame->GetSize().x - 4.0f, 34.0f), true, mpBGFrame);
+	mpAnimBarFrame->SetDrawBackground(true);
+
+	mpBtnAnimPlayPause = mpSet->CreateWidgetButton(cVector3f(6, 5, 0.2f), cVector2f(54, 24), _W("Pause"), mpAnimBarFrame);
+	mpBtnAnimPlayPause->SetDefaultFontSize(cVector2f(11.0f));
+	mpBtnAnimPlayPause->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(AnimScrubButton_Pressed));
+
+	mpBtnAnimReset = mpSet->CreateWidgetButton(cVector3f(64, 5, 0.2f), cVector2f(28, 24), _W("|<"), mpAnimBarFrame);
+	mpBtnAnimReset->SetDefaultFontSize(cVector2f(11.0f));
+	mpBtnAnimReset->SetToolTip(_W("Rewind animation to 0.00s"));
+	mpBtnAnimReset->SetToolTipEnabled(true);
+	mpBtnAnimReset->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(AnimScrubButton_Pressed));
+
+	mpAnimTrackFrame = mpSet->CreateWidgetFrame(cVector3f(98, 5, 0.2f), cVector2f(260, 24), true, mpAnimBarFrame);
+	mpAnimTrackFrame->SetDrawBackground(true);
+	mpAnimTrackFrame->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(AnimTrack_OnDraw));
+	mpAnimTrackFrame->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(AnimTrack_MouseDown));
+	mpAnimTrackFrame->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(AnimTrack_MouseMove));
+	mpAnimTrackFrame->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(AnimTrack_MouseUp));
+	mpAnimTrackFrame->SetToolTip(_W("Click or drag to scrub animation frame-by-frame (Gold = SpecialEventTime, Cyan = PlaySound, Green = Step)"));
+	mpAnimTrackFrame->SetToolTipEnabled(true);
+
+	mpLblAnimTime = mpSet->CreateWidgetLabel(cVector3f(364, 9, 0.2f), cVector2f(98, 18), _W("0.00s / 0.00s"), mpAnimBarFrame);
+	mpLblAnimTime->SetDefaultFontSize(cVector2f(11.0f));
+
+	mpBtnSetSpecial = mpSet->CreateWidgetButton(cVector3f(468, 5, 0.2f), cVector2f(84, 24), _W("Set Special"), mpAnimBarFrame);
+	mpBtnSetSpecial->SetDefaultFontSize(cVector2f(11.0f));
+	mpBtnSetSpecial->SetToolTip(_W("Set this animation's SpecialEventTime to the current playhead timestamp"));
+	mpBtnSetSpecial->SetToolTipEnabled(true);
+	mpBtnSetSpecial->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(AnimScrubButton_Pressed));
+
+	mpBtnAddStepEv = mpSet->CreateWidgetButton(cVector3f(556, 5, 0.2f), cVector2f(72, 24), _W("+ Step Ev"), mpAnimBarFrame);
+	mpBtnAddStepEv->SetDefaultFontSize(cVector2f(11.0f));
+	mpBtnAddStepEv->SetToolTip(_W("Add a timed Step (footstep) event at the current playhead timestamp"));
+	mpBtnAddStepEv->SetToolTipEnabled(true);
+	mpBtnAddStepEv->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(AnimScrubButton_Pressed));
+
+	mpBtnAddSoundEv = mpSet->CreateWidgetButton(cVector3f(632, 5, 0.2f), cVector2f(84, 24), _W("+ Sound Ev"), mpAnimBarFrame);
+	mpBtnAddSoundEv->SetDefaultFontSize(cVector2f(11.0f));
+	mpBtnAddSoundEv->SetToolTip(_W("Browse for a .snt sound and stamp a timed PlaySound event at the current playhead"));
+	mpBtnAddSoundEv->SetToolTipEnabled(true);
+	mpBtnAddSoundEv->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(AnimScrubButton_Pressed));
+
+	LayoutAnimScrubberBar();
+	UpdateAnimScrubberUI();
+
 	SetEngineViewportPositionAndSize(0, mpFB->GetSize());
 	CreateGuiViewport(mpBGFrame);
-	SetGuiViewportPos(cVector3f(2, 62, 0.1f));
-	SetGuiViewportSize(cVector2f(mpBGFrame->GetSize() - cVector2f(4, 64)));
+	SetGuiViewportPos(cVector3f(2, 98, 0.1f));
+	SetGuiViewportSize(cVector2f(mpBGFrame->GetSize() - cVector2f(4, 100)));
 	UpdateViewport();
 	SetViewportActive(true);
 	mCamera.LockToGrid(false);
@@ -507,16 +574,364 @@ void cModelEditorWindowPhysicsTest::OnInitLayout()
 
 //------------------------------------------------------------------------------------
 
+void cModelEditorWindowPhysicsTest::LayoutAnimScrubberBar()
+{
+	if(mpAnimBarFrame == NULL || mpBGFrame == NULL)
+		return;
+
+	float fBarW = cMath::Max(420.0f, mpBGFrame->GetSize().x - 4.0f);
+	mpAnimBarFrame->SetSize(cVector2f(fBarW, 34.0f));
+
+	if(mpSet && mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme())
+	{
+		const cGuiSkinThemeColors& tc = mpSet->GetSkin()->GetThemeColors();
+		mpAnimBarFrame->SetBackGroundColor(tc.mCardSurface);
+		if(mpAnimTrackFrame) mpAnimTrackFrame->SetBackGroundColor(tc.mInputWell);
+		if(mpLblAnimTime)    mpLblAnimTime->SetDefaultFontColor(tc.mTextPrimary);
+	}
+
+	const float fRightButtonsW = 98.0f + 84.0f + 72.0f + 84.0f + 26.0f;
+	float fTrackX = 98.0f;
+	float fTrackW = cMath::Max(80.0f, fBarW - fTrackX - fRightButtonsW);
+
+	if(mpAnimTrackFrame)
+	{
+		mpAnimTrackFrame->SetPosition(cVector3f(fTrackX, 5.0f, 0.2f));
+		mpAnimTrackFrame->SetSize(cVector2f(fTrackW, 24.0f));
+	}
+
+	float fX = fTrackX + fTrackW + 8.0f;
+	if(mpLblAnimTime)   { mpLblAnimTime->SetPosition(cVector3f(fX, 9.0f, 0.2f)); fX += 100.0f; }
+	if(mpBtnSetSpecial) { mpBtnSetSpecial->SetPosition(cVector3f(fX, 5.0f, 0.2f)); fX += 88.0f; }
+	if(mpBtnAddStepEv)  { mpBtnAddStepEv->SetPosition(cVector3f(fX, 5.0f, 0.2f)); fX += 76.0f; }
+	if(mpBtnAddSoundEv) { mpBtnAddSoundEv->SetPosition(cVector3f(fX, 5.0f, 0.2f)); }
+}
+
+//------------------------------------------------------------------------------------
+
+cAnimationState* cModelEditorWindowPhysicsTest::GetActiveAnimState()
+{
+	if(mpTestEntity == NULL || mpInpAnimations == NULL)
+		return NULL;
+	int lAnim = mpInpAnimations->GetValue() - 1;
+	if(lAnim < 0 || lAnim >= mpTestEntity->GetAnimationStateNum())
+		return NULL;
+	return mpTestEntity->GetAnimationState(lAnim);
+}
+
+//------------------------------------------------------------------------------------
+
+int cModelEditorWindowPhysicsTest::FindActiveModelAnimIndex()
+{
+	cAnimationState* pSt = GetActiveAnimState();
+	if(pSt == NULL || mpEditor == NULL) return -1;
+	cModelEditorWorld* pWorld = (cModelEditorWorld*)mpEditor->GetEditorWorld();
+	if(pWorld == NULL) return -1;
+	tAnimWrapperVec& vAnims = pWorld->GetAnimations();
+	for(int i = 0; i < (int)vAnims.size(); ++i)
+	{
+		if(vAnims[i].GetName() == pSt->GetName())
+			return i;
+	}
+	return -1;
+}
+
+//------------------------------------------------------------------------------------
+
+void cModelEditorWindowPhysicsTest::UpdateAnimScrubberUI()
+{
+	cAnimationState* pSt = GetActiveAnimState();
+	bool bHasAnim = (pSt != NULL && pSt->GetLength() > 0.0001f);
+	bool bCanAuthor = (bHasAnim && FindActiveModelAnimIndex() >= 0);
+
+	if(mpBtnAnimPlayPause)
+	{
+		mpBtnAnimPlayPause->SetEnabled(bHasAnim);
+		mpBtnAnimPlayPause->SetText((bHasAnim && mbAnimPaused) ? _W("Play") : _W("Pause"));
+	}
+	if(mpBtnAnimReset)  mpBtnAnimReset->SetEnabled(bHasAnim);
+	if(mpBtnSetSpecial) mpBtnSetSpecial->SetEnabled(bCanAuthor);
+	if(mpBtnAddStepEv)  mpBtnAddStepEv->SetEnabled(bCanAuthor);
+	if(mpBtnAddSoundEv) mpBtnAddSoundEv->SetEnabled(bCanAuthor);
+
+	if(mpLblAnimTime)
+	{
+		if(bHasAnim)
+		{
+			char szBuf[48];
+			snprintf(szBuf, sizeof(szBuf), "%.2fs / %.2fs", pSt->GetTimePosition(), pSt->GetLength());
+			mpLblAnimTime->SetText(cString::To16Char(tString(szBuf)));
+		}
+		else
+		{
+			mpLblAnimTime->SetText(_W("No anim active"));
+		}
+	}
+}
+
+//------------------------------------------------------------------------------------
+
+void cModelEditorWindowPhysicsTest::ScrubToMouseX(float afAbsMouseX)
+{
+	cAnimationState* pSt = GetActiveAnimState();
+	if(pSt == NULL || mpAnimTrackFrame == NULL) return;
+	float fLen = pSt->GetLength();
+	if(fLen <= 0.0001f) return;
+
+	float fTrackLeft = mpAnimTrackFrame->GetGlobalPosition().x + 4.0f;
+	float fTrackW = cMath::Max(1.0f, mpAnimTrackFrame->GetSize().x - 8.0f);
+	float fT = cMath::Clamp((afAbsMouseX - fTrackLeft) / fTrackW, 0.0f, 1.0f);
+
+	pSt->SetPaused(true);
+	mbAnimPaused = true;
+	float fTargetT = fT * fLen;
+	if(pSt->IsLooping() && fTargetT >= fLen)
+		fTargetT = cMath::Max(0.0f, fLen - 1e-4f);
+	pSt->SetTimePosition(fTargetT);
+	if(mpTestEntity)
+		mpTestEntity->UpdateLogic(0.0f);
+
+	UpdateAnimScrubberUI();
+}
+
+//------------------------------------------------------------------------------------
+
+bool cModelEditorWindowPhysicsTest::AnimScrubButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	cAnimationState* pSt = GetActiveAnimState();
+	if(pSt == NULL) return true;
+
+	if(apWidget == mpBtnAnimPlayPause)
+	{
+		mbAnimPaused = !mbAnimPaused;
+		pSt->SetPaused(mbAnimPaused);
+		UpdateAnimScrubberUI();
+	}
+	else if(apWidget == mpBtnAnimReset)
+	{
+		pSt->SetTimePosition(0.0f);
+		if(mpTestEntity) mpTestEntity->UpdateLogic(0.0f);
+		UpdateAnimScrubberUI();
+	}
+	else if(apWidget == mpBtnSetSpecial)
+	{
+		int lIdx = FindActiveModelAnimIndex();
+		if(lIdx >= 0)
+		{
+			cModelEditorWorld* pWorld = (cModelEditorWorld*)mpEditor->GetEditorWorld();
+			float fT = pSt->GetTimePosition();
+			pWorld->GetAnimations()[lIdx].SetSpecialEventTime(fT);
+			pSt->SetSpecialEventTime(fT);
+			pWorld->IncModifications();
+		}
+	}
+	else if(apWidget == mpBtnAddStepEv)
+	{
+		int lIdx = FindActiveModelAnimIndex();
+		if(lIdx >= 0)
+		{
+			cModelEditorWorld* pWorld = (cModelEditorWorld*)mpEditor->GetEditorWorld();
+			cAnimationWrapper& anim = pWorld->GetAnimations()[lIdx];
+			anim.AddEvent();
+			cAnimationEventWrapper* pEv = anim.GetEvent((int)anim.GetEvents().size() - 1);
+			if(pEv)
+			{
+				pEv->SetTime(pSt->GetTimePosition());
+				pEv->SetType("Step");
+				pEv->SetValue("");
+			}
+			if(cAnimationEvent* pLiveEv = pSt->CreateEvent())
+			{
+				pLiveEv->mfTime = pSt->GetTimePosition();
+				pLiveEv->mType = eAnimationEventType_Step;
+				pLiveEv->msValue = "";
+			}
+			pWorld->IncModifications();
+		}
+	}
+	else if(apWidget == mpBtnAddSoundEv)
+	{
+		mfPendingSoundEventTime = pSt->GetTimePosition();
+		tWString sDir = msLastAnimSoundDir.empty() ? (mpEditor->GetWorkingDir() + _W("sounds")) : msLastAnimSoundDir;
+		tWStringList lstFilters;
+		lstFilters.push_back(_W("*.snt"));
+		mvPickedAnimSounds.clear();
+		mpEditor->ShowLoadFilePicker(mvPickedAnimSounds, sDir, this, kGuiCallback(AnimEventSoundBrowse_Callback), _W("Sound Entities"), lstFilters);
+	}
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditorWindowPhysicsTest, AnimScrubButton_Pressed);
+
+//------------------------------------------------------------------------------------
+
+bool cModelEditorWindowPhysicsTest::AnimEventSoundBrowse_Callback(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(aData.mlVal != 1 || mvPickedAnimSounds.empty())
+		return true;
+
+	tWString sFullPath = mvPickedAnimSounds.front();
+	msLastAnimSoundDir = cString::GetFilePathW(sFullPath);
+
+	tString sUtf8 = cString::ReplaceCharTo(cString::To8Char(sFullPath), "\\", "/");
+	tString sSoundVal = cString::SetFileExt(cString::GetFileName(sUtf8), "");
+	size_t lSoundsPos = cString::ToLowerCase(sUtf8).rfind("/sounds/");
+	if(lSoundsPos != tString::npos)
+		sSoundVal = cString::SetFileExt(sUtf8.substr(lSoundsPos + 8), "");
+
+	int lIdx = FindActiveModelAnimIndex();
+	if(lIdx >= 0)
+	{
+		cModelEditorWorld* pWorld = (cModelEditorWorld*)mpEditor->GetEditorWorld();
+		cAnimationWrapper& anim = pWorld->GetAnimations()[lIdx];
+		anim.AddEvent();
+		cAnimationEventWrapper* pEv = anim.GetEvent((int)anim.GetEvents().size() - 1);
+		if(pEv)
+		{
+			pEv->SetTime(mfPendingSoundEventTime);
+			pEv->SetType("PlaySound");
+			pEv->SetValue(sSoundVal);
+		}
+		if(cAnimationState* pSt = GetActiveAnimState())
+		{
+			if(cAnimationEvent* pLiveEv = pSt->CreateEvent())
+			{
+				pLiveEv->mfTime = mfPendingSoundEventTime;
+				pLiveEv->mType = eAnimationEventType_PlaySound;
+				pLiveEv->msValue = sSoundVal;
+			}
+		}
+		pWorld->IncModifications();
+	}
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditorWindowPhysicsTest, AnimEventSoundBrowse_Callback);
+
+//------------------------------------------------------------------------------------
+
+bool cModelEditorWindowPhysicsTest::AnimTrack_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpAnimTrackFrame == NULL) return true;
+	cVector3f vPos = mpAnimTrackFrame->GetGlobalPosition();
+	cVector2f vSize = mpAnimTrackFrame->GetSize();
+	float fZ = vPos.z + 0.5f;
+
+	cAnimationState* pSt = GetActiveAnimState();
+	float fLen = (pSt && pSt->GetLength() > 0.0001f) ? pSt->GetLength() : 0.0f;
+	float fCur = (pSt && fLen > 0.0f) ? cMath::Clamp(pSt->GetTimePosition() / fLen, 0.0f, 1.0f) : 0.0f;
+
+	cColor colTrackBG(0.14f, 0.16f, 0.21f, 1.0f);
+	cColor colFill(0.24f, 0.54f, 0.96f, 0.65f);
+	if(mpSet && mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme())
+	{
+		const cGuiSkinThemeColors& tc = mpSet->GetSkin()->GetThemeColors();
+		colTrackBG = tc.mBorderSubtle;
+		colFill = tc.mAccent;
+		colFill.a = 0.65f;
+	}
+
+	float fInnerX = vPos.x + 4.0f;
+	float fInnerW = cMath::Max(1.0f, vSize.x - 8.0f);
+	float fBarY = vPos.y + 8.0f;
+	float fBarH = vSize.y - 16.0f;
+
+	// Track rail
+	mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fInnerX, fBarY, fZ), cVector2f(fInnerW, fBarH), colTrackBG);
+
+	if(fLen > 0.0f)
+	{
+		// Progress fill
+		mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fInnerX, fBarY, fZ + 0.1f), cVector2f(fInnerW * fCur, fBarH), colFill);
+
+		// Draw event ticks & SpecialEventTime from live cModelEditorWorld animation data
+		int lModelIdx = FindActiveModelAnimIndex();
+		if(lModelIdx >= 0)
+		{
+			cModelEditorWorld* pWorld = (cModelEditorWorld*)mpEditor->GetEditorWorld();
+			cAnimationWrapper& anim = pWorld->GetAnimations()[lModelIdx];
+
+			// Gold marker for SpecialEventTime
+			float fSpecT = anim.GetSpecialEventTime();
+			if(fSpecT > 0.0001f && fSpecT <= fLen)
+			{
+				float fSX = fInnerX + fInnerW * (fSpecT / fLen);
+				mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fSX - 1.5f, vPos.y + 2.0f, fZ + 0.25f), cVector2f(3.0f, vSize.y - 4.0f), cColor(1.0f, 0.78f, 0.18f, 1.0f));
+			}
+
+			// Event ticks (Cyan = PlaySound, Emerald = Step)
+			tAnimEventWrapperVec& vEvs = anim.GetEvents();
+			for(size_t i = 0; i < vEvs.size(); ++i)
+			{
+				float fET = cMath::Clamp(vEvs[i].GetTime() / fLen, 0.0f, 1.0f);
+				float fEX = fInnerX + fInnerW * fET;
+				cColor colEv = (vEvs[i].GetType() == "Step") ? cColor(0.24f, 0.90f, 0.54f, 1.0f) : cColor(0.22f, 0.86f, 1.0f, 1.0f);
+				mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fEX - 1.0f, vPos.y + 4.0f, fZ + 0.22f), cVector2f(2.0f, vSize.y - 8.0f), colEv);
+			}
+		}
+
+		// Crisp Playhead handle
+		float fPX = fInnerX + fInnerW * fCur;
+		mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fPX - 2.0f, vPos.y + 2.0f, fZ + 0.35f), cVector2f(4.0f, vSize.y - 4.0f), cColor(0.96f, 0.98f, 1.0f, 1.0f));
+	}
+
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditorWindowPhysicsTest, AnimTrack_OnDraw);
+
+//------------------------------------------------------------------------------------
+
+bool cModelEditorWindowPhysicsTest::AnimTrack_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(aData.mlVal & eGuiMouseButton_Left)
+	{
+		mbScrubbingAnim = true;
+		ScrubToMouseX(aData.mvPos.x);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditorWindowPhysicsTest, AnimTrack_MouseDown);
+
+//------------------------------------------------------------------------------------
+
+bool cModelEditorWindowPhysicsTest::AnimTrack_MouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbScrubbingAnim)
+	{
+		if((aData.mlVal & eGuiMouseButton_Left) == 0)
+		{
+			mbScrubbingAnim = false;
+			return true;
+		}
+		ScrubToMouseX(aData.mvPos.x);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditorWindowPhysicsTest, AnimTrack_MouseMove);
+
+//------------------------------------------------------------------------------------
+
+bool cModelEditorWindowPhysicsTest::AnimTrack_MouseUp(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mbScrubbingAnim = false;
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditorWindowPhysicsTest, AnimTrack_MouseUp);
+
+//------------------------------------------------------------------------------------
+
 void cModelEditorWindowPhysicsTest::OnChangeSize()
 {
 	if(mpBGFrame == NULL)
 		return;
 
+	LayoutAnimScrubberBar();
+
 	if(mpFB)
 		SetEngineViewportPositionAndSize(0, mpFB->GetSize());
-	SetGuiViewportPos(cVector3f(2, 62, 0.1f));
+	SetGuiViewportPos(cVector3f(2, 98, 0.1f));
 	SetGuiViewportSize(cVector2f(cMath::Max(64.0f, mpBGFrame->GetSize().x - 4.0f),
-								 cMath::Max(64.0f, mpBGFrame->GetSize().y - 64.0f)));
+								 cMath::Max(64.0f, mpBGFrame->GetSize().y - 100.0f)));
 	UpdateViewport();
 }
 
@@ -584,6 +999,8 @@ bool cModelEditorWindowPhysicsTest::OnViewportUpdate(const cGuiMessageData& aDat
 		Log("Body %s matrix %s\n", pBody->GetName().c_str(), pBody->GetWorldMatrix().ToFileString().c_str());
 	}
 	*/
+
+	UpdateAnimScrubberUI();
 
 	return true;
 }

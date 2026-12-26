@@ -73,6 +73,17 @@ enum eEditorKeyAction
 	eKeyAct_Event_Delete,
 	eKeyAct_Event_Undo,
 	eKeyAct_Event_Redo,
+	eKeyAct_Event_AddMarker,
+	eKeyAct_Event_PrevMarker,
+	eKeyAct_Event_NextMarker,
+	eKeyAct_Event_SetLoopIn,
+	eKeyAct_Event_SetLoopOut,
+	eKeyAct_Event_ToggleRipple,
+	eKeyAct_Event_LinkClips,
+	eKeyAct_Event_SoloTrack,
+	eKeyAct_Event_LockTrack,
+	eKeyAct_Event_TimeStretch,
+	eKeyAct_Event_SaveSnippet,
 
 	// Visual Nodes
 	eKeyAct_Node_QuickAdd,
@@ -83,6 +94,12 @@ enum eEditorKeyAction
 	eKeyAct_Node_Delete,
 	eKeyAct_Node_Undo,
 	eKeyAct_Node_Redo,
+	eKeyAct_Node_AutoLayout,
+	eKeyAct_Node_AddNote,
+	eKeyAct_Node_ToggleMinimap,
+	eKeyAct_Node_ToggleDebug,
+	eKeyAct_Node_NextIssue,
+	eKeyAct_Node_AlignNodes,
 
 	eKeyAct_LastEnum
 };

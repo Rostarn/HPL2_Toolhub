@@ -467,8 +467,56 @@ def icon_fp_other():
     return img
 
 
+def icon_variables():
+    img, d = new_canvas()
+    # Sleek modern 3-track sliders / properties icon
+    tracks = [
+        (68, 100, COBALT),
+        (128, 166, AMBER),
+        (188, 114, EMERALD),
+    ]
+    for y, kx, col in tracks:
+        d.line([(40, y), (216, y)], fill=SLATE, width=16)
+        d.line([(40, y), (kx, y)], fill=col, width=16)
+        fill_circle(d, kx, y, 24, DARK_OUT)
+        fill_circle(d, kx, y, 18, WHITE)
+        fill_circle(d, kx, y, 9, col)
+    return img
+
+
+def icon_animations():
+    img, d = new_canvas()
+    # Modern filmstrip / motion clip with bright play triangle & keyframe diamond
+    d.rounded_rectangle([34, 46, 222, 210], radius=22, fill=(172, 138, 252, 42), outline=VIOLET, width=14)
+    # Top and bottom filmstrip rails
+    d.line([(40, 82), (216, 82)], fill=VIOLET, width=10)
+    d.line([(40, 174), (216, 174)], fill=VIOLET, width=10)
+    for x in [66, 114, 162, 198]:
+        d.line([(x, 50), (x, 80)], fill=VIOLET, width=8)
+        d.line([(x, 176), (x, 206)], fill=VIOLET, width=8)
+    # Center play triangle
+    d.polygon([(104, 100), (104, 156), (156, 128)], fill=EMERALD, outline=WHITE, width=4)
+    # Keyframe diamond accent at bottom-right
+    cx, cy, r = 186, 128, 15
+    d.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], fill=AMBER)
+    return img
+
+
+def icon_doctor():
+    img, d = new_canvas()
+    # Emerald shield / health-check badge with crisp white cross & checkmark pulse
+    shield = [(128, 30), (212, 62), (204, 150), (128, 224), (52, 150), (44, 62)]
+    d.polygon(shield, fill=(68, 214, 152, 50), outline=EMERALD, width=14)
+    # Medical cross inside shield
+    d.rounded_rectangle([112, 76, 144, 168], radius=8, fill=WHITE)
+    d.rounded_rectangle([82, 106, 174, 138], radius=8, fill=WHITE)
+    # Bright cobalt accent dot at bottom of shield
+    fill_circle(d, 128, 192, 11, SKY)
+    return img
+
+
 ALL_ICONS = {
-    # 14 EditModes
+    # 14 EditModes + Model Editor Entity Tools
     "editmode_select": icon_select,
     "editmode_lights": icon_lights,
     "editmode_billboards": icon_billboards,
@@ -483,6 +531,9 @@ ALL_ICONS = {
     "editmode_combine": icon_combine,
     "editmode_shapes": icon_shapes,
     "editmode_joints": icon_joints,
+    "editmode_variables": icon_variables,
+    "editmode_animations": icon_animations,
+    "editmode_doctor": icon_doctor,
 
     # 3 Select tools
     "editmode_select_translate": icon_translate,

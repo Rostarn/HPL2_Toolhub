@@ -235,6 +235,7 @@ file(GLOB_RECURSE modeleditor_sources
     ModelEditorLowerToolbar.cpp
     ModelEditorMain.cpp
     ModelEditorWindowAnimations.cpp
+    ModelEditorWindowModelDoctor.cpp
     ModelEditorWindowMultiJoint.cpp
     ModelEditorWindowOutline.cpp
     ModelEditorWindowPhysicsTest.cpp

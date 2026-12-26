@@ -1552,6 +1552,62 @@ int cLangEditorWindow::EnsureEntry(int alCatIdx, const tString& asName, const tS
 	return (int)mvCategories[alCatIdx].mvEntries.size() - 1;
 }
 
+int cLangEditorWindow::SyncEntriesFromEventCreator(
+	const std::vector<std::pair<tString, std::pair<tString, tString> > >& avEntries,
+	const tWString& asLangFilePath,
+	bool abAlreadySavedOnDisk)
+{
+	if(avEntries.empty()) return 0;
+
+	// If Lang Editor has no file open yet and the story's .lang file exists on disk, load it first!
+	bool bHadUnsaved = mbModified;
+	if(msCurrentFile.empty() && !asLangFilePath.empty() && cPlatform::FileExists(asLangFilePath))
+	{
+		LoadLangFile(asLangFilePath);
+		bHadUnsaved = false;
+	}
+
+	// Flush any active in-editor text before modifying categories
+	if(!mbRawXmlMode)
+		CommitEditorToModel();
+
+	int lUpdated = 0;
+	for(size_t i = 0; i < avEntries.size(); ++i)
+	{
+		const tString& sCat   = avEntries[i].first;
+		const tString& sEntry = avEntries[i].second.first;
+		const tString& sText  = avEntries[i].second.second;
+		if(sCat.empty() || sEntry.empty()) continue;
+
+		int lCatIdx = EnsureCategory(sCat);
+		int lEntIdx = EnsureEntry(lCatIdx, sEntry, sText);
+		if(lCatIdx >= 0 && lEntIdx >= 0)
+		{
+			mvCategories[lCatIdx].mvEntries[lEntIdx].msPlainText = sText;
+			++lUpdated;
+		}
+	}
+
+	if(lUpdated > 0)
+	{
+		RebuildCategoryList();
+		RebuildEntryList();
+		LoadSelectedItemIntoEditor();
+		UpdateXmlPreview();
+
+		bool bSameFile = (!msCurrentFile.empty() && !asLangFilePath.empty() &&
+						  cString::ToLowerCaseW(msCurrentFile) == cString::ToLowerCaseW(asLangFilePath));
+		if(abAlreadySavedOnDisk && bSameFile && !bHadUnsaved)
+			mbModified = false;
+		else
+			mbModified = true;
+
+		UpdateHeaderAndStatus();
+		SetStatus(_W("Synced ") + cString::ToStringW(lUpdated) + _W(" subtitle(s) from Event Creator"), false, true);
+	}
+	return lUpdated;
+}
+
 bool cLangEditorWindow::EntryExists(const tString& asCat, const tString& asEntry) const
 {
 	int lCat = FindCategory(asCat);

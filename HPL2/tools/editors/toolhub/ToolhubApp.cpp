@@ -57,7 +57,7 @@
 #include <limits.h>
 #endif
 
-#define HPL2_TOOLHUB_VERSION "1.4"
+#define HPL2_TOOLHUB_VERSION "1.5"
 #define HPL2_TOOLHUB_BUILD_DATE __DATE__ " " __TIME__
 
 static const float kfCompactTabWidth = 126.0f;
@@ -1938,9 +1938,25 @@ void cToolhubApp::ProcessPendingOpenFile()
 
 //--------------------------------------------------------------------
 
+void cToolhubApp::OnQuit()
+{
+	if(mpActiveEditor)
+		OnEditorRequestExit(mpActiveEditor);
+	else if(mpEngine)
+		mpEngine->Exit();
+}
+
+//--------------------------------------------------------------------
+
 void cToolhubApp::OnEditorRequestExit(iEditorBase* apEditor)
 {
-	if(mbExitDialogOpen || mpActiveEditor == NULL)
+	if(mpActiveEditor == NULL)
+		return;
+
+	// If the user dismissed a prior exit confirmation with Escape, PopUpIsActive() is now false
+	if(mbExitDialogOpen && mpActiveEditor->GetSet() && !mpActiveEditor->GetSet()->PopUpIsActive())
+		mbExitDialogOpen = false;
+	if(mbExitDialogOpen)
 		return;
 
 	tWString sUnsavedList;

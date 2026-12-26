@@ -25,6 +25,7 @@
 
 iEditorWindowEditModeSidebar::iEditorWindowEditModeSidebar(iEditorBase* apEditor) : iEditorWindow(apEditor,"Edit Mode Sidebar")
 {
+	mfNextButtonY = 8.0f;
 }
 
 //----------------------------------------------------------------
@@ -97,8 +98,78 @@ void iEditorWindowEditModeSidebar::OnInitLayout()
 		}
 	}
 
+	mfNextButtonY = vPos.y;
 	float fSidebarW = bModern ? (fButtonW + 10.0f) : (fButtonW + 6.0f);
 	SetSize(cVector2f(fSidebarW, vPos.y + 6.0f));
+}
+
+//----------------------------------------------------------------
+
+void iEditorWindowEditModeSidebar::AddSectionSeparator(const tWString& asTitle)
+{
+	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	float fPadX = bModern ? 8.0f : 3.0f;
+	float fLineW = bModern ? 124.0f : 25.0f;
+
+	mfNextButtonY += bModern ? 8.0f : 5.0f;
+
+	cWidgetFrame* pLine = mpSet->CreateWidgetFrame(cVector3f(fPadX, mfNextButtonY, 0.2f), cVector2f(fLineW, 1.0f), false, mpBGFrame);
+	pLine->SetDrawBackground(true);
+	pLine->SetBackGroundColor(bModern ? mpSet->GetSkin()->GetThemeColors().mBorderStrong : cColor(0.45f, 0.45f, 0.45f, 1.0f));
+	mvSectionDividers.push_back(pLine);
+	mfNextButtonY += bModern ? 7.0f : 4.0f;
+
+	if(bModern && asTitle.empty() == false)
+	{
+		cWidgetLabel* pLbl = mpSet->CreateWidgetLabel(cVector3f(8.0f, mfNextButtonY, 0.2f), cVector2f(124.0f, 14.0f), asTitle, mpBGFrame);
+		pLbl->SetDefaultFontSize(cVector2f(10.5f));
+		pLbl->SetDefaultFontColor(mpSet->GetSkin()->GetThemeColors().mTextMuted);
+		mvSectionLabels.push_back(pLbl);
+		mfNextButtonY += 17.0f;
+	}
+
+	if(mfNextButtonY + 6.0f > GetSize().y)
+		SetSize(cVector2f(GetSize().x, mfNextButtonY + 6.0f));
+}
+
+//----------------------------------------------------------------
+
+cWidgetButton* iEditorWindowEditModeSidebar::AddToolButton(const tWString& asLabel,
+														   const tString& asIconFile,
+														   const tWString& asTooltip,
+														   void* apCallbackObject,
+														   tGuiCallbackFunc apCallback)
+{
+	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
+	cVector3f vPos = bModern ? cVector3f(5.0f, mfNextButtonY, 0.1f) : cVector3f(3.0f, mfNextButtonY, 0.1f);
+	float fButtonW = bModern ? 130.0f : 25.0f;
+	float fButtonH = bModern ? 30.0f : 25.0f;
+	float fStepGap = bModern ? 4.0f : 2.0f;
+	cVector2f vIconSize = bModern ? cVector2f(18, 18) : cVector2f(22, 22);
+
+	cGuiGfxElement* pImg = asIconFile.empty() ? NULL : mpEditor->LoadIconGfx(asIconFile, vIconSize);
+	tWString sBtnText = bModern ? asLabel : _W("");
+
+	cWidgetButton* pButton = mpSet->CreateWidgetButton(vPos, cVector2f(fButtonW, fButtonH), sBtnText, mpBGFrame, false);
+	if(apCallbackObject && apCallback)
+		pButton->AddCallback(eGuiMessage_ButtonPressed, apCallbackObject, apCallback);
+	if(pImg)
+		pButton->SetImage(pImg);
+	if(bModern)
+	{
+		pButton->SetDefaultFontSize(cVector2f(12.5f));
+		pButton->SetToolTipEnabled(true);
+	}
+	if(asTooltip.empty() == false)
+		pButton->SetToolTip(asTooltip);
+
+	mvToolButtons.push_back(pButton);
+	mfNextButtonY += fButtonH + fStepGap;
+
+	if(mfNextButtonY + 6.0f > GetSize().y)
+		SetSize(cVector2f(GetSize().x, mfNextButtonY + 6.0f));
+
+	return pButton;
 }
 
 //----------------------------------------------------------------
@@ -122,6 +193,15 @@ void iEditorWindowEditModeSidebar::OnUpdate(float afTimeStep)
 		bool bPressed = (pEditMode==(iEditorEditMode*)mvEditModeButtons[i]->GetUserData());
 
 		mvEditModeButtons[i]->SetPressed(bPressed, false);
+	}
+
+	if(mpSet && mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme())
+	{
+		const cGuiSkinThemeColors& tc = mpSet->GetSkin()->GetThemeColors();
+		for(size_t i = 0; i < mvSectionDividers.size(); ++i)
+			mvSectionDividers[i]->SetBackGroundColor(tc.mBorderStrong);
+		for(size_t i = 0; i < mvSectionLabels.size(); ++i)
+			mvSectionLabels[i]->SetDefaultFontColor(tc.mTextMuted);
 	}
 }
 

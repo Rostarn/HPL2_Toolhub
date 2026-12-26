@@ -413,6 +413,7 @@ void cScriptEditorWindow::OnInitLayout()
 	mpBtnSave = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(72, fBtnH), _W("Save"), mpToolbarFrame);
 	SetBtnIcon(mpBtnSave, "ui_save");
 	mpBtnSave->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSave_Pressed));
+	mpSet->AddGlobalShortcut(eKeyModifier_Ctrl, eKey_S, mpBtnSave, eGuiMessage_ButtonPressed);
 	fX += 76.0f;
 
 	mpBtnSaveAs = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(86, fBtnH), _W("Save As"), mpToolbarFrame);
@@ -675,7 +676,10 @@ void cScriptEditorWindow::OnSetActive(bool abX)
 	else
 	{
 		if(mpEventWorkspace)
+		{
 			mpEventWorkspace->StopPlayback();
+			mpEventWorkspace->DeactivateLive3DPreview();
+		}
 	}
 }
 
@@ -2783,6 +2787,7 @@ kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, Canvas_MouseDown);
 
 bool cScriptEditorWindow::Canvas_MouseMove(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_IBeam);
 	if(!mbMouseDragging) return false;
 	if((aData.mlVal & eGuiMouseButton_Left) == 0)
 	{
@@ -2888,8 +2893,8 @@ bool cScriptEditorWindow::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageDa
 	{
 		if(key == eKey_S)
 		{
-			if(bShift || msFilePath.empty()) SaveFilePicker();
-			else SaveToFile(msFilePath);
+			if(bShift) SaveFilePicker();
+			else TriggerSave();
 			return true;
 		}
 		if(key == eKey_O)
@@ -3239,11 +3244,27 @@ bool cScriptEditorWindow::BtnOpen_Pressed(iWidget* apWidget, const cGuiMessageDa
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, BtnOpen_Pressed);
 
+bool cScriptEditorWindow::TriggerSave()
+{
+	bool bSaved = false;
+	if(msFilePath.empty()) SaveFilePicker();
+	else bSaved = SaveToFile(msFilePath);
+
+	if(bSaved && mpEventWorkspace)
+		mpEventWorkspace->PushSubtitlesToLangEditor(true, false);
+
+	if(mpEventWorkspace && mpEventWorkspace->IsVisible())
+		mpEventWorkspace->FocusTimeline();
+	else if(mpNodeWorkspace && mpNodeWorkspace->IsVisible())
+		mpNodeWorkspace->FocusCanvas();
+	else if(mViewMode == eScriptViewMode_RawHps)
+		FocusCodeCanvas();
+	return bSaved;
+}
+
 bool cScriptEditorWindow::BtnSave_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(msFilePath.empty()) SaveFilePicker();
-	else SaveToFile(msFilePath);
-	FocusCodeCanvas();
+	TriggerSave();
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, BtnSave_Pressed);
@@ -3536,6 +3557,77 @@ void cScriptEditorWindow::StopEventPlayback()
 	}
 }
 
+bool cScriptEditorWindow::JumpToCodeSnippet(const tString& asNeedle)
+{
+	if(mViewMode != eScriptViewMode_RawHps)
+		SetViewMode(eScriptViewMode_RawHps);
+
+	// Take first non-empty trimmed line if multiline
+	tString sNeedle;
+	size_t lStartPos = 0;
+	while(lStartPos < asNeedle.size())
+	{
+		size_t lNL = asNeedle.find('\n', lStartPos);
+		tString sCand = (lNL == tString::npos) ? asNeedle.substr(lStartPos) : asNeedle.substr(lStartPos, lNL - lStartPos);
+		while(!sCand.empty() && (sCand[0] == ' ' || sCand[0] == '\t' || sCand[0] == '\r'))
+			sCand.erase(0, 1);
+		while(!sCand.empty() && (sCand[sCand.size() - 1] == ' ' || sCand[sCand.size() - 1] == '\t' || sCand[sCand.size() - 1] == '\r'))
+			sCand.erase(sCand.size() - 1);
+		if(!sCand.empty()) { sNeedle = sCand; break; }
+		if(lNL == tString::npos) break;
+		lStartPos = lNL + 1;
+	}
+
+	if(sNeedle.empty())
+	{
+		FocusCodeCanvas();
+		return false;
+	}
+
+	int lFoundLine = -1;
+	int lFoundCol = 0;
+	bool bInMetaBlock = false;
+	for(int i = 0; i < (int)mvLines.size(); ++i)
+	{
+		if(mvLines[i].find("@TOOLHUB_NODES_BEGIN") != tString::npos ||
+		   mvLines[i].find("@TOOLHUB_EVENTS_BEGIN") != tString::npos)
+		{
+			bInMetaBlock = true;
+			continue;
+		}
+		if(bInMetaBlock)
+		{
+			if(mvLines[i].find("@TOOLHUB_NODES_END") != tString::npos ||
+			   mvLines[i].find("@TOOLHUB_EVENTS_END") != tString::npos)
+				bInMetaBlock = false;
+			continue;
+		}
+		size_t pos = mvLines[i].find(sNeedle);
+		if(pos != tString::npos)
+		{
+			lFoundLine = i;
+			lFoundCol = (int)pos;
+			break;
+		}
+	}
+
+	if(lFoundLine >= 0 && lFoundLine < (int)mvLines.size())
+	{
+		mlAnchorLine = lFoundLine;
+		mlAnchorCol  = lFoundCol;
+		mlCursorLine = lFoundLine;
+		mlCursorCol  = cMath::Min((int)mvLines[lFoundLine].size(), lFoundCol + (int)sNeedle.size());
+		mbHasSelection = true;
+		EnsureCursorVisible();
+		UpdateHeaderAndStatus();
+		FocusCodeCanvas();
+		return true;
+	}
+
+	FocusCodeCanvas();
+	return false;
+}
+
 void cScriptEditorWindow::SetViewMode(eScriptViewMode aMode)
 {
 	if(mViewMode == aMode) return;
@@ -3606,9 +3698,9 @@ void cScriptEditorWindow::SetViewMode(eScriptViewMode aMode)
 		UpdateLayout();
 		FocusCodeCanvas();
 		if(mpEventWorkspace && mpEventWorkspace->GetProject().IsEmpty())
-			SetStatus(_W("Event Creator — click + New Event or load a Flashback / Cutscene Template!"), cToolhubTheme::GetActivePalette().mAccent);
+			SetStatus(_W("Event Creator - click + New Event or load a Flashback / Cutscene Template!"), cToolhubTheme::GetActivePalette().mAccent);
 		else if(mpEventWorkspace)
-			SetStatus(_W("Event Creator — ") + cString::ToStringW((int)mpEventWorkspace->GetProject().GetSequences().size()) +
+			SetStatus(_W("Event Creator - ") + cString::ToStringW((int)mpEventWorkspace->GetProject().GetSequences().size()) +
 					  _W(" event sequence(s) ready (Space to play, drag clips to retime)"), cToolhubTheme::GetActivePalette().mAccent);
 	}
 	else
@@ -3722,7 +3814,7 @@ bool cScriptEditorWindow::NodeWorkspace_Modified(iWidget* apWidget, const cGuiMe
 	int lNodes = (int)mpNodeWorkspace->GetGraph().GetNodes().size();
 	int lLinks = (int)mpNodeWorkspace->GetGraph().GetLinks().size();
 	SetStatus(_W("Node graph compiled (") + cString::ToStringW(lNodes) + _W(" nodes, ") +
-			  cString::ToStringW(lLinks) + _W(" wires) — Ctrl+S to save, F7 to verify"), kStatusOk);
+			  cString::ToStringW(lLinks) + _W(" wires) - Ctrl+S to save, F7 to verify"), kStatusOk);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, NodeWorkspace_Modified);
@@ -3745,7 +3837,7 @@ bool cScriptEditorWindow::EventWorkspace_Modified(iWidget* apWidget, const cGuiM
 		lTotalClips += (int)mpEventWorkspace->GetProject().GetSequences()[i].mvClips.size();
 
 	SetStatus(_W("Event Creator synced to .hps (") + cString::ToStringW(lSeqs) + _W(" event(s), ") +
-			  cString::ToStringW(lTotalClips) + _W(" clip(s)) — Ctrl+S to save, F7 to verify"), kStatusOk);
+			  cString::ToStringW(lTotalClips) + _W(" clip(s)) - Ctrl+S to save, F7 to verify"), kStatusOk);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, EventWorkspace_Modified);

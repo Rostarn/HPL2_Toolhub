@@ -77,11 +77,13 @@ public:
 	void NewFromTemplate(const tWString& asTargetPath = _W(""), const tWString& asMapPath = _W(""));
 	bool LoadFromFile(const tWString& asFilename, const tWString& asLinkedMapPath = _W(""));
 	bool SaveToFile(const tWString& asFilename);
+	bool TriggerSave();
 	void SyncWithMapFile(const tWString& asMapPath, bool abForcePrompt = false);
 	void RefreshMapObjects();
 
 	void CheckScript();
 	void StopEventPlayback();
+	bool JumpToCodeSnippet(const tString& asNeedle);
 
 	tString GetScriptText() const { return GetFullDocumentText(); }
 	bool UpsertManagedCodeBlock(const tString& asTag, const tString& asCode,

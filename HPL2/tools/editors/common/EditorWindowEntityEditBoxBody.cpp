@@ -20,6 +20,7 @@
 #include "EditorWindowEntityEditBoxBody.h"
 
 #include "EntityWrapperBody.h"
+#include "EntityWrapperBodyShape.h"
 
 #include "EditorEditModeSelect.h"
 
@@ -42,6 +43,9 @@
 cEditorWindowEntityEditBoxBody::cEditorWindowEntityEditBoxBody(cEditorEditModeSelect* apEditMode, cEntityWrapperBody* apObject) : cEditorWindowEntityEditBox(apEditMode,apObject)
 {
 	mpEntity = apObject;
+	mpLabelPreset = NULL;
+	mpComboBoxPreset = NULL;
+	mpButtonApplyPreset = NULL;
 }
 
 //----------------------------------------------------------------------------
@@ -100,12 +104,26 @@ void cEditorWindowEntityEditBoxBody::Create()
 
 void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(10,30,0.1f);
-	cVector2f vSize = cVector2f(120, 25);
+	cVector3f vPos = cVector3f(10, 6, 0.1f);
+	cVector2f vSize = cVector2f(120, 22);
 
-	float fAddNear = 18;
-	float fAddFar = 25;
+	float fAddNear = 16;
+	float fAddFar = 23;
 
+	mpLabelPreset = mpSet->CreateWidgetLabel(vPos, 0, _W("Quick Body Preset"), apParentTab);
+	vPos.y += fAddNear;
+	mpComboBoxPreset = mpSet->CreateWidgetComboBox(vPos, cVector2f(120, 22), _W(""), apParentTab);
+	mpComboBoxPreset->SetMaxShownItems(12);
+	for(int i = 1; i < (int)eBodyPreset_LastEnum; ++i)
+		mpComboBoxPreset->AddItem(cString::To16Char(cEntityWrapperBodyShape::GetBodyPresetDef((eBodyPreset)i).mpLabel));
+	mpComboBoxPreset->SetSelectedItem(0, false, false);
+
+	mpButtonApplyPreset = mpSet->CreateWidgetButton(vPos + cVector3f(124, 0, 0), cVector2f(46, 22), _W("Apply"), apParentTab);
+	mpButtonApplyPreset->SetToolTipEnabled(true);
+	mpButtonApplyPreset->SetToolTip(_W("Apply this preset's Material, Mass, Damping, Collision & Entity Type to this Body (undoable)"));
+	mpButtonApplyPreset->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+
+	vPos.y += 28;
 	mpLabelMaterial = mpSet->CreateWidgetLabel(vPos, 0, _W("Body Material"), apParentTab);
 
 	vPos.y += fAddNear;
@@ -279,9 +297,16 @@ bool cEditorWindowEntityEditBoxBody::InputCallback(iWidget* apWidget, const cGui
 	int lID = mpEntity->GetID();
 	iEditorWorld* pLevel = mpEditor->GetEditorWorld();
 
+	///////////////////////////////////////////
+	// Quick Body Preset
+	if(apWidget == mpButtonApplyPreset && mpComboBoxPreset)
+	{
+		eBodyPreset preset = (eBodyPreset)cMath::Clamp(mpComboBoxPreset->GetSelectedItem() + 1, 1, (int)eBodyPreset_LastEnum - 1);
+		pAction = cEntityWrapperBodyShape::CreateActionApplyPresetToBody(pLevel, mpEntity, preset, true);
+	}
     ///////////////////////////////////////////
 	// Material
-	if(apWidget == mpComboBoxMaterial)
+	else if(apWidget == mpComboBoxMaterial)
 	{
 		pAction = mpEntity->CreateSetPropertyActionString(eBodyStr_Material, cString::To8Char(mpComboBoxMaterial->GetText()));
 	}

@@ -57,11 +57,180 @@
 #include "ModelEditorWindowOutline.h"
 #include "ModelEditorWindowPhysicsTest.h"
 #include "ModelEditorWindowAnimations.h"
+#include "ModelEditorWindowModelDoctor.h"
 
 #include "ModelEditorWorld.h"
 #include "ModelEditorActions.h"
 
 
+
+//--------------------------------------------------------------------
+
+//--------------------------------------------------------------------
+// Modern Vanilla Asset Overwrite Warning Modal
+//--------------------------------------------------------------------
+
+class cModelEditorWindowVanillaWarning : public iEditorWindowPopUp
+{
+public:
+	cModelEditorWindowVanillaWarning(cModelEditor* apEditor)
+		: iEditorWindowPopUp(apEditor, "Vanilla Asset Warning", true, true, false, cVector2f(560, 272))
+		, mpModelEditor(apEditor)
+		, mpBannerCard(NULL)
+		, mpBannerAccent(NULL)
+		, mpLblBannerTitle(NULL)
+		, mpLblBannerSub(NULL)
+		, mpPathCard(NULL)
+		, mpLblPathHeader(NULL)
+		, mpLblPathValue(NULL)
+		, mpLblBody(NULL)
+		, mpFooterDivider(NULL)
+		, mpBtnCancel(NULL)
+		, mpBtnOverwrite(NULL)
+		, mpBtnSaveCopy(NULL)
+	{}
+
+	void ShowForPath(const tWString& asRelPath)
+	{
+		msTargetRelPath = asRelPath;
+		SetActive(true);
+	}
+
+protected:
+	void OnInitLayout()
+	{
+		iEditorWindowPopUp::OnInitLayout();
+		mpWindow->SetText(_W("Overwrite Vanilla Amnesia Model?"));
+
+		const float fW = mpWindow->GetSize().x;
+		const float fH = mpWindow->GetSize().y;
+		const float fPad = 16.0f;
+		const float fInnerW = fW - fPad * 2.0f;
+
+		// Top warning banner with bold amber/crimson accent strip
+		float fY = 30.0f;
+		mpBannerCard = mpSet->CreateWidgetFrame(cVector3f(fPad, fY, 0.1f), cVector2f(fInnerW, 52.0f), true, mpWindow);
+		mpBannerCard->SetDrawBackground(true);
+
+		mpBannerAccent = mpSet->CreateWidgetFrame(cVector3f(0.0f, 0.0f, 0.2f), cVector2f(5.0f, 52.0f), false, mpBannerCard);
+		mpBannerAccent->SetDrawBackground(true);
+
+		mpLblBannerTitle = mpSet->CreateWidgetLabel(cVector3f(16.0f, 7.0f, 0.2f), cVector2f(fInnerW - 28.0f, 18.0f),
+			_W("CAUTION: Original Vanilla Game Asset"), mpBannerCard);
+		mpLblBannerTitle->SetDefaultFontSize(cVector2f(13.0f));
+
+		mpLblBannerSub = mpSet->CreateWidgetLabel(cVector3f(16.0f, 27.0f, 0.2f), cVector2f(fInnerW - 28.0f, 18.0f),
+			_W("Saving here will permanently replace a base Amnesia file on disk."), mpBannerCard);
+		mpLblBannerSub->SetDefaultFontSize(cVector2f(11.0f));
+		fY += 62.0f;
+
+		// Highlighted file path well
+		mpPathCard = mpSet->CreateWidgetFrame(cVector3f(fPad, fY, 0.1f), cVector2f(fInnerW, 46.0f), true, mpWindow);
+		mpPathCard->SetDrawBackground(true);
+
+		mpLblPathHeader = mpSet->CreateWidgetLabel(cVector3f(12.0f, 6.0f, 0.2f), cVector2f(fInnerW - 24.0f, 14.0f),
+			_W("TARGET FILE"), mpPathCard);
+		mpLblPathHeader->SetDefaultFontSize(cVector2f(10.0f));
+
+		mpLblPathValue = mpSet->CreateWidgetLabel(cVector3f(12.0f, 22.0f, 0.2f), cVector2f(fInnerW - 24.0f, 18.0f),
+			_W(""), mpPathCard);
+		mpLblPathValue->SetDefaultFontSize(cVector2f(12.0f));
+		fY += 56.0f;
+
+		// Plain explanation body
+		mpLblBody = mpSet->CreateWidgetLabel(cVector3f(fPad, fY, 0.1f), cVector2f(fInnerW, 44.0f),
+			_W("Modifying vanilla assets can break the base game or cause conflicts in other custom stories. Choose 'Save As Copy...' to save safely into your own folder."), mpWindow);
+		mpLblBody->SetDefaultFontSize(cVector2f(11.5f));
+		mpLblBody->SetWordWrap(true);
+
+		// Footer divider & 3 generously sized buttons
+		float fFooterY = fH - 50.0f;
+		mpFooterDivider = mpSet->CreateWidgetFrame(cVector3f(fPad, fFooterY, 0.1f), cVector2f(fInnerW, 1.0f), false, mpWindow);
+		mpFooterDivider->SetDrawBackground(true);
+
+		float fBtnY = fFooterY + 11.0f;
+		mpBtnCancel = mpSet->CreateWidgetButton(cVector3f(fPad, fBtnY, 0.2f), cVector2f(96.0f, 28.0f), _W("Cancel"), mpWindow);
+		mpBtnCancel->SetDefaultFontSize(cVector2f(12.0f));
+		mpBtnCancel->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Btn_OnPressed));
+
+		mpBtnOverwrite = mpSet->CreateWidgetButton(cVector3f(fW - fPad - 160.0f - 10.0f - 154.0f, fBtnY, 0.2f), cVector2f(154.0f, 28.0f), _W("Overwrite Anyway"), mpWindow);
+		mpBtnOverwrite->SetDefaultFontSize(cVector2f(12.0f));
+		mpBtnOverwrite->SetToolTip(_W("Replace the original vanilla game file on disk"));
+		mpBtnOverwrite->SetToolTipEnabled(true);
+		mpBtnOverwrite->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Btn_OnPressed));
+
+		mpBtnSaveCopy = mpSet->CreateWidgetButton(cVector3f(fW - fPad - 160.0f, fBtnY, 0.2f), cVector2f(160.0f, 28.0f), _W("Save As Copy..."), mpWindow);
+		mpBtnSaveCopy->SetDefaultFontSize(cVector2f(12.0f));
+		mpBtnSaveCopy->SetToolTip(_W("Recommended: save a copy safely in your own mod/custom story folder"));
+		mpBtnSaveCopy->SetToolTipEnabled(true);
+		mpBtnSaveCopy->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Btn_OnPressed));
+
+		ApplyThemeColors();
+	}
+
+	void OnSetActive(bool abX)
+	{
+		iEditorWindowPopUp::OnSetActive(abX);
+		if(abX)
+		{
+			ApplyThemeColors();
+			if(mpLblPathValue)
+				mpLblPathValue->SetText(msTargetRelPath);
+		}
+	}
+
+	void ApplyThemeColors()
+	{
+		if(mpSet == NULL || mpSet->GetSkin() == NULL || mpSet->GetSkin()->IsModernDarkTheme() == false)
+			return;
+		const cGuiSkinThemeColors& tc = mpSet->GetSkin()->GetThemeColors();
+
+		const cColor colWarnAccent(0.96f, 0.42f, 0.22f, 1.0f);
+		const cColor colWarnTitle (1.00f, 0.72f, 0.34f, 1.0f);
+
+		if(mpBannerCard)     mpBannerCard->SetBackGroundColor(tc.mCardSurface);
+		if(mpBannerAccent)   mpBannerAccent->SetBackGroundColor(colWarnAccent);
+		if(mpLblBannerTitle) mpLblBannerTitle->SetDefaultFontColor(colWarnTitle);
+		if(mpLblBannerSub)   mpLblBannerSub->SetDefaultFontColor(tc.mTextPrimary);
+		if(mpPathCard)       mpPathCard->SetBackGroundColor(tc.mInputWell);
+		if(mpLblPathHeader)  mpLblPathHeader->SetDefaultFontColor(tc.mTextMuted);
+		if(mpLblPathValue)   mpLblPathValue->SetDefaultFontColor(tc.mAccentBright);
+		if(mpLblBody)        mpLblBody->SetDefaultFontColor(tc.mTextPrimary);
+		if(mpFooterDivider)  mpFooterDivider->SetBackGroundColor(tc.mBorderStrong);
+	}
+
+	bool Btn_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Btn_OnPressed);
+
+	cModelEditor* mpModelEditor;
+	tWString msTargetRelPath;
+
+	cWidgetFrame* mpBannerCard;
+	cWidgetFrame* mpBannerAccent;
+	cWidgetLabel* mpLblBannerTitle;
+	cWidgetLabel* mpLblBannerSub;
+	cWidgetFrame* mpPathCard;
+	cWidgetLabel* mpLblPathHeader;
+	cWidgetLabel* mpLblPathValue;
+	cWidgetLabel* mpLblBody;
+	cWidgetFrame* mpFooterDivider;
+	cWidgetButton* mpBtnCancel;
+	cWidgetButton* mpBtnOverwrite;
+	cWidgetButton* mpBtnSaveCopy;
+};
+
+bool cModelEditorWindowVanillaWarning::Btn_OnPressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	int lChoice = 2;
+	if(apWidget == mpBtnSaveCopy)       lChoice = 0;
+	else if(apWidget == mpBtnOverwrite) lChoice = 1;
+
+	SetActive(false);
+	if(mpModelEditor)
+		mpModelEditor->HandleVanillaOverwriteChoice(lChoice);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditorWindowVanillaWarning, Btn_OnPressed);
 
 //--------------------------------------------------------------------
 
@@ -73,6 +242,14 @@
 
 cModelEditor::cModelEditor() : iEditorBase(_W("Models"), _W("*.ent"))
 {
+	mpTestWindow = NULL;
+	mpWindowUserSettings = NULL;
+	mpWindowAnimations = NULL;
+	mpWindowModelDoctor = NULL;
+	mpWindowVanillaWarning = NULL;
+	mlLastTestAnimation = 0;
+	mbPendingQuitAfterVanillaOverwrite = false;
+	mbPendingVanillaWarning = false;
 }
 
 cModelEditor::~cModelEditor()
@@ -193,19 +370,6 @@ bool cModelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 		pWin->SetActive(true);
 	}
 	/////////////////////////////////////////////////////////////////
-	// Menu Item "Settings.User defined variables"
-	else if(apWidget==mpMainMenuUserSettings)
-	{
-		cModelEditorWindowUserSettings* pWin = hplNew(cModelEditorWindowUserSettings,(this));
-		pWin->Init();
-		AddWindow(pWin);
-		pWin->SetActive(true);
-	}
-	else if(apWidget==mpMainMenuAnimations)
-	{
-		mpWindowAnimations->SetActive(true);		
-	}
-	/////////////////////////////////////////////////////////////////
 	// Menu Item "View.Outline"
 	else if(apWidget==mpMainMenuOutline)
 	{
@@ -218,6 +382,146 @@ bool cModelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cModelEditor, MainMenu_ItemClick);
+
+//--------------------------------------------------------------------
+
+bool cModelEditor::Sidebar_UserSettings(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	OpenUserSettingsWindow();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditor, Sidebar_UserSettings);
+
+//--------------------------------------------------------------------
+
+bool cModelEditor::Sidebar_Animations(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	OpenAnimationsWindow();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditor, Sidebar_Animations);
+
+//--------------------------------------------------------------------
+
+bool cModelEditor::Sidebar_ModelDoctor(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	OpenModelDoctorWindow();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditor, Sidebar_ModelDoctor);
+
+//--------------------------------------------------------------------
+
+bool cModelEditor::IsVanillaAssetPath(const tWString& asFilename, tWString* apOutRelPath)
+{
+	if(asFilename.empty() || cPlatform::FileExists(asFilename) == false)
+		return false;
+
+	tString sNorm = cString::ToLowerCase(cString::ReplaceCharTo(cString::To8Char(asFilename), "\\", "/"));
+	tString sWorkDir = cString::ToLowerCase(cString::ReplaceCharTo(cString::To8Char(GetWorkingDir()), "\\", "/"));
+	while(!sWorkDir.empty() && sWorkDir[sWorkDir.size() - 1] == '/')
+		sWorkDir.erase(sWorkDir.size() - 1);
+
+	if(sWorkDir.empty())
+		return false;
+
+	// Must live inside the Amnesia base working directory
+	tString sPrefix = sWorkDir + "/";
+	if(sNorm.compare(0, sPrefix.size(), sPrefix) != 0)
+		return false;
+
+	tString sRel = sNorm.substr(sPrefix.size());
+
+	// Exclude custom stories & external asset packs
+	if(sRel.find("custom_stories/") != tString::npos)
+		return false;
+	if(sRel.find("toolhub_packs/") != tString::npos || sRel.find("amfp_") != tString::npos)
+		return false;
+
+	bool bInVanillaDir =
+		(sRel.compare(0, 9, "entities/") == 0) ||
+		(sRel.compare(0, 15, "static_objects/") == 0) ||
+		(sRel.compare(0, 7, "models/") == 0);
+
+	if(!bInVanillaDir)
+		return false;
+
+	if(apOutRelPath)
+	{
+		tString sOrig = cString::ReplaceCharTo(cString::To8Char(asFilename), "\\", "/");
+		*apOutRelPath = cString::To16Char(sOrig.substr(sPrefix.size()));
+	}
+	return true;
+}
+
+//--------------------------------------------------------------------
+
+bool cModelEditor::ConfirmSaveFilename(const tWString& asFilename, bool abQuitAfter)
+{
+	tWString sRelPath;
+	if(IsVanillaAssetPath(asFilename, &sRelPath) == false)
+		return true;
+
+	mbPendingQuitAfterVanillaOverwrite = abQuitAfter;
+	msPendingVanillaSavePath = asFilename;
+	msPendingVanillaRelPath = sRelPath;
+
+	if(mpWindowVanillaWarning)
+	{
+		// Defer opening until the next Update tick so any closing file picker fully finishes teardown first
+		mbPendingVanillaWarning = true;
+		return false;
+	}
+
+	tWString sMsg =
+		_W("You are about to overwrite an original vanilla Amnesia asset:\n\n") +
+		sRelPath +
+		_W("\n\nChoose 'Save As Copy...' or 'Overwrite Anyway'.");
+
+	ShowMessageBox(_W("WARNING: Overwriting Vanilla Game Model!"),
+				   sMsg,
+				   _W("Save As Copy..."), _W("Overwrite Anyway"),
+				   this, kGuiCallback(VanillaOverwrite_Callback));
+	return false;
+}
+
+//--------------------------------------------------------------------
+
+void cModelEditor::HandleVanillaOverwriteChoice(int alChoice)
+{
+	bool bQuit = mbPendingQuitAfterVanillaOverwrite;
+	tWString sTarget = msPendingVanillaSavePath;
+	mbPendingQuitAfterVanillaOverwrite = false;
+	msPendingVanillaSavePath.clear();
+	msPendingVanillaRelPath.clear();
+
+	if(alChoice == 0)
+	{
+		// Safe option: Save As Copy...
+		if(bQuit)
+			ShowSaveFilePicker(this, kGuiCallback(SaveFileAndQuitCallback));
+		else
+			Command_SaveAs();
+	}
+	else if(alChoice == 1)
+	{
+		// Explicit user confirmation: Overwrite Anyway
+		if(!sTarget.empty())
+			msSaveFilename = sTarget;
+		Save();
+		if(bQuit)
+			iEditorBase::QuitCallback(NULL, cGuiMessageData(0));
+	}
+}
+
+//--------------------------------------------------------------------
+
+bool cModelEditor::VanillaOverwrite_Callback(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	HandleVanillaOverwriteChoice(aData.mlVal);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cModelEditor, VanillaOverwrite_Callback);
 
 //--------------------------------------------------------------------
 
@@ -319,8 +623,18 @@ void cModelEditor::OnInit()
 void cModelEditor::OnInitLayout()
 {
 	///////////////////////////////////
-	// EditMode Tool box
+	// EditMode Tool box + Entity Sidebar Tools
 	mpEditModeSidebar->SetPosition(cVector3f(0, mfTopOffset + mpMainMenu->GetSize().y + 2, 1));
+	mpEditModeSidebar->AddSectionSeparator(_W("ENTITY"));
+	mpEditModeSidebar->AddToolButton(_W("Variables"), "editmode_variables.tga",
+									 _W("User Defined Variables - Configure Entity Type, SubType & gameplay properties"),
+									 this, kGuiCallback(Sidebar_UserSettings));
+	mpEditModeSidebar->AddToolButton(_W("Animations"), "editmode_animations.tga",
+									 _W("Animations - Manage skeletal .dae_anim clips, speeds & sound/step events"),
+									 this, kGuiCallback(Sidebar_Animations));
+	mpEditModeSidebar->AddToolButton(_W("Model Doctor"), "editmode_doctor.tga",
+									 _W("Model Doctor - Scan this entity for physics, joint, material & animation issues"),
+									 this, kGuiCallback(Sidebar_ModelDoctor));
 
     ///////////////////////////////////
 	// Lower Toolbar
@@ -329,10 +643,25 @@ void cModelEditor::OnInitLayout()
 	
 	SetCurrentEditMode(GetEditMode("Select"));
 
+	mpWindowUserSettings = hplNew(cModelEditorWindowUserSettings,(this));
+	mpWindowUserSettings->Init();
+	AddWindow(mpWindowUserSettings);
+	mpWindowUserSettings->SetActive(false);
+
 	mpWindowAnimations = hplNew(cModelEditorWindowAnimations,(this));
 	mpWindowAnimations->Init();
 	AddWindow(mpWindowAnimations);
 	mpWindowAnimations->SetActive(false);
+
+	mpWindowModelDoctor = hplNew(cModelEditorWindowModelDoctor,(this));
+	mpWindowModelDoctor->Init();
+	AddWindow(mpWindowModelDoctor);
+	mpWindowModelDoctor->SetActive(false);
+
+	mpWindowVanillaWarning = hplNew(cModelEditorWindowVanillaWarning,(this));
+	mpWindowVanillaWarning->Init();
+	AddWindow(mpWindowVanillaWarning);
+	mpWindowVanillaWarning->SetActive(false);
 
 	mpTestWindow = NULL;
 }
@@ -350,6 +679,11 @@ void cModelEditor::OnSetUpDirectories()
 
 void cModelEditor::OnUpdate(float afTimeStep)
 {
+	if(mbPendingVanillaWarning && mpWindowVanillaWarning)
+	{
+		mbPendingVanillaWarning = false;
+		((cModelEditorWindowVanillaWarning*)mpWindowVanillaWarning)->ShowForPath(msPendingVanillaRelPath);
+	}
 }
 
 //--------------------------------------------------------------------
@@ -655,13 +989,6 @@ cWidgetMainMenu* cModelEditor::CreateMainMenu()
 	pItem = pMenu->AddMenuItem(_W("View"));
 	mpMainMenuOutline = pItem->AddMenuItem(_W("Outline"));
 	mpMainMenuOutline->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
-	
-	// Settings menu
-	pItem = pMenu->AddMenuItem(_W("Settings"));
-	mpMainMenuUserSettings = pItem->AddMenuItem(_W("User defined variables"));
-	mpMainMenuUserSettings->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
-	mpMainMenuAnimations = pItem->AddMenuItem(_W("Animations"));
-	mpMainMenuAnimations->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MainMenu_ItemClick));
 
 	return pMenu;
 }
@@ -681,6 +1008,30 @@ void cModelEditor::OpenMultiJointWindow()
 	pWin->Init();
 	AddWindow(pWin);
 	pWin->SetActive(true);
+}
+
+//--------------------------------------------------------------------
+
+void cModelEditor::OpenUserSettingsWindow()
+{
+	if(mpWindowUserSettings)
+		mpWindowUserSettings->SetActive(true);
+}
+
+//--------------------------------------------------------------------
+
+void cModelEditor::OpenAnimationsWindow()
+{
+	if(mpWindowAnimations)
+		mpWindowAnimations->SetActive(true);
+}
+
+//--------------------------------------------------------------------
+
+void cModelEditor::OpenModelDoctorWindow()
+{
+	if(mpWindowModelDoctor)
+		mpWindowModelDoctor->SetActive(true);
 }
 
 //--------------------------------------------------------------------

@@ -50,9 +50,16 @@ protected:
  	void ResetInputs();
 	void PopulateSubMeshList();
 	void UpdateAxisEnabled();
+	void UpdatePresetSummary();
 
 	bool ShapeType_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ShapeType_OnChange);
+
+	bool FitMode_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(FitMode_OnChange);
+
+	bool Preset_OnChange(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Preset_OnChange);
 
 	bool Button_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Button_OnPressed);
@@ -68,10 +75,18 @@ protected:
 	cWidgetGroup* mpGFitToMesh;
 	cWidgetLabel* mpLSubMesh;
 	cWidgetComboBox* mpCBSubMeshes;
+	cWidgetLabel* mpLFitMode;
+	cWidgetComboBox* mpCBFitMode;
 	cWidgetLabel* mpLAxis;
 	cWidgetComboBox* mpCBAxis;
+	cWidgetLabel* mpLMaxBoxes;
+	cWidgetComboBox* mpCBMaxBoxes;
 	cWidgetButton* mpBFitShape;
 	cWidgetButton* mpBCreateBody;
+	cWidgetGroup* mpGBodyPreset;
+	cWidgetComboBox* mpCBPreset;
+	cWidgetLabel* mpLPresetInfo;
+	cWidgetCheckBox* mpChkPresetExtras;
 	tIntVec mvSubMeshIDs;
 };
 

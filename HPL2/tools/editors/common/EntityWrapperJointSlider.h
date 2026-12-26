@@ -74,6 +74,8 @@ public:
 
 	float GetMinDistance() { return mfMinDistance; }
 	float GetMaxDistance() { return mfMaxDistance; }
+
+	void Draw(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions, iEditorEditMode* apEditMode, bool abIsSelected, const cColor& aHighlightCol=cColor(1,1), const cColor& aDisabledCol=cColor(0.5f,1));
 		
 protected:
 	float mfMinDistance;

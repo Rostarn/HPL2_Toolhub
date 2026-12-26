@@ -258,6 +258,7 @@ public:
 
 	virtual void OnNew(){}
 	virtual void OnPostWorldLoad(){}
+	virtual bool ConfirmSaveFilename(const tWString& asFilename, bool abQuitAfter=false) { return true; }
 	
 	void AddRecentFile(const tWString& asFilename);
 
@@ -627,6 +628,7 @@ protected:
 	tWString msFileCategoryString;
 
 	tWString msSaveFilename;
+	tWString msPendingSaveFilename;
 public:
 	const tWString& GetSaveFilename() const { return msSaveFilename; }
 protected:

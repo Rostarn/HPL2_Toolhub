@@ -28,7 +28,9 @@
 #include "EditorWorld.h"
 
 #include "EditorActionEntity.h"
+#include "EditorActionMisc.h"
 #include "EditorActionsSubMesh.h"
+#include "EngineEntity.h"
 
 #include "EntityWrapperSubMesh.h"
 
@@ -51,6 +53,89 @@ static eEditorBodyShape FitDropdownIndexToBodyShape(int alIdx)
 	}
 }
 
+static iEditorAction* CreateSubMeshesSnapFloorAction(const tEntityWrapperList& alstSubMeshes)
+{
+	cVector3f vMin, vMax;
+	if(cEntityWrapperBodyShape::ComputeSubMeshesWorldBounds(alstSubMeshes, vMin, vMax) == false)
+		return NULL;
+	if(fabsf(vMin.y) < 1e-4f)
+		return NULL;
+
+	cEditorActionCompoundAction* pComp = hplNew(cEditorActionCompoundAction, ("Snap Mesh to Floor"));
+	for(tEntityWrapperList::const_iterator it = alstSubMeshes.begin(); it != alstSubMeshes.end(); ++it)
+	{
+		iEntityWrapper* pEnt = *it;
+		if(pEnt == NULL || pEnt->CanTranslate() == false) continue;
+		cVector3f vNewPos = pEnt->GetPosition() + cVector3f(0.0f, -vMin.y, 0.0f);
+		pComp->AddAction(pEnt->CreateSetPropertyActionVector3f(eObjVec3f_Position, vNewPos));
+	}
+	if(pComp->IsEmpty())
+	{
+		hplDelete(pComp);
+		return NULL;
+	}
+	return pComp;
+}
+
+static iEditorAction* CreateSubMeshesCenterXZAction(const tEntityWrapperList& alstSubMeshes)
+{
+	cVector3f vMin, vMax;
+	if(cEntityWrapperBodyShape::ComputeSubMeshesWorldBounds(alstSubMeshes, vMin, vMax) == false)
+		return NULL;
+	cVector3f vCenter = (vMin + vMax) * 0.5f;
+	if(fabsf(vCenter.x) < 1e-4f && fabsf(vCenter.z) < 1e-4f)
+		return NULL;
+
+	cEditorActionCompoundAction* pComp = hplNew(cEditorActionCompoundAction, ("Center Mesh X/Z"));
+	for(tEntityWrapperList::const_iterator it = alstSubMeshes.begin(); it != alstSubMeshes.end(); ++it)
+	{
+		iEntityWrapper* pEnt = *it;
+		if(pEnt == NULL || pEnt->CanTranslate() == false) continue;
+		cVector3f vNewPos = pEnt->GetPosition() - cVector3f(vCenter.x, 0.0f, vCenter.z);
+		pComp->AddAction(pEnt->CreateSetPropertyActionVector3f(eObjVec3f_Position, vNewPos));
+	}
+	if(pComp->IsEmpty())
+	{
+		hplDelete(pComp);
+		return NULL;
+	}
+	return pComp;
+}
+
+static iEditorAction* CreateSubMeshesRescaleHeightAction(const tEntityWrapperList& alstSubMeshes, float afTargetHeight)
+{
+	if(afTargetHeight < 0.01f)
+		return NULL;
+	cVector3f vMin, vMax;
+	if(cEntityWrapperBodyShape::ComputeSubMeshesWorldBounds(alstSubMeshes, vMin, vMax) == false)
+		return NULL;
+	float fCurH = vMax.y - vMin.y;
+	if(fCurH < 1e-4f)
+		return NULL;
+
+	float fRatio = afTargetHeight / fCurH;
+	if(fabsf(fRatio - 1.0f) < 1e-4f)
+		return NULL;
+
+	cVector3f vAnchor((vMin.x + vMax.x) * 0.5f, vMin.y, (vMin.z + vMax.z) * 0.5f);
+	cEditorActionCompoundAction* pComp = hplNew(cEditorActionCompoundAction, ("Rescale Mesh to Target Height"));
+	for(tEntityWrapperList::const_iterator it = alstSubMeshes.begin(); it != alstSubMeshes.end(); ++it)
+	{
+		iEntityWrapper* pEnt = *it;
+		if(pEnt == NULL || pEnt->CanTranslate() == false || pEnt->GetScaleType() == eScaleType_None) continue;
+		cVector3f vNewScale = pEnt->GetScale() * fRatio;
+		cVector3f vNewPos = vAnchor + (pEnt->GetPosition() - vAnchor) * fRatio;
+		pComp->AddAction(pEnt->CreateSetPropertyActionVector3f(eObjVec3f_Scale, vNewScale));
+		pComp->AddAction(pEnt->CreateSetPropertyActionVector3f(eObjVec3f_Position, vNewPos));
+	}
+	if(pComp->IsEmpty())
+	{
+		hplDelete(pComp);
+		return NULL;
+	}
+	return pComp;
+}
+
 //----------------------------------------------------------------------------
 
 //////////////////////////////////////////////////////////////////////////////
@@ -60,6 +145,12 @@ static eEditorBodyShape FitDropdownIndexToBodyShape(int alIdx)
 cEditorWindowEntityEditBoxSubMesh::cEditorWindowEntityEditBoxSubMesh(cEditorEditModeSelect* apEditMode,cEntityWrapperSubMesh* apObject) : cEditorWindowEntityEditBox(apEditMode,apObject)
 {
 	mpEntity = apObject;
+	mpBEditMaterial = NULL;
+	mpGMeshUtils = NULL;
+	mpBSnapFloor = NULL;
+	mpBCenterXZ = NULL;
+	mpInpTargetHeight = NULL;
+	mpBRescaleHeight = NULL;
 	mpGFitCollider = NULL;
 	mpInpFitShape = NULL;
 	mpInpFitAxis = NULL;
@@ -98,10 +189,55 @@ void cEditorWindowEntityEditBoxSubMesh::Create()
 
 	mpInpMaterial = CreateInputFile(vPos, _W("Material"), "", mpTabGeneral);
 	mpInpMaterial->SetBrowserType(eEditorResourceType_Material);
+	vPos.y += mpInpMaterial->GetSize().y + 6;
+
+	if(mpEditor && mpEditor->GetToolhubHost())
+	{
+		mpBEditMaterial = mpSet->CreateWidgetButton(cVector3f(10, vPos.y, 0.1f), cVector2f(164, 24), _W("Edit Material (.mat)"), mpTabGeneral);
+		mpBEditMaterial->SetDefaultFontSize(cVector2f(11.5f, 11.5f));
+		mpBEditMaterial->SetToolTip(_W("Open this submesh's material directly in the Material Editor tab"));
+		mpBEditMaterial->SetToolTipEnabled(true);
+		mpBEditMaterial->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+		vPos.y += 30;
+	}
+
+	////////////////////////////////////////
+	// Mesh & Pivot Utilities
+	vPos.y += 6;
+	mpGMeshUtils = mpSet->CreateWidgetGroup(cVector3f(6, vPos.y, 0.1f), cVector2f(172, 108), _W("Mesh & Pivot Tools"), mpTabGeneral);
+
+	mpBSnapFloor = mpSet->CreateWidgetButton(cVector3f(8, 16, 0.1f), cVector2f(76, 24), _W("Floor Y=0"), mpGMeshUtils);
+	mpBSnapFloor->SetDefaultFontSize(cVector2f(11.0f));
+	mpBSnapFloor->SetToolTip(_W("Move mesh vertically so its lowest vertex rests cleanly on Y = 0"));
+	mpBSnapFloor->SetToolTipEnabled(true);
+	mpBSnapFloor->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+
+	mpBCenterXZ = mpSet->CreateWidgetButton(cVector3f(88, 16, 0.1f), cVector2f(76, 24), _W("Center XZ"), mpGMeshUtils);
+	mpBCenterXZ->SetDefaultFontSize(cVector2f(11.0f));
+	mpBCenterXZ->SetToolTip(_W("Center mesh horizontally around world X = 0, Z = 0"));
+	mpBCenterXZ->SetToolTipEnabled(true);
+	mpBCenterXZ->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+
+	mpInpTargetHeight = CreateInputNumber(cVector3f(8, 48, 0.1f), _W("Target H (m)"), "", mpGMeshUtils, 76, 0.1f);
+	mpInpTargetHeight->SetLowerBound(true, 0.01f);
+	mpInpTargetHeight->SetValue(1.0f, false);
+
+	mpBRescaleHeight = mpSet->CreateWidgetButton(cVector3f(92, 66, 0.1f), cVector2f(72, 24), _W("Rescale"), mpGMeshUtils);
+	mpBRescaleHeight->SetDefaultFontSize(cVector2f(11.5f));
+	mpBRescaleHeight->SetToolTip(_W("Uniformly rescale this mesh so its height matches Target H (meters)"));
+	mpBRescaleHeight->SetToolTipEnabled(true);
+	mpBRescaleHeight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+
+	bool bCanMove = (mpEntity && mpEntity->CanTranslate());
+	bool bCanScale = (bCanMove && mpEntity->GetScaleType() != eScaleType_None);
+	mpBSnapFloor->SetEnabled(bCanMove);
+	mpBCenterXZ->SetEnabled(bCanMove);
+	mpBRescaleHeight->SetEnabled(bCanScale);
+	if(mpInpTargetHeight->GetHandle()) mpInpTargetHeight->GetHandle()->SetEnabled(bCanScale);
 
 	////////////////////////////////////////
 	// Fit Collider & Body Creation
-	vPos.y += mpInpMaterial->GetSize().y + 14;
+	vPos.y += 116;
 	mpGFitCollider = mpSet->CreateWidgetGroup(cVector3f(6, vPos.y, 0.1f), cVector2f(172, 178), _W("Fit Collider"), mpTabGeneral);
 
 	cVector3f vFitPos = cVector3f(8, 14, 0.1f);
@@ -163,11 +299,55 @@ bool cEditorWindowEntityEditBoxSubMesh::Button_OnPressed(iWidget* apWidget, cons
 	mlLastFitShapeIdx = mpInpFitShape->GetValue();
 	mlLastFitAxisIdx = mpInpFitAxis->GetValue();
 
+	if(apWidget == mpBEditMaterial)
+	{
+		if(mpEditor == NULL || mpEditor->GetToolhubHost() == NULL)
+			return true;
+
+		tWString sMatPath;
+		tString sMatFile = mpEntity->GetMaterialFile();
+		if(!sMatFile.empty())
+		{
+			tWString sW = cString::To16Char(cString::ReplaceCharTo(sMatFile, "\\", "/"));
+			if(cPlatform::FileExists(sW)) sMatPath = sW;
+			else sMatPath = mpEditor->GetEngine()->GetResources()->GetFileSearcher()->GetFilePath(sMatFile);
+			if(sMatPath.empty())
+				sMatPath = mpEditor->GetEngine()->GetResources()->GetFileSearcher()->GetFilePath(cString::GetFileName(sMatFile));
+		}
+
+		if(sMatPath.empty() && mpEntity->GetEngineEntity())
+		{
+			cSubMeshEntity* pSub = (cSubMeshEntity*)mpEntity->GetEngineEntity()->GetEntity();
+			if(pSub && pSub->GetMaterial() && !pSub->GetMaterial()->GetFullPath().empty())
+				sMatPath = pSub->GetMaterial()->GetFullPath();
+		}
+
+		if(!sMatPath.empty() && cPlatform::FileExists(sMatPath) &&
+		   cString::ToLowerCaseW(cString::GetFileExtW(sMatPath)) == _W("mat"))
+			mpEditor->GetToolhubHost()->OpenFileInToolhub(sMatPath);
+		else
+			mpEditor->ShowMessageBox(_W("Material Not Found"), _W("Could not locate a .mat file on disk for this submesh."), _W("OK"), _W(""), NULL, NULL);
+		return true;
+	}
+
 	tEntityWrapperList lstSubMeshes;
 	lstSubMeshes.push_back(mpEntity);
 
 	iEditorAction* pAction = NULL;
-	if(apWidget == mpBFitShape)
+	if(apWidget == mpBSnapFloor)
+	{
+		pAction = CreateSubMeshesSnapFloorAction(lstSubMeshes);
+	}
+	else if(apWidget == mpBCenterXZ)
+	{
+		pAction = CreateSubMeshesCenterXZAction(lstSubMeshes);
+	}
+	else if(apWidget == mpBRescaleHeight)
+	{
+		float fTargetH = mpInpTargetHeight ? mpInpTargetHeight->GetValue() : 1.0f;
+		pAction = CreateSubMeshesRescaleHeightAction(lstSubMeshes, fTargetH);
+	}
+	else if(apWidget == mpBFitShape)
 	{
 		pAction = cEntityWrapperBodyShape::CreateActionFitShapeToSubMeshes(pWorld, lstSubMeshes, shape, axis, false);
 	}
@@ -233,6 +413,11 @@ void cEditorWindowEntityEditBoxSubMesh::OnUpdate(float afTimeStep)
 cEditorWindowEntityEditBoxGroupSubMeshes::cEditorWindowEntityEditBoxGroupSubMeshes(cEditorEditModeSelect* apEditMode, const tEntityWrapperList& alstEntities)
 	: cEditorWindowEntityEditBoxGroup(apEditMode, alstEntities)
 {
+	mpGMeshUtils = NULL;
+	mpBSnapFloor = NULL;
+	mpBCenterXZ = NULL;
+	mpInpTargetHeight = NULL;
+	mpBRescaleHeight = NULL;
 	mpGFitCollider = NULL;
 	mpInpFitShape = NULL;
 	mpInpFitAxis = NULL;
@@ -250,8 +435,46 @@ cEditorWindowEntityEditBoxGroupSubMeshes::~cEditorWindowEntityEditBoxGroupSubMes
 
 void cEditorWindowEntityEditBoxGroupSubMeshes::Create()
 {
+	mpGMeshUtils = mpSet->CreateWidgetGroup(cVector3f(10, 14, 0.1f), cVector2f(180, 108), _W("Mesh & Pivot Tools"), mpBGFrame);
+
+	mpBSnapFloor = mpSet->CreateWidgetButton(cVector3f(10, 16, 0.1f), cVector2f(78, 24), _W("Floor Y=0"), mpGMeshUtils);
+	mpBSnapFloor->SetDefaultFontSize(cVector2f(11.0f));
+	mpBSnapFloor->SetToolTip(_W("Shift selected meshes together so their bottom rests on Y = 0"));
+	mpBSnapFloor->SetToolTipEnabled(true);
+	mpBSnapFloor->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+
+	mpBCenterXZ = mpSet->CreateWidgetButton(cVector3f(92, 16, 0.1f), cVector2f(78, 24), _W("Center XZ"), mpGMeshUtils);
+	mpBCenterXZ->SetDefaultFontSize(cVector2f(11.0f));
+	mpBCenterXZ->SetToolTip(_W("Center selected meshes horizontally around world X = 0, Z = 0"));
+	mpBCenterXZ->SetToolTipEnabled(true);
+	mpBCenterXZ->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+
+	mpInpTargetHeight = CreateInputNumber(cVector3f(10, 48, 0.1f), _W("Target H (m)"), "", mpGMeshUtils, 78, 0.1f);
+	mpInpTargetHeight->SetLowerBound(true, 0.01f);
+	mpInpTargetHeight->SetValue(1.0f, false);
+
+	mpBRescaleHeight = mpSet->CreateWidgetButton(cVector3f(96, 66, 0.1f), cVector2f(74, 24), _W("Rescale"), mpGMeshUtils);
+	mpBRescaleHeight->SetDefaultFontSize(cVector2f(11.5f));
+	mpBRescaleHeight->SetToolTip(_W("Uniformly rescale all selected meshes together to match Target H (meters)"));
+	mpBRescaleHeight->SetToolTipEnabled(true);
+	mpBRescaleHeight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
+
+	bool bAnyMove = false, bAnyScale = false;
+	for(tEntityWrapperList::const_iterator it = mlstEntities.begin(); it != mlstEntities.end(); ++it)
+	{
+		if(*it && (*it)->CanTranslate())
+		{
+			bAnyMove = true;
+			if((*it)->GetScaleType() != eScaleType_None) bAnyScale = true;
+		}
+	}
+	mpBSnapFloor->SetEnabled(bAnyMove);
+	mpBCenterXZ->SetEnabled(bAnyMove);
+	mpBRescaleHeight->SetEnabled(bAnyScale);
+	if(mpInpTargetHeight->GetHandle()) mpInpTargetHeight->GetHandle()->SetEnabled(bAnyScale);
+
 	tWString sTitle = _W("Fit Collider (") + cString::ToStringW((int)mlstEntities.size()) + _W(")");
-	mpGFitCollider = mpSet->CreateWidgetGroup(cVector3f(10, 16, 0.1f), cVector2f(180, 178), sTitle, mpBGFrame);
+	mpGFitCollider = mpSet->CreateWidgetGroup(cVector3f(10, 130, 0.1f), cVector2f(180, 178), sTitle, mpBGFrame);
 
 	cVector3f vFitPos = cVector3f(10, 14, 0.1f);
 	mpInpFitShape = CreateInputEnum(vFitPos, _W("Shape"), "", tWStringList(), mpGFitCollider, 160);
@@ -313,7 +536,20 @@ bool cEditorWindowEntityEditBoxGroupSubMeshes::Button_OnPressed(iWidget* apWidge
 	eShapeFitAxis axis = (eShapeFitAxis)cMath::Clamp(mpInpFitAxis->GetValue(), 0, (int)eShapeFitAxis_LastEnum - 1);
 
 	iEditorAction* pAction = NULL;
-	if(apWidget == mpBFitShape)
+	if(apWidget == mpBSnapFloor)
+	{
+		pAction = CreateSubMeshesSnapFloorAction(mlstEntities);
+	}
+	else if(apWidget == mpBCenterXZ)
+	{
+		pAction = CreateSubMeshesCenterXZAction(mlstEntities);
+	}
+	else if(apWidget == mpBRescaleHeight)
+	{
+		float fTargetH = mpInpTargetHeight ? mpInpTargetHeight->GetValue() : 1.0f;
+		pAction = CreateSubMeshesRescaleHeightAction(mlstEntities, fTargetH);
+	}
+	else if(apWidget == mpBFitShape)
 	{
 		pAction = cEntityWrapperBodyShape::CreateActionFitShapeToSubMeshes(pWorld, mlstEntities, shape, axis, false);
 	}

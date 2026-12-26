@@ -1,5 +1,35 @@
 # Changelog
 
+## HPL2_Toolhub V1.5 (`v1.5.0`) — Pro NLE Event Creator, Visual Node Studio, Model Editor Overhaul & Screen Overlays
+
+Major studio update transforming the **Event Creator** into a full-featured NLE cutscene editor, overhauling the **Model Editor** with smart hybrid auto-shapes, live 3D joint gizmos, and vanilla overwrite protection, upgrading the **Visual Node Scripter** with an interactive minimap, graph validator, and live debug tracing, and introducing a **Screen Overlays** system across both editors.
+
+### Event Creator — Pro NLE Timeline, Screen Overlays & Real-Hinge Doors
+- **Full NLE Timeline Toolkit** — Added **Named Cue Markers** (`M`, `[`/`]`, drag to move, double-click to rename, magnetic snapping), **Loop Region `In` / `Out` Brackets** (`I`/`O`), **Ripple Edit Mode** (`R`, shifts downstream unlocked clips on move/resize/delete), **Clip Linking** (`Ctrl+L`), **Track Lock** (`L` / `Alt+L`), **Track Solo** (`S` / `Alt+S`), **Draggable Track Heights**, **Track Renaming / Coloring / Subtrack Grouping**, **Time-Stretch Dialog** (`Ctrl+T`), and a persistent **Scare Snippets Library** (`Snip` tab + `Save Snip` / `Alt+P`).
+- **Upgraded Automation Curves & Circular Handles** — Added **AUTO** & **SNAP** pill switches, point copy/paste (`Ctrl+C`/`Ctrl+V`), deadzone click protection, **zero-subpixel time-anchored points** when extending/retracting clips, anti-aliased **circular ring-with-dot handles**, and extended automation curve support to Camera Dolly, LookAt, FOV, Roll, HeadMove, Shake, Fade, PostFX, Overlays, and Door Open/Close.
+- **Screen Overlays (`Ovl` Track) & 1-Click FC Asset Export** — Added **Black Bars (Letterbox)**, **Screen Mask / Vignette** (`DarkVignette`, `Keyhole`, `GasMask`, `Binoculars`, or **Custom `.png`/`.tga`/`.dds`**), **Blood / Claw / Slash Splatter `[Vanilla]`**, and **Screen / Memory Flash `[Vanilla]`** — all rendered live over the 3D preview monitor, plus a 1-click **`Export FC Overlay Assets (.tga + .cfg)`** generator for Full Conversions.
+- **5 Horror Gameplay Clips & Automation-Driven `Door Open / Close`** — Added `PlayerMotion` (speed/crouch with live 3D crouch drop), `PostFX`, `PropImpulse`, `MoveObject`, `EnemyPatrol`, and **`Door Open / Close`** (reads true `.ent` `<JointHinge>` pivots in Live 3D Preview and compiles a 25Hz local-force curve timer in `.hps`!).
+- **Live 3D Preview Polish** — Added 3D **Camera Path Spline & Waypoint Overlay**, top-down **`CAM PATH`** radar, smooth fading **Amnesia Subtitle Overlay**, and live bouncing **Stereo Master Audio Peak Meter** with peak hold directly on the Live 3D preview monitor, plus automatic `.lang` subtitle syncing and `Ctrl+S` saving.
+
+### Visual Node Scripter — Minimap, Graph Validator, Overlays & Live Debug Trace
+- **Right-Click & `Space` Fuzzy Context Search** — Right-click empty canvas, press `Space`/`Shift+A`, or drag off any pin to fuzzy-search & auto-wire nodes.
+- **Double-Click Wire Reroute & Auto-Arrange Graph** — Double-click any wire (or press `R`) to insert a Blueprint Reroute Dot; click **`Arrange`** (`Ctrl+Shift+L`) for automatic left-to-right column layout, plus horizontal/vertical alignment tools (`Alt+A`).
+- **Interactive Corner Minimap & Resizable Sticky Notes** — Click/drag corner Minimap (`M`) showing colored **Group Names**, nodes, error markers, and viewport camera box, plus draggable **Resizable Sticky Notes** (`+Note` / `N`).
+- **Live Graph Validator & `View in Raw` / `Debug Trace`** — On-canvas Red (`X`) & Amber (`!`) error/warning badges validating live Map Objects, Event Sequences, and disconnected chains (`F8` cycles issues), expanded chain preview with 1-click **`View in Raw`** jump & highlight, **`Debug`** trace toggle (`Alt+D`) injecting `AddDebugMessage(...)` at every node for live Amnesia Dev Mode tracing, **6 Screen Overlay `[OVL]` nodes**, and **`Slow Open / Close Door`**.
+
+### Model Editor — Hybrid Auto-Shape Fit, 3D Joint Gizmos, Model Doctor & Vanilla Protection
+- **Hybrid OBB + Voxel Auto-Shape Fit & Body Presets** — Dramatically improved automatic collision shape generation for angled/flat meshes, chairs, tables, and complex furniture, plus 1-click **Body Presets** (*SwingDoor, Heavy Box, Grab Prop, etc.*).
+- **Left Sidebar `ENTITY` Tools & Redesigned Editors** — Moved **Variables**, **Animations**, and new **Model Doctor** into the left sidebar with custom icons and modernized layouts; added **SubMesh `Edit Material (.mat)` + Pivot Tools** (`Floor Y=0`, `Center XZ`, `Target H Rescale`) and a Physics Test **Animation Event Timeline Scrubber**.
+- **3D Joint Limit Gizmos & Studio Joint / Sound Inspectors** — Bold 3D ribbon sweep arcs for Hinges and travel rails for Sliders, plus redesigned Joint & Sound inspectors with live 2D protractor/rail/cone visualizers, color-coded Min/Max sliders, and dual-handle 3D falloff range sliders.
+- **Vanilla Asset Overwrite Protection** — Modern warning modal (`Cancel`, `Overwrite Anyway`, `Save As Copy...`) preventing accidental overwrites of vanilla Amnesia models.
+
+### Core Fixes & Keybindings
+- **OS Window Close (`X`) Fixed** — Fixed SDL2 `SDL_WINDOWEVENT_CLOSE` and unfocused/paused engine wait-loop handling so clicking the standard top-right OS window `X` cleanly prompts and exits.
+- **54 Customizable Keybindings** — Expanded **Settings -> Keyboard Layout** with 11 new Event Creator shortcuts and 6 new Visual Node shortcuts (all rebindable and exportable/importable).
+- **UI & Font Polish** — Fixed `cWidgetTabFrame` phantom `< >` scroll arrows overlapping tabs globally, and replaced unsupported Unicode em-dash/bullet glyphs across all Toolhub status bars and inspectors.
+
+---
+
 ## HPL2_Toolhub V1.4.1 (`v1.4.1`) — Patch & QoL Update
 
 Small follow-up patch addressing early `v1.4.0` community feedback and polishing the Event Creator preview.

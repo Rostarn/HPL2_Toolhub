@@ -295,6 +295,9 @@ namespace hpl {
 		mbActive = true;
 		mbDrawMouse = true;
 		mfMouseZ =mfVirtualMaxZ;
+		mlAutoSystemCursor = (int)iLowLevelGraphics::eSystemCursor_Arrow;
+		mlOverrideSystemCursor = (int)iLowLevelGraphics::eSystemCursor_Arrow;
+		mbHasOverrideSystemCursor = false;
 
 		mbIs3D = false;
 		mbRendersBeforePostEffects = false;
@@ -489,6 +492,7 @@ namespace hpl {
 
 		mpFocusedWidget = NULL;
 		mpAttentionWidget = NULL;
+		mbHasOverrideSystemCursor = false;
 
 		mbDestroyingSet = false;
 
@@ -1328,6 +1332,7 @@ namespace hpl {
 		if(abCheckForValidity && IsValidWidget(apWidget)==false)
 			apWidget = NULL;
 
+		mbHasOverrideSystemCursor = false;
 		mpAttentionWidget = apWidget;
 		cGuiMessageData data = cGuiMessageData(mvMousePos, 0);
 
@@ -1397,6 +1402,19 @@ namespace hpl {
 	void cGuiSet::SetCurrentPointer(cGuiGfxElement *apGfx)
 	{
 		mpGfxCurrentPointer = apGfx;
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cGuiSet::SetSystemCursorOverride(int alCursor)
+	{
+		mlOverrideSystemCursor = alCursor;
+		mbHasOverrideSystemCursor = true;
+	}
+
+	void cGuiSet::ClearSystemCursorOverride()
+	{
+		mbHasOverrideSystemCursor = false;
 	}
 
 	//-----------------------------------------------------------------------
@@ -1785,6 +1803,8 @@ namespace hpl {
 		bool bToolTipWidgetSet = false;
 		bool bToolTipWidgetLeft = false;
 		iWidget* pWidgetUnderMouse=NULL;
+		mlAutoSystemCursor = (int)iLowLevelGraphics::eSystemCursor_Arrow;
+		mbHasOverrideSystemCursor = false;
 
 		///////////////////////////
 		// Widgets should be sorted by z value, so the first check must be the widget that is right under the mouse
@@ -1856,11 +1876,25 @@ namespace hpl {
 							if(pWidget->IsEnabled())
 							{
 								if(mpGfxCurrentPointer != pWidget->GetPointerGfx())
-									SetCurrentPointer(pWidget->GetPointerGfx());							
+									SetCurrentPointer(pWidget->GetPointerGfx());
+								if(mpSkin && pWidget->GetPointerGfx() == mpSkin->GetGfx(eGuiSkinGfx_PointerText))
+									mlAutoSystemCursor = (int)iLowLevelGraphics::eSystemCursor_IBeam;
+								else
+								{
+									eWidgetType wType = pWidget->GetType();
+									if(wType == eWidgetType_Button || wType == eWidgetType_CheckBox ||
+									   wType == eWidgetType_ComboBox || wType == eWidgetType_TabLabel ||
+									   wType == eWidgetType_Slider || wType == eWidgetType_MenuItem ||
+									   (wType == eWidgetType_TextBox && pWidget->GetParent() && pWidget->GetParent()->GetType() == eWidgetType_ComboBox))
+										mlAutoSystemCursor = (int)iLowLevelGraphics::eSystemCursor_Hand;
+									else
+										mlAutoSystemCursor = (int)iLowLevelGraphics::eSystemCursor_Arrow;
+								}
 							}
 							else
 							{
 								SetCurrentPointer(mpSkin->GetGfx(eGuiSkinGfx_PointerNormal));
+								mlAutoSystemCursor = (int)iLowLevelGraphics::eSystemCursor_Arrow;
 							}
 							bPointerSet = true;
 						}
@@ -2460,9 +2494,9 @@ namespace hpl {
 			bool bUseHardwareCursor = false;
 			if(mpSkin && mpSkin->IsModernDarkTheme() && mpGraphics && mpGraphics->GetLowLevel())
 			{
-				cGuiGfxElement* pNormalPtr = mpSkin->GetGfx(eGuiSkinGfx_PointerNormal);
-				if(mpGfxCurrentPointer == pNormalPtr)
-					bUseHardwareCursor = true;
+				bUseHardwareCursor = true;
+				int lCursor = mbHasOverrideSystemCursor ? mlOverrideSystemCursor : mlAutoSystemCursor;
+				mpGraphics->GetLowLevel()->SetSystemCursor((iLowLevelGraphics::eSystemCursor)lCursor);
 			}
 
 			if(mpGraphics && mpGraphics->GetLowLevel())

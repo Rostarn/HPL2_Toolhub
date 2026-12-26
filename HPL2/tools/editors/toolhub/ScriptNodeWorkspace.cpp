@@ -73,8 +73,73 @@ namespace
 		eInspAct_SelectGrpNodes = 1006,
 		eInspAct_UngroupKeep   = 1007,
 		eInspAct_DeleteGrpAll  = 1008,
-		eInspAct_LocateInMap   = 1009
+		eInspAct_LocateInMap   = 1009,
+		eInspAct_AlignTop      = 1010,
+		eInspAct_AutoLayout    = 1011
 	};
+
+	static int ScoreFuzzyMatch(const tString& asQuery, const tString& asTitle, const tString& asTypeId, const tString& asDesc)
+	{
+		if(asQuery.empty()) return 100;
+		tString sT = cString::ToLowerCase(asTitle);
+		tString sId = cString::ToLowerCase(asTypeId);
+		tString sD = cString::ToLowerCase(asDesc);
+		tString sAll = sT + " " + sId + " " + sD;
+
+		// Multi-word token match (e.g. "door unl" matches "Lock / Unlock SwingDoor")
+		std::vector<tString> vTokens;
+		size_t pos = 0;
+		while(pos < asQuery.size())
+		{
+			while(pos < asQuery.size() && asQuery[pos] == ' ') ++pos;
+			if(pos >= asQuery.size()) break;
+			size_t end = asQuery.find(' ', pos);
+			if(end == tString::npos) end = asQuery.size();
+			vTokens.push_back(asQuery.substr(pos, end - pos));
+			pos = end;
+		}
+		if(vTokens.empty()) return 100;
+
+		int lScore = 0;
+		bool bAllSub = true;
+		for(size_t ti = 0; ti < vTokens.size(); ++ti)
+		{
+			const tString& tok = vTokens[ti];
+			size_t fT = sT.find(tok);
+			if(fT == 0) lScore += 120;
+			else if(fT != tString::npos) lScore += (fT > 0 && sT[fT - 1] == ' ') ? 95 : 70;
+			else if(sId.find(tok) != tString::npos) lScore += 55;
+			else if(sD.find(tok) != tString::npos) lScore += 28;
+			else
+			{
+				bAllSub = false;
+				break;
+			}
+		}
+		if(bAllSub) return lScore;
+
+		// Fallback: fuzzy ordered subsequence across title + typeId
+		tString sCompact = sT + " " + sId;
+		size_t qi = 0;
+		int lConsec = 0;
+		int lFuz = 0;
+		for(size_t si = 0; si < sCompact.size() && qi < asQuery.size(); ++si)
+		{
+			if(asQuery[qi] == ' ') { ++qi; --si; continue; }
+			if(sCompact[si] == asQuery[qi])
+			{
+				++lConsec;
+				lFuz += 6 + lConsec * 3;
+				++qi;
+			}
+			else
+			{
+				lConsec = 0;
+			}
+		}
+		while(qi < asQuery.size() && asQuery[qi] == ' ') ++qi;
+		return (qi >= asQuery.size()) ? lFuz : 0;
+	}
 
 	static const char* GetCategoryShortTag(eScriptNodeCategory aCat)
 	{
@@ -86,6 +151,7 @@ namespace
 		case eScriptNodeCat_MessagesQuests:  return "[MSG] ";
 		case eScriptNodeCat_FlowLogic:       return "[FLW] ";
 		case eScriptNodeCat_Enemies:         return "[AI]  ";
+		case eScriptNodeCat_Overlays:        return "[OVL] ";
 		default:                             return "";
 		}
 	}
@@ -177,6 +243,17 @@ cScriptNodeWorkspace::cScriptNodeWorkspace(cScriptEditorWindow* apOwner, iEditor
 	mlDragGroupId = -1;
 	mvDragGroupOrigin = 0;
 
+	mbResizingSticky = false;
+	mlResizeStickyNodeId = -1;
+	mvResizeStickyOrigSz = 0;
+
+	mbShowMinimap = true;
+	mbDraggingMinimap = false;
+	mlErrorCount = 0;
+	mlWarningCount = 0;
+	mlIssueCycleIdx = -1;
+	mfToastTimer = 0.0f;
+
 	mbBoxSelecting = false;
 	mbBoxAdditive = false;
 	mvBoxStartWorld = 0;
@@ -238,6 +315,11 @@ cScriptNodeWorkspace::cScriptNodeWorkspace(cScriptEditorWindow* apOwner, iEditor
 	mpBtnDupNode = NULL;
 	mpBtnDelNode = NULL;
 	mpBtnClearCanvas = NULL;
+	mpBtnAutoLayout = NULL;
+	mpBtnAddNote = NULL;
+	mpBtnMinimap = NULL;
+	mpBtnDebugTrace = NULL;
+	mpBtnIssues = NULL;
 	mpLblCanvasHint = NULL;
 	mpCanvasFrame = NULL;
 
@@ -248,6 +330,8 @@ cScriptNodeWorkspace::cScriptNodeWorkspace(cScriptEditorWindow* apOwner, iEditor
 	mpInspScrollFrame = NULL;
 	mpBtnUnlinkNode = NULL;
 	mpInspPreviewFrame = NULL;
+	mpLblInspPreviewHdr = NULL;
+	mpBtnViewRawCode = NULL;
 	mpLblInspPreview = NULL;
 
 	mbQuickAddOpen = false;
@@ -275,11 +359,22 @@ void cScriptNodeWorkspace::Update(float afTimeStep)
 	if(!mvPendingDestroyWidgets.empty())
 		FlushPendingDestroyWidgets();
 
+	if(mfToastTimer > 0.0f)
+	{
+		mfToastTimer -= afTimeStep;
+		if(mfToastTimer < 0.0f) mfToastTimer = 0.0f;
+	}
+
 	// Auto-dismiss Quick-Add popup if user clicked outside onto palette, toolbar, or inspector
 	if(mbQuickAddOpen && mpSet)
 	{
 		iWidget* pFoc = mpSet->GetFocusedWidget();
-		if(pFoc != mpQuickAddSearch && pFoc != mpQuickAddList && pFoc != mpQuickAddFrame)
+		bool bInsideQuickAdd = false;
+		for(iWidget* pW = pFoc; pW != NULL; pW = pW->GetParent())
+		{
+			if(pW == mpQuickAddFrame) { bInsideQuickAdd = true; break; }
+		}
+		if(!bInsideQuickAdd)
 			CloseQuickAddPopup(false);
 	}
 }
@@ -300,6 +395,8 @@ void cScriptNodeWorkspace::SetOnGraphModifiedCallback(void* apObj, tGuiCallbackF
 
 void cScriptNodeWorkspace::NotifyGraphModified()
 {
+	ValidateGraph();
+	SyncToolbarBadges();
 	if(mpModCallbackObj && mpModCallback)
 		mpModCallback(mpModCallbackObj, mpRootFrame, cGuiMessageData());
 }
@@ -317,6 +414,9 @@ void cScriptNodeWorkspace::Undo()
 	if(mvUndoStack.empty()) return;
 	mbDraggingNode = false;
 	mbDraggingGroup = false;
+	mbResizingSticky = false;
+	mlResizeStickyNodeId = -1;
+	mbDraggingMinimap = false;
 	mbWiring = false;
 	mbBoxSelecting = false;
 	mbPanning = false;
@@ -347,6 +447,9 @@ void cScriptNodeWorkspace::Redo()
 	if(mvRedoStack.empty()) return;
 	mbDraggingNode = false;
 	mbDraggingGroup = false;
+	mbResizingSticky = false;
+	mlResizeStickyNodeId = -1;
+	mbDraggingMinimap = false;
 	mbWiring = false;
 	mbBoxSelecting = false;
 	mbPanning = false;
@@ -550,55 +653,94 @@ void cScriptNodeWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont,
 	mpCenterBar = mpSet->CreateWidgetFrame(cVector3f(kLeftW, 0, 2.0f), cVector2f(400, kCenterBarH), false, mpRootFrame);
 	mpCenterBar->SetDrawBackground(true);
 
-	float fBX = 8.0f;
-	mpBtnFitView = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(68.0f, 24.0f), _W("Fit"), mpCenterBar);
+	float fBX = 6.0f;
+	mpBtnFitView = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(54.0f, 24.0f), _W("Fit"), mpCenterBar);
 	SetIcon(mpBtnFitView, "ui_node_fit");
 	mpBtnFitView->SetToolTip(_W("Fit entire graph in view (F)"));
 	mpBtnFitView->SetToolTipEnabled(true);
 	mpBtnFitView->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFitView_Pressed));
-	fBX += 72.0f;
+	fBX += 57.0f;
 
-	mpBtnResetZoom = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(46.0f, 24.0f), _W("100%"), mpCenterBar);
+	mpBtnResetZoom = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(42.0f, 24.0f), _W("100%"), mpCenterBar);
 	mpBtnResetZoom->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnResetZoom_Pressed));
-	fBX += 52.0f;
+	fBX += 46.0f;
 
-	mpBtnGroupNodes = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(70.0f, 24.0f), _W("Group"), mpCenterBar);
+	mpBtnAutoLayout = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(64.0f, 24.0f), _W("Arrange"), mpCenterBar);
+	mpBtnAutoLayout->SetToolTip(_W("Auto-arrange graph into clean left-to-right columns (Ctrl+Shift+L)"));
+	mpBtnAutoLayout->SetToolTipEnabled(true);
+	mpBtnAutoLayout->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAutoLayout_Pressed));
+	fBX += 67.0f;
+
+	mpBtnGroupNodes = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(62.0f, 24.0f), _W("Group"), mpCenterBar);
 	SetIcon(mpBtnGroupNodes, "ui_node_group");
 	mpBtnGroupNodes->SetToolTip(_W("Wrap selected nodes in a renameable Frame (Ctrl+G)"));
 	mpBtnGroupNodes->SetToolTipEnabled(true);
 	mpBtnGroupNodes->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnGroupNodes_Pressed));
-	fBX += 74.0f;
+	fBX += 65.0f;
 
-	mpBtnUngroup = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(80.0f, 24.0f), _W("Ungroup"), mpCenterBar);
+	mpBtnUngroup = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(68.0f, 24.0f), _W("Ungrp"), mpCenterBar);
 	SetIcon(mpBtnUngroup, "ui_node_ungroup");
 	mpBtnUngroup->SetToolTip(_W("Remove group frame while keeping nodes (Ctrl+Shift+G)"));
 	mpBtnUngroup->SetToolTipEnabled(true);
 	mpBtnUngroup->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnUngroup_Pressed));
-	fBX += 84.0f;
+	fBX += 71.0f;
 
-	mpBtnDupNode = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(78.0f, 24.0f), _W("Duplicate"), mpCenterBar);
+	mpBtnAddNote = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(54.0f, 24.0f), _W("+Note"), mpCenterBar);
+	mpBtnAddNote->SetToolTip(_W("Add a resizable Sticky Comment Note (N)"));
+	mpBtnAddNote->SetToolTipEnabled(true);
+	mpBtnAddNote->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddNote_Pressed));
+	fBX += 57.0f;
+
+	mpBtnDupNode = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(52.0f, 24.0f), _W("Dup"), mpCenterBar);
 	SetIcon(mpBtnDupNode, "ui_copy");
+	mpBtnDupNode->SetToolTip(_W("Duplicate selection (Ctrl+D)"));
+	mpBtnDupNode->SetToolTipEnabled(true);
 	mpBtnDupNode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDupNode_Pressed));
-	fBX += 82.0f;
+	fBX += 55.0f;
 
-	mpBtnDelNode = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(68.0f, 24.0f), _W("Delete"), mpCenterBar);
+	mpBtnDelNode = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(48.0f, 24.0f), _W("Del"), mpCenterBar);
 	SetIcon(mpBtnDelNode, "ui_trash");
+	mpBtnDelNode->SetToolTip(_W("Delete selection (Del)"));
+	mpBtnDelNode->SetToolTipEnabled(true);
 	mpBtnDelNode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDelNode_Pressed));
-	fBX += 72.0f;
+	fBX += 51.0f;
 
-	mpBtnClearCanvas = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(56.0f, 24.0f), _W("Clear"), mpCenterBar);
+	mpBtnClearCanvas = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(48.0f, 24.0f), _W("Clear"), mpCenterBar);
 	mpBtnClearCanvas->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnClearCanvas_Pressed));
-	fBX += 64.0f;
+	fBX += 53.0f;
 
-	mpLblCanvasHint = mpSet->CreateWidgetLabel(cVector3f(fBX, 7.0f, 1.0f), cVector2f(240.0f, 16.0f),
-		_W("Shift+A: Quick Add | MMB: Pan | LMB: Box Select | Ctrl+G: Group | Shift+RMB Wire: Reroute"), mpCenterBar);
-	mpLblCanvasHint->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
+	mpBtnMinimap = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(46.0f, 24.0f), _W("Map"), mpCenterBar);
+	mpBtnMinimap->SetToggleable(true);
+	mpBtnMinimap->SetPressed(mbShowMinimap, false);
+	mpBtnMinimap->SetToolTip(_W("Toggle Corner Minimap (M)"));
+	mpBtnMinimap->SetToolTipEnabled(true);
+	mpBtnMinimap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnMinimap_Pressed));
+	fBX += 49.0f;
+
+	mpBtnDebugTrace = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(54.0f, 24.0f), _W("Debug"), mpCenterBar);
+	mpBtnDebugTrace->SetToggleable(true);
+	mpBtnDebugTrace->SetPressed(false, false);
+	mpBtnDebugTrace->SetToolTip(_W("Debug Trace Mode: auto-inject AddDebugMessage() at every node for live Dev Mode tracing (Alt+D)"));
+	mpBtnDebugTrace->SetToolTipEnabled(true);
+	mpBtnDebugTrace->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDebugTrace_Pressed));
+	fBX += 57.0f;
+
+	mpBtnIssues = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(84.0f, 24.0f), _W("OK: 0"), mpCenterBar);
+	mpBtnIssues->SetToolTip(_W("Graph Validator: click or press F8 to jump to next Error/Warning"));
+	mpBtnIssues->SetToolTipEnabled(true);
+	mpBtnIssues->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnIssues_Pressed));
+	fBX += 90.0f;
+
+	mpLblCanvasHint = mpSet->CreateWidgetLabel(cVector3f(fBX, 7.0f, 1.0f), cVector2f(220.0f, 16.0f),
+		_W("RMB / Space: Quick Add | Dbl-Click Wire: Reroute | MMB: Pan"), mpCenterBar);
+	mpLblCanvasHint->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
 
 	mpCanvasFrame = mpSet->CreateWidgetFrame(cVector3f(kLeftW, kCenterBarH, 1.0f), cVector2f(400, 500), false, mpRootFrame);
 	mpCanvasFrame->SetDrawBackground(true);
 	mpCanvasFrame->SetClipActive(true);
 	mpCanvasFrame->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(Canvas_OnDraw));
 	mpCanvasFrame->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(Canvas_MouseDown));
+	mpCanvasFrame->AddCallback(eGuiMessage_MouseDoubleClick, this, kGuiCallback(Canvas_MouseDoubleClick));
 	mpCanvasFrame->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(Canvas_MouseMove));
 	mpCanvasFrame->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(Canvas_MouseUp));
 	mpCanvasFrame->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(Canvas_KeyPress));
@@ -628,12 +770,20 @@ void cScriptNodeWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont,
 	mpBtnUnlinkNode->SetVisible(false);
 	mpBtnUnlinkNode->SetEnabled(false);
 
-	mpInspPreviewFrame = mpSet->CreateWidgetFrame(cVector3f(10.0f, 0, 1.0f), cVector2f(kRightW - 20.0f, 74.0f), true, mpRightFrame);
+	mpInspPreviewFrame = mpSet->CreateWidgetFrame(cVector3f(10.0f, 0, 1.0f), cVector2f(kRightW - 20.0f, 128.0f), true, mpRightFrame);
 	mpInspPreviewFrame->SetDrawBackground(true);
 
-	mpLblInspPreview = mpSet->CreateWidgetLabel(cVector3f(6.0f, 6.0f, 1.0f), cVector2f(kRightW - 32.0f, 62.0f), _W("// Generated HPS preview"), mpInspPreviewFrame);
+	mpLblInspPreviewHdr = mpSet->CreateWidgetLabel(cVector3f(6.0f, 4.0f, 1.0f), cVector2f(130.0f, 16.0f), _W("GENERATED HPS"), mpInspPreviewFrame);
+	mpLblInspPreviewHdr->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+
+	mpBtnViewRawCode = mpSet->CreateWidgetButton(cVector3f(kRightW - 114.0f, 2.0f, 1.0f), cVector2f(88.0f, 19.0f), _W("View in Raw"), mpInspPreviewFrame);
+	mpBtnViewRawCode->SetToolTip(_W("Switch to Raw HPS tab and highlight this node's generated AngelScript"));
+	mpBtnViewRawCode->SetToolTipEnabled(true);
+	mpBtnViewRawCode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnViewRawCode_Pressed));
+
+	mpLblInspPreview = mpSet->CreateWidgetLabel(cVector3f(6.0f, 24.0f, 1.0f), cVector2f(kRightW - 32.0f, 98.0f), _W("// Generated HPS preview"), mpInspPreviewFrame);
 	mpLblInspPreview->SetWordWrap(true);
-	mpLblInspPreview->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
+	mpLblInspPreview->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
 	if(mpCodeFont) mpLblInspPreview->SetDefaultFontType(mpCodeFont);
 
 	// ================================================================
@@ -739,8 +889,8 @@ void cScriptNodeWorkspace::SetBounds(const cVector3f& avPos, const cVector2f& av
 	// Center canvas
 	mpCenterBar->SetPosition(cVector3f(fLeftW, 0, 2.0f));
 	mpCenterBar->SetSize(cVector2f(fCenterW, kCenterBarH));
-	float fHintX = mpBtnClearCanvas->GetLocalPosition().x + mpBtnClearCanvas->GetSize().x + 10.0f;
-	if(fCenterW - fHintX > 80.0f)
+	float fHintX = mpBtnIssues ? (mpBtnIssues->GetLocalPosition().x + mpBtnIssues->GetSize().x + 8.0f) : 600.0f;
+	if(fCenterW - fHintX > 100.0f)
 	{
 		mpLblCanvasHint->SetVisible(true);
 		mpLblCanvasHint->SetPosition(cVector3f(fHintX, 7.0f, 1.0f));
@@ -763,7 +913,7 @@ void cScriptNodeWorkspace::SetBounds(const cVector3f& avPos, const cVector2f& av
 	mpLblInspHeader->SetSize(cVector2f(fRInnerW, 18.0f));
 	mpLblInspDesc->SetSize(cVector2f(fRInnerW, 40.0f));
 
-	float fPrevH = 74.0f;
+	float fPrevH = 128.0f;
 	float fScrollH = cMath::Max(60.0f, fH - 72.0f - fPrevH - 44.0f);
 	mpInspScrollFrame->SetSize(cVector2f(fRightW - 12.0f, fScrollH));
 
@@ -772,7 +922,9 @@ void cScriptNodeWorkspace::SetBounds(const cVector3f& avPos, const cVector2f& av
 
 	mpInspPreviewFrame->SetPosition(cVector3f(10.0f, fH - fPrevH - 8.0f, 1.0f));
 	mpInspPreviewFrame->SetSize(cVector2f(fRInnerW, fPrevH));
-	mpLblInspPreview->SetSize(cVector2f(fRInnerW - 12.0f, fPrevH - 12.0f));
+	if(mpBtnViewRawCode)
+		mpBtnViewRawCode->SetPosition(cVector3f(cMath::Max(100.0f, fRInnerW - 92.0f), 2.0f, 1.0f));
+	mpLblInspPreview->SetSize(cVector2f(fRInnerW - 12.0f, fPrevH - 28.0f));
 }
 
 void cScriptNodeWorkspace::SetVisible(bool abVisible)
@@ -790,6 +942,9 @@ void cScriptNodeWorkspace::SetVisible(bool abVisible)
 			mpSet->SetAttentionWidget(NULL);
 		mbDraggingNode = false;
 		mbDraggingGroup = false;
+		mbResizingSticky = false;
+		mlResizeStickyNodeId = -1;
+		mbDraggingMinimap = false;
 		mbBoxSelecting = false;
 		mbPanning = false;
 		mbWiring = false;
@@ -823,6 +978,7 @@ void cScriptNodeWorkspace::ApplyTheme()
 	if(mpQuickAddFrame)    mpQuickAddFrame->SetBackGroundColor(pal.mCardSurface);
 	if(mpQuickAddTitle)    mpQuickAddTitle->SetDefaultFontColor(pal.mAccent);
 	if(mpInspPreviewFrame) mpInspPreviewFrame->SetBackGroundColor(pal.mCodeBG);
+	if(mpLblInspPreviewHdr) mpLblInspPreviewHdr->SetDefaultFontColor(pal.mAccent);
 	if(mpLblInspPreview)
 	{
 		float fLum = pal.mCodeBG.r * 0.299f + pal.mCodeBG.g * 0.587f + pal.mCodeBG.b * 0.114f;
@@ -854,7 +1010,11 @@ cVector2f cScriptNodeWorkspace::GetNodeSizeWorld(const cScriptNode& aNode) const
 	if(aNode.msTypeId == "Reroute")
 		return cVector2f(28.0f, 28.0f);
 	if(aNode.msTypeId == "StickyNote")
-		return cVector2f(236.0f, 128.0f);
+	{
+		float fW = (aNode.mfCustomW > 10.0f) ? cMath::Clamp(aNode.mfCustomW, 170.0f, 640.0f) : 236.0f;
+		float fH = (aNode.mfCustomH > 10.0f) ? cMath::Clamp(aNode.mfCustomH, 92.0f, 480.0f) : 128.0f;
+		return cVector2f(fW, fH);
+	}
 
 	const cScriptNodeDef* pDef = cScriptNodeGraph::FindNodeDef(aNode.msTypeId);
 	int lPins = pDef ? (int)pDef->mvOutPinLabels.size() : 1;
@@ -1078,6 +1238,702 @@ void cScriptNodeWorkspace::AlignSelectedNodes(bool abStackVertically)
 
 	FitAllGroupBounds();
 	NotifyGraphModified();
+}
+
+void cScriptNodeWorkspace::AlignSelectedNodesTop()
+{
+	if(msetSelectedNodeIds.size() < 2) return;
+	PushUndo();
+
+	std::vector<cScriptNode*> vSel;
+	float fMinX = 1e9f, fMinY = 1e9f;
+	for(std::set<int>::const_iterator it = msetSelectedNodeIds.begin(); it != msetSelectedNodeIds.end(); ++it)
+	{
+		if(cScriptNode* pN = mGraph.FindNode(*it))
+		{
+			vSel.push_back(pN);
+			if(pN->mfX < fMinX) fMinX = pN->mfX;
+			if(pN->mfY < fMinY) fMinY = pN->mfY;
+		}
+	}
+	if(vSel.size() < 2) return;
+
+	std::sort(vSel.begin(), vSel.end(), [](const cScriptNode* a, const cScriptNode* b)
+	{
+		if(a->mfX != b->mfX) return a->mfX < b->mfX;
+		return a->mfY < b->mfY;
+	});
+
+	float fSnapY = floorf(fMinY / 10.0f + 0.5f) * 10.0f;
+	float fCurX = floorf(fMinX / 10.0f + 0.5f) * 10.0f;
+	for(size_t i = 0; i < vSel.size(); ++i)
+	{
+		vSel[i]->mfY = fSnapY;
+		vSel[i]->mfX = fCurX;
+		fCurX += floorf((GetNodeSizeWorld(*vSel[i]).x + 44.0f) / 10.0f + 0.5f) * 10.0f;
+	}
+
+	FitAllGroupBounds();
+	NotifyGraphModified();
+	ShowToast("Aligned & distributed selection horizontally");
+}
+
+void cScriptNodeWorkspace::AutoArrangeGraph()
+{
+	std::vector<cScriptNode>& vNodes = mGraph.GetNodes();
+	if(vNodes.empty()) return;
+
+	// Separate Sticky Notes from logic nodes
+	bool bHasLogicNodes = false;
+	for(size_t i = 0; i < vNodes.size(); ++i)
+		if(vNodes[i].msTypeId != "StickyNote") { bHasLogicNodes = true; break; }
+	if(!bHasLogicNodes) return;
+
+	PushUndo();
+
+	std::vector<int> vRoots;
+	std::set<int> setHasIncoming;
+	const std::vector<cScriptNodeLink>& vLinks = mGraph.GetLinks();
+	for(size_t i = 0; i < vLinks.size(); ++i)
+		setHasIncoming.insert(vLinks[i].mlToNodeId);
+
+	for(size_t i = 0; i < vNodes.size(); ++i)
+	{
+		if(vNodes[i].msTypeId == "StickyNote") continue;
+		const cScriptNodeDef* pDef = cScriptNodeGraph::FindNodeDef(vNodes[i].msTypeId);
+		if((pDef && pDef->mbIsEvent) || setHasIncoming.count(vNodes[i].mlId) == 0)
+			vRoots.push_back(vNodes[i].mlId);
+	}
+
+	// Sort roots top-to-bottom by their existing Y so relative story flow is preserved
+	std::sort(vRoots.begin(), vRoots.end(), [this](int a, int b)
+	{
+		const cScriptNode* pA = mGraph.FindNode(a);
+		const cScriptNode* pB = mGraph.FindNode(b);
+		if(pA == NULL || pB == NULL) return a < b;
+		if(cMath::Abs(pA->mfY - pB->mfY) > 10.0f) return pA->mfY < pB->mfY;
+		return pA->mfX < pB->mfX;
+	});
+
+	std::set<int> setPlaced;
+	float fCompTopY = 40.0f;
+	const float fColStepX = 268.0f;
+	const float fRowGapY = 26.0f;
+	const float fCompGapY = 88.0f;
+
+	auto LayoutFromRoot = [&](int alRootId)
+	{
+		if(setPlaced.count(alRootId) > 0) return;
+
+		// BFS discovery + longest-path column relaxation (capped to prevent cycle runaway)
+		std::map<int, int> mapCol;
+		std::vector<int> vCompNodes;
+		vCompNodes.push_back(alRootId);
+		mapCol[alRootId] = 0;
+		setPlaced.insert(alRootId);
+
+		size_t qHead = 0;
+		while(qHead < vCompNodes.size())
+		{
+			int lCur = vCompNodes[qHead++];
+			int lCol = mapCol[lCur];
+			const cScriptNode* pCur = mGraph.FindNode(lCur);
+			const cScriptNodeDef* pDef = pCur ? cScriptNodeGraph::FindNodeDef(pCur->msTypeId) : NULL;
+			int lPins = pDef ? (int)pDef->mvOutPinLabels.size() : 1;
+			for(int p = 0; p < lPins; ++p)
+			{
+				std::vector<int> vNext = mGraph.GetTargetNodesForPin(lCur, p);
+				for(size_t k = 0; k < vNext.size(); ++k)
+				{
+					int lTid = vNext[k];
+					if(setPlaced.count(lTid) == 0)
+					{
+						setPlaced.insert(lTid);
+						mapCol[lTid] = lCol + 1;
+						vCompNodes.push_back(lTid);
+					}
+				}
+			}
+		}
+
+		// Relax column indices for diamond/join graphs (longest path, bounded by component size)
+		int lMaxIter = (int)vCompNodes.size();
+		for(int iter = 0; iter < lMaxIter; ++iter)
+		{
+			bool bChanged = false;
+			for(size_t i = 0; i < vLinks.size(); ++i)
+			{
+				std::map<int, int>::iterator itF = mapCol.find(vLinks[i].mlFromNodeId);
+				std::map<int, int>::iterator itT = mapCol.find(vLinks[i].mlToNodeId);
+				if(itF != mapCol.end() && itT != mapCol.end())
+				{
+					if(itF->second + 1 > itT->second && itF->second + 1 < lMaxIter)
+					{
+						itT->second = itF->second + 1;
+						bChanged = true;
+					}
+				}
+			}
+			if(!bChanged) break;
+		}
+
+		int lMaxCol = 0;
+		for(size_t i = 0; i < vCompNodes.size(); ++i)
+			if(mapCol[vCompNodes[i]] > lMaxCol) lMaxCol = mapCol[vCompNodes[i]];
+
+		// Group nodes by column and lay out cleanly left-to-right
+		std::vector<std::vector<int> > vvCols((size_t)lMaxCol + 1);
+		for(size_t i = 0; i < vCompNodes.size(); ++i)
+			vvCols[(size_t)mapCol[vCompNodes[i]]].push_back(vCompNodes[i]);
+
+		float fCompMaxBottom = fCompTopY + 90.0f;
+		for(int c = 0; c <= lMaxCol; ++c)
+		{
+			float fCurY = fCompTopY;
+			for(size_t r = 0; r < vvCols[c].size(); ++r)
+			{
+				cScriptNode* pN = mGraph.FindNode(vvCols[c][r]);
+				if(pN == NULL) continue;
+				cVector2f vSz = GetNodeSizeWorld(*pN);
+				float fNodeX = 40.0f + c * fColStepX;
+				if(pN->msTypeId == "Reroute")
+					fNodeX += (kNodeW - vSz.x) * 0.5f;
+				pN->mfX = floorf(fNodeX / 10.0f + 0.5f) * 10.0f;
+				pN->mfY = floorf(fCurY / 10.0f + 0.5f) * 10.0f;
+				fCurY += floorf((vSz.y + fRowGapY) / 10.0f + 0.5f) * 10.0f;
+				if(fCurY > fCompMaxBottom) fCompMaxBottom = fCurY;
+			}
+		}
+		fCompTopY = floorf((fCompMaxBottom + fCompGapY) / 10.0f + 0.5f) * 10.0f;
+	};
+
+	for(size_t i = 0; i < vRoots.size(); ++i)
+		LayoutFromRoot(vRoots[i]);
+
+	// Any cycle-only nodes not reached from a root
+	for(size_t i = 0; i < vNodes.size(); ++i)
+	{
+		if(vNodes[i].msTypeId == "StickyNote") continue;
+		if(setPlaced.count(vNodes[i].mlId) == 0)
+			LayoutFromRoot(vNodes[i].mlId);
+	}
+
+	// Keep grouped Sticky Notes neatly tucked beside their group's logic nodes
+	std::vector<cScriptNodeGroup>& vGrps = mGraph.GetGroups();
+	for(size_t gi = 0; gi < vGrps.size(); ++gi)
+	{
+		float fMinX = 1e9f, fMaxY = -1e9f;
+		bool bHasLogic = false;
+		std::vector<cScriptNode*> vGrpNotes;
+		for(size_t mi = 0; mi < vGrps[gi].mvMemberNodeIds.size(); ++mi)
+		{
+			cScriptNode* pN = mGraph.FindNode(vGrps[gi].mvMemberNodeIds[mi]);
+			if(pN == NULL) continue;
+			if(pN->msTypeId == "StickyNote") vGrpNotes.push_back(pN);
+			else
+			{
+				cVector2f vSz = GetNodeSizeWorld(*pN);
+				if(pN->mfX < fMinX) fMinX = pN->mfX;
+				if(pN->mfY + vSz.y > fMaxY) fMaxY = pN->mfY + vSz.y;
+				bHasLogic = true;
+			}
+		}
+		if(bHasLogic && !vGrpNotes.empty())
+		{
+			float fNoteX = fMinX;
+			float fNoteY = floorf((fMaxY + 20.0f) / 10.0f + 0.5f) * 10.0f;
+			for(size_t ni = 0; ni < vGrpNotes.size(); ++ni)
+			{
+				vGrpNotes[ni]->mfX = fNoteX;
+				vGrpNotes[ni]->mfY = fNoteY;
+				fNoteX += GetNodeSizeWorld(*vGrpNotes[ni]).x + 20.0f;
+			}
+		}
+	}
+
+	FitAllGroupBounds();
+	FitView();
+	NotifyGraphModified();
+	ShowToast("Graph auto-arranged cleanly!");
+}
+
+void cScriptNodeWorkspace::AddStickyNoteAtCursor()
+{
+	cVector2f vLocal = mvLastCanvasMouseLocal;
+	if(mpCanvasFrame)
+	{
+		cVector2f vSz = mpCanvasFrame->GetSize();
+		if(vLocal.x < 10.0f || vLocal.y < 10.0f || vLocal.x > vSz.x - 10.0f || vLocal.y > vSz.y - 10.0f)
+			vLocal = vSz * 0.5f;
+	}
+	cVector2f vWorld = CanvasToWorld(vLocal);
+	float fX = floorf((vWorld.x - 118.0f) / 10.0f + 0.5f) * 10.0f;
+	float fY = floorf((vWorld.y - 64.0f) / 10.0f + 0.5f) * 10.0f;
+
+	PushUndo();
+	if(cScriptNode* pNote = mGraph.AddNode("StickyNote", fX, fY))
+	{
+		SelectSingleNode(pNote->mlId);
+		NotifyGraphModified();
+		ShowToast("Sticky Note added (drag bottom-right corner to resize)");
+	}
+}
+
+void cScriptNodeWorkspace::InsertRerouteOnWire(int alLinkIdx, const cVector2f& avWorldPos)
+{
+	if(alLinkIdx < 0 || alLinkIdx >= (int)mGraph.GetLinks().size()) return;
+	PushUndo();
+	cScriptNodeLink l = mGraph.GetLinks()[alLinkIdx];
+	mGraph.RemoveLink(l.mlFromNodeId, l.mlFromPinIdx, l.mlToNodeId);
+	float fRx = floorf((avWorldPos.x - 14.0f) / 10.0f + 0.5f) * 10.0f;
+	float fRy = floorf((avWorldPos.y - 14.0f) / 10.0f + 0.5f) * 10.0f;
+	if(cScriptNode* pDot = mGraph.AddNode("Reroute", fRx, fRy))
+	{
+		mGraph.Connect(l.mlFromNodeId, l.mlFromPinIdx, pDot->mlId);
+		mGraph.Connect(pDot->mlId, 0, l.mlToNodeId);
+		SelectSingleNode(pDot->mlId);
+	}
+	mlHoveredLinkIdx = -1;
+	NotifyGraphModified();
+}
+
+void cScriptNodeWorkspace::CenterCameraOnNode(int alNodeId)
+{
+	const cScriptNode* pN = mGraph.FindNode(alNodeId);
+	if(pN == NULL || mpCanvasFrame == NULL) return;
+	cVector2f vSz = mpCanvasFrame->GetSize();
+	cVector2f vNSz = GetNodeSizeWorld(*pN);
+	cVector2f vCenter(pN->mfX + vNSz.x * 0.5f, pN->mfY + vNSz.y * 0.5f);
+	mvPan.x = vCenter.x - (vSz.x * 0.5f) / mfZoom;
+	mvPan.y = vCenter.y - (vSz.y * 0.5f) / mfZoom;
+}
+
+void cScriptNodeWorkspace::ShowToast(const tString& asMsg, float afDur)
+{
+	msToastText = asMsg;
+	mfToastTimer = afDur;
+}
+
+void cScriptNodeWorkspace::ValidateGraph()
+{
+	mmapValidation.clear();
+	mlErrorCount = 0;
+	mlWarningCount = 0;
+
+	const std::vector<cScriptNode>& vNodes = mGraph.GetNodes();
+	const std::vector<cScriptNodeLink>& vLinks = mGraph.GetLinks();
+
+	std::set<int> setHasIn;
+	std::set<int> setHasOut;
+	std::map<int, std::vector<int> > mapOutAdj;
+	for(size_t i = 0; i < vLinks.size(); ++i)
+	{
+		setHasOut.insert(vLinks[i].mlFromNodeId);
+		setHasIn.insert(vLinks[i].mlToNodeId);
+		mapOutAdj[vLinks[i].mlFromNodeId].push_back(vLinks[i].mlToNodeId);
+	}
+
+	// BFS reachability from all non-StickyNote Event roots (catches disconnected chains & cycles!)
+	std::set<int> setReachable;
+	{
+		std::vector<int> vQ;
+		for(size_t i = 0; i < vNodes.size(); ++i)
+		{
+			if(vNodes[i].msTypeId == "StickyNote") continue;
+			const cScriptNodeDef* pDef = cScriptNodeGraph::FindNodeDef(vNodes[i].msTypeId);
+			if(pDef && pDef->mbIsEvent)
+			{
+				setReachable.insert(vNodes[i].mlId);
+				vQ.push_back(vNodes[i].mlId);
+			}
+		}
+		for(size_t h = 0; h < vQ.size(); ++h)
+		{
+			std::map<int, std::vector<int> >::const_iterator itA = mapOutAdj.find(vQ[h]);
+			if(itA == mapOutAdj.end()) continue;
+			for(size_t k = 0; k < itA->second.size(); ++k)
+			{
+				if(setReachable.insert(itA->second[k]).second)
+					vQ.push_back(itA->second[k]);
+			}
+		}
+	}
+
+	// Build fast lookup sets for currently open Map Objects & Event Sequences
+	bool bHasMapData = !mvAllMapObjects.empty();
+	std::set<tString> setMapNames;
+	for(size_t i = 0; i < mvAllMapObjects.size(); ++i)
+		setMapNames.insert(mvAllMapObjects[i].msName);
+
+	std::set<tString> setEventNames;
+	for(size_t i = 0; i < mvEventSequenceNames.size(); ++i)
+		setEventNames.insert(mvEventSequenceNames[i]);
+
+	for(size_t i = 0; i < vNodes.size(); ++i)
+	{
+		const cScriptNode& n = vNodes[i];
+		if(n.msTypeId == "StickyNote") continue;
+		const cScriptNodeDef* pDef = cScriptNodeGraph::FindNodeDef(n.msTypeId);
+		if(pDef == NULL) continue;
+
+		sNodeValidationInfo info;
+		auto AddErr = [&](const tString& asMsg)
+		{
+			info.mlSeverity = 2;
+			info.mvMessages.push_back("ERROR: " + asMsg);
+		};
+		auto AddWarn = [&](const tString& asMsg)
+		{
+			if(info.mlSeverity < 1) info.mlSeverity = 1;
+			info.mvMessages.push_back("WARN: " + asMsg);
+		};
+
+		// 1. Connectivity checks
+		if(!pDef->mbIsEvent)
+		{
+			if(setHasIn.count(n.mlId) == 0)
+				AddWarn("Disconnected node (no incoming wire - will never run)");
+			else if(setReachable.count(n.mlId) == 0)
+				AddWarn("Unreachable from any Event trigger (will never run)");
+		}
+		else
+		{
+			if(setHasOut.count(n.mlId) == 0)
+				AddWarn("Event trigger has no connected actions");
+		}
+
+		// 2. Parameter validation against live Map Objects & Event Sequences
+		for(size_t p = 0; p < pDef->mvParams.size(); ++p)
+		{
+			const cScriptNodeParamDef& pd = pDef->mvParams[p];
+			tString sVal = (p < n.mvParamValues.size()) ? n.mvParamValues[p] : pd.msDefaultValue;
+
+			bool bIsMapKind = (pd.mKind == eScriptParam_MapAny || pd.mKind == eScriptParam_MapArea ||
+							   pd.mKind == eScriptParam_MapEntity || pd.mKind == eScriptParam_MapLight ||
+							   pd.mKind == eScriptParam_MapSound || pd.mKind == eScriptParam_MapPathNode);
+			if(bIsMapKind)
+			{
+				if(sVal.empty())
+				{
+					AddErr(pd.msLabel + " is empty");
+				}
+				else if(bHasMapData && sVal != "Player" && setMapNames.count(sVal) == 0)
+				{
+					// Don't flag StopSound IDs or RemoveItem/OnUseItem inventory item names as hard errors
+					bool bDynamicInventoryItem = (n.msTypeId == "RemoveItem" || (n.msTypeId == "OnUseItem" && pd.msKey == "item"));
+					if(pd.mKind == eScriptParam_MapSound || bDynamicInventoryItem)
+						AddWarn(pd.msLabel + " '" + sVal + "' not found in open map");
+					else
+						AddErr(pd.msLabel + " '" + sVal + "' not found in open map");
+				}
+			}
+			else if(pd.mKind == eScriptParam_EventSequence)
+			{
+				if(sVal.empty())
+					AddErr("Event Sequence name is empty");
+				else if(setEventNames.count(sVal) == 0)
+					AddErr("Event Sequence '" + sVal + "' does not exist in Event Creator");
+			}
+			else if(pd.mKind == eScriptParam_String)
+			{
+				// Check required identifiers (skip optional fields; require custom_event when OverlayMask is Custom)
+				bool bCustomMaskNeeded = (n.msTypeId == "OverlayMask" && pd.msKey == "custom_event" &&
+										  !n.mvParamValues.empty() && n.mvParamValues[0] == "Custom");
+				bool bOptional = (pd.msKey == "sound_name" || pd.msKey == "icon" ||
+								  pd.msKey == "start_sound" || pd.msKey == "end_sound" || pd.msKey == "anim" ||
+								  (pd.msKey == "custom_event" && !bCustomMaskNeeded) || pd.msKey == "sound");
+				if(!bOptional && sVal.empty())
+					AddErr(pd.msLabel + " is empty");
+			}
+			else if(pd.mKind == eScriptParam_LangEntry || pd.mKind == eScriptParam_LangCategory)
+			{
+				if(sVal.empty())
+					AddWarn(pd.msLabel + " is empty");
+			}
+		}
+
+		if(info.mlSeverity > 0)
+		{
+			mmapValidation[n.mlId] = info;
+			if(info.mlSeverity == 2) ++mlErrorCount;
+			else ++mlWarningCount;
+		}
+	}
+}
+
+void cScriptNodeWorkspace::SyncToolbarBadges()
+{
+	if(mpBtnMinimap)
+		mpBtnMinimap->SetPressed(mbShowMinimap, false);
+	if(mpBtnDebugTrace)
+		mpBtnDebugTrace->SetPressed(mGraph.IsDebugTraceEnabled(), false);
+	if(mpBtnIssues)
+	{
+		if(mlErrorCount == 0 && mlWarningCount == 0)
+			mpBtnIssues->SetText(_W("OK: 0"));
+		else if(mlErrorCount > 0 && mlWarningCount > 0)
+			mpBtnIssues->SetText(_W("!") + cString::ToStringW(mlErrorCount) + _W("E ") + cString::ToStringW(mlWarningCount) + _W("W"));
+		else if(mlErrorCount > 0)
+			mpBtnIssues->SetText(_W("ERR: ") + cString::ToStringW(mlErrorCount));
+		else
+			mpBtnIssues->SetText(_W("WARN: ") + cString::ToStringW(mlWarningCount));
+	}
+}
+
+void cScriptNodeWorkspace::JumpToNextIssue()
+{
+	ValidateGraph();
+	SyncToolbarBadges();
+
+	if(mmapValidation.empty())
+	{
+		ShowToast("Graph Validator: 0 errors, 0 warnings - all clear!");
+		return;
+	}
+
+	// Collect errors first, then warnings
+	std::vector<int> vIds;
+	for(std::map<int, sNodeValidationInfo>::const_iterator it = mmapValidation.begin(); it != mmapValidation.end(); ++it)
+		if(it->second.mlSeverity == 2) vIds.push_back(it->first);
+	for(std::map<int, sNodeValidationInfo>::const_iterator it = mmapValidation.begin(); it != mmapValidation.end(); ++it)
+		if(it->second.mlSeverity == 1) vIds.push_back(it->first);
+
+	if(vIds.empty()) return;
+	mlIssueCycleIdx = (mlIssueCycleIdx + 1) % (int)vIds.size();
+	int lTargetId = vIds[mlIssueCycleIdx];
+	SelectSingleNode(lTargetId);
+	CenterCameraOnNode(lTargetId);
+
+	const sNodeValidationInfo& inf = mmapValidation[lTargetId];
+	tString sSummary = inf.mvMessages.empty() ? "Issue found" : inf.mvMessages[0];
+	ShowToast("[" + cString::ToString(mlIssueCycleIdx + 1) + "/" + cString::ToString((int)vIds.size()) + "] " + sSummary, 3.0f);
+}
+
+void cScriptNodeWorkspace::ToggleDebugTrace()
+{
+	PushUndo();
+	bool bNext = !mGraph.IsDebugTraceEnabled();
+	mGraph.SetDebugTraceEnabled(bNext);
+	SyncToolbarBadges();
+	UpdateInspectorPreview();
+	NotifyGraphModified();
+	ShowToast(bNext
+		? "Debug Trace ON: AddDebugMessage() injected into compiled HPS!"
+		: "Debug Trace OFF: Clean production HPS generated");
+}
+
+int cScriptNodeWorkspace::HitTestStickyResizeHandle(const cVector2f& avWorld) const
+{
+	int lTopNode = HitTestNode(avWorld);
+	const std::vector<cScriptNode>& v = mGraph.GetNodes();
+	for(int i = (int)v.size() - 1; i >= 0; --i)
+	{
+		if(v[i].msTypeId != "StickyNote") continue;
+		if(lTopNode >= 0 && lTopNode != v[i].mlId) continue;
+		cVector2f vSz = GetNodeSizeWorld(v[i]);
+		float fGrip = 18.0f / cMath::Max(0.4f, mfZoom);
+		if(avWorld.x >= v[i].mfX + vSz.x - fGrip && avWorld.x <= v[i].mfX + vSz.x + 4.0f &&
+		   avWorld.y >= v[i].mfY + vSz.y - fGrip && avWorld.y <= v[i].mfY + vSz.y + 4.0f)
+		{
+			return v[i].mlId;
+		}
+	}
+	return -1;
+}
+
+bool cScriptNodeWorkspace::GetMinimapRect(cVector2f& avOutPos, cVector2f& avOutSize, cVector2f& avOutWorldMin, cVector2f& avOutWorldMax) const
+{
+	if(!mbShowMinimap || mpCanvasFrame == NULL) return false;
+	cVector2f vCSz = mpCanvasFrame->GetSize();
+	if(vCSz.x < 340.0f || vCSz.y < 220.0f) return false;
+
+	const float fMapW = 188.0f;
+	const float fMapH = 122.0f;
+	avOutSize = cVector2f(fMapW, fMapH);
+	avOutPos = cVector2f(vCSz.x - fMapW - 12.0f, vCSz.y - fMapH - 12.0f);
+
+	// Compute world bounding box encompassing all nodes, groups, and current camera viewport
+	float fMinX = mvPan.x;
+	float fMinY = mvPan.y;
+	float fMaxX = mvPan.x + vCSz.x / mfZoom;
+	float fMaxY = mvPan.y + vCSz.y / mfZoom;
+
+	const std::vector<cScriptNode>& vNodes = mGraph.GetNodes();
+	for(size_t i = 0; i < vNodes.size(); ++i)
+	{
+		cVector2f ns = GetNodeSizeWorld(vNodes[i]);
+		if(vNodes[i].mfX < fMinX) fMinX = vNodes[i].mfX;
+		if(vNodes[i].mfY < fMinY) fMinY = vNodes[i].mfY;
+		if(vNodes[i].mfX + ns.x > fMaxX) fMaxX = vNodes[i].mfX + ns.x;
+		if(vNodes[i].mfY + ns.y > fMaxY) fMaxY = vNodes[i].mfY + ns.y;
+	}
+	const std::vector<cScriptNodeGroup>& vGrps = mGraph.GetGroups();
+	for(size_t i = 0; i < vGrps.size(); ++i)
+	{
+		if(vGrps[i].mfX < fMinX) fMinX = vGrps[i].mfX;
+		if(vGrps[i].mfY < fMinY) fMinY = vGrps[i].mfY;
+		if(vGrps[i].mfX + vGrps[i].mfW > fMaxX) fMaxX = vGrps[i].mfX + vGrps[i].mfW;
+		if(vGrps[i].mfY + vGrps[i].mfH > fMaxY) fMaxY = vGrps[i].mfY + vGrps[i].mfH;
+	}
+
+	float fPadX = cMath::Max(120.0f, (fMaxX - fMinX) * 0.12f);
+	float fPadY = cMath::Max(100.0f, (fMaxY - fMinY) * 0.12f);
+	avOutWorldMin = cVector2f(fMinX - fPadX, fMinY - fPadY);
+	avOutWorldMax = cVector2f(fMaxX + fPadX, fMaxY + fPadY);
+	return true;
+}
+
+bool cScriptNodeWorkspace::IsPointInMinimap(const cVector2f& avCanvasLocal) const
+{
+	cVector2f vMP, vMS, vWMin, vWMax;
+	if(!GetMinimapRect(vMP, vMS, vWMin, vWMax)) return false;
+	return (avCanvasLocal.x >= vMP.x && avCanvasLocal.x <= vMP.x + vMS.x &&
+			avCanvasLocal.y >= vMP.y && avCanvasLocal.y <= vMP.y + vMS.y);
+}
+
+void cScriptNodeWorkspace::PanCameraFromMinimap(const cVector2f& avCanvasLocal)
+{
+	if(mpCanvasFrame == NULL) return;
+	cVector2f vMP, vMS, vWMin, vWMax;
+	if(!GetMinimapRect(vMP, vMS, vWMin, vWMax)) return;
+
+	if(mbDraggingMinimap)
+	{
+		vWMin = mvMinimapDragWMin;
+		vWMax = mvMinimapDragWMax;
+	}
+
+	float u = cMath::Clamp((avCanvasLocal.x - (vMP.x + 6.0f)) / cMath::Max(10.0f, vMS.x - 12.0f), 0.0f, 1.0f);
+	float v = cMath::Clamp((avCanvasLocal.y - (vMP.y + 18.0f)) / cMath::Max(10.0f, vMS.y - 24.0f), 0.0f, 1.0f);
+
+	float fWorldX = vWMin.x + u * (vWMax.x - vWMin.x);
+	float fWorldY = vWMin.y + v * (vWMax.y - vWMin.y);
+	cVector2f vCSz = mpCanvasFrame->GetSize();
+	mvPan.x = fWorldX - (vCSz.x * 0.5f) / mfZoom;
+	mvPan.y = fWorldY - (vCSz.y * 0.5f) / mfZoom;
+}
+
+void cScriptNodeWorkspace::DrawMinimap(const cVector3f& avCanvasPos, const cVector2f& avCanvasSz, float afZ)
+{
+	cVector2f vMP, vMS, vWMin, vWMax;
+	if(!GetMinimapRect(vMP, vMS, vWMin, vWMax)) return;
+	if(mbDraggingMinimap)
+	{
+		vWMin = mvMinimapDragWMin;
+		vWMax = mvMinimapDragWMax;
+	}
+
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	float fX = avCanvasPos.x + vMP.x;
+	float fY = avCanvasPos.y + vMP.y;
+
+	// Glassy translucent panel background & header
+	cColor colBg = pal.mbLightMode ? cColor(0.95f, 0.96f, 0.98f, 0.90f) : cColor(0.06f, 0.08f, 0.12f, 0.88f);
+	DrawRoundedRect(cVector2f(fX, fY), vMS, 7.0f, afZ, colBg);
+	DrawRoundedBorder(cVector2f(fX, fY), vMS, 7.0f, afZ + 0.08f, pal.mBorderStrong);
+
+	if(mpUiFont)
+	{
+		mpSet->DrawFont(_W("MINIMAP"), mpUiFont,
+			cVector3f(fX + 8.0f, fY + 3.0f, afZ + 0.06f),
+			cVector2f(9.5f, 9.5f), pal.mTextMuted, eFontAlign_Left);
+		tWString sCnt = cString::ToStringW((int)mGraph.GetNodes().size()) + _W(" nodes");
+		mpSet->DrawFont(sCnt, mpUiFont,
+			cVector3f(fX + vMS.x - 8.0f, fY + 3.0f, afZ + 0.06f),
+			cVector2f(9.0f, 9.0f), pal.mTextMuted, eFontAlign_Right);
+	}
+
+	float fInnerX = fX + 6.0f;
+	float fInnerY = fY + 18.0f;
+	float fInnerW = vMS.x - 12.0f;
+	float fInnerH = vMS.y - 24.0f;
+	float fSpanX = cMath::Max(1.0f, vWMax.x - vWMin.x);
+	float fSpanY = cMath::Max(1.0f, vWMax.y - vWMin.y);
+
+	auto ToMap = [&](float wx, float wy) -> cVector2f
+	{
+		return cVector2f(
+			fInnerX + ((wx - vWMin.x) / fSpanX) * fInnerW,
+			fInnerY + ((wy - vWMin.y) / fSpanY) * fInnerH);
+	};
+
+	// 1. Groups (with crisp group names displayed right on the minimap!)
+	const std::vector<cScriptNodeGroup>& vGrps = mGraph.GetGroups();
+	for(size_t i = 0; i < vGrps.size(); ++i)
+	{
+		cVector2f a = ToMap(vGrps[i].mfX, vGrps[i].mfY);
+		cVector2f b = ToMap(vGrps[i].mfX + vGrps[i].mfW, vGrps[i].mfY + vGrps[i].mfH);
+		float gw = cMath::Max(4.0f, b.x - a.x);
+		float gh = cMath::Max(3.0f, b.y - a.y);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(a.x, a.y, afZ + 0.02f), cVector2f(gw, gh),
+			cColor(vGrps[i].mColor.r, vGrps[i].mColor.g, vGrps[i].mColor.b, 0.24f));
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(a.x, a.y, afZ + 0.025f), cVector2f(gw, 1.5f),
+			cColor(vGrps[i].mColor.r, vGrps[i].mColor.g, vGrps[i].mColor.b, 0.85f));
+		if(mpUiFont && !vGrps[i].msTitle.empty() && gw >= 16.0f && gh >= 11.0f)
+		{
+			float fAvailW = cMath::Min(gw - 4.0f, (fInnerX + fInnerW) - (a.x + 2.5f));
+			if(fAvailW >= 12.0f)
+			{
+				const cVector2f vFSz(8.5f, 8.5f);
+				tWString sFullW = cString::To16Char(vGrps[i].msTitle);
+				tWString sDrawW = sFullW;
+				if(mpUiFont->GetLength(vFSz, sDrawW.c_str()) > fAvailW)
+				{
+					while(sDrawW.size() > 1 && mpUiFont->GetLength(vFSz, (sDrawW + _W(".")).c_str()) > fAvailW)
+						sDrawW.erase(sDrawW.size() - 1);
+					sDrawW += _W(".");
+				}
+				if(mpUiFont->GetLength(vFSz, sDrawW.c_str()) <= fAvailW + 1.0f)
+				{
+					cColor colName(
+						cMath::Min(1.0f, vGrps[i].mColor.r * 0.7f + 0.35f),
+						cMath::Min(1.0f, vGrps[i].mColor.g * 0.7f + 0.35f),
+						cMath::Min(1.0f, vGrps[i].mColor.b * 0.7f + 0.35f), 0.96f);
+					mpSet->DrawFont(sDrawW, mpUiFont,
+						cVector3f(a.x + 2.5f, a.y + 1.5f, afZ + 0.065f),
+						vFSz, colName, eFontAlign_Left);
+				}
+			}
+		}
+	}
+
+	// 2. Nodes
+	const std::vector<cScriptNode>& vNodes = mGraph.GetNodes();
+	for(size_t i = 0; i < vNodes.size(); ++i)
+	{
+		const cScriptNode& n = vNodes[i];
+		cVector2f ns = GetNodeSizeWorld(n);
+		cVector2f a = ToMap(n.mfX, n.mfY);
+		cVector2f b = ToMap(n.mfX + ns.x, n.mfY + ns.y);
+		const cScriptNodeDef* pDef = cScriptNodeGraph::FindNodeDef(n.msTypeId);
+		cColor col = pDef ? cScriptNodeGraph::GetCategoryAccentColor(pDef->mCategory) : pal.mAccent;
+		if(n.msTypeId == "StickyNote") col = cColor(0.95f, 0.78f, 0.22f, 0.95f);
+		if(IsNodeSelected(n.mlId)) col = cColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+		std::map<int, sNodeValidationInfo>::const_iterator vit = mmapValidation.find(n.mlId);
+		if(vit != mmapValidation.end() && vit->second.mlSeverity == 2)
+			col = cColor(0.96f, 0.26f, 0.30f, 1.0f);
+
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(a.x, a.y, afZ + 0.04f),
+			cVector2f(cMath::Max(3.5f, b.x - a.x), cMath::Max(2.5f, b.y - a.y)), col);
+	}
+
+	// 3. Live Camera Viewport rectangle
+	cVector2f vCamA = ToMap(mvPan.x, mvPan.y);
+	cVector2f vCamB = ToMap(mvPan.x + avCanvasSz.x / mfZoom, mvPan.y + avCanvasSz.y / mfZoom);
+	float cx0 = cMath::Clamp(vCamA.x, fInnerX, fInnerX + fInnerW);
+	float cy0 = cMath::Clamp(vCamA.y, fInnerY, fInnerY + fInnerH);
+	float cx1 = cMath::Clamp(vCamB.x, fInnerX, fInnerX + fInnerW);
+	float cy1 = cMath::Clamp(vCamB.y, fInnerY, fInnerY + fInnerH);
+	float cw = cMath::Max(6.0f, cx1 - cx0);
+	float ch = cMath::Max(6.0f, cy1 - cy0);
+
+	cColor colCam(pal.mAccentBright.r, pal.mAccentBright.g, pal.mAccentBright.b, 0.92f);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(cx0, cy0, afZ + 0.05f), cVector2f(cw, ch), cColor(colCam.r, colCam.g, colCam.b, 0.12f));
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(cx0, cy0, afZ + 0.07f), cVector2f(cw, 1.5f), colCam);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(cx0, cy0 + ch - 1.5f, afZ + 0.07f), cVector2f(cw, 1.5f), colCam);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(cx0, cy0, afZ + 0.07f), cVector2f(1.5f, ch), colCam);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(cx0 + cw - 1.5f, cy0, afZ + 0.07f), cVector2f(1.5f, ch), colCam);
 }
 
 int cScriptNodeWorkspace::HitTestNode(const cVector2f& avWorld) const
@@ -1579,9 +2435,10 @@ void cScriptNodeWorkspace::DrawNodeCard(const cScriptNode& aNode, const cVector3
 
 			float fBodySz = cMath::Clamp(11.0f * mfZoom, 7.5f, 15.0f);
 			float fMaxLinePx = cMath::Max(40.0f, vSz.x - 20.0f * mfZoom);
+			int lMaxLines = cMath::Clamp((int)((vSz.y - fHdrH - 16.0f * mfZoom) / cMath::Max(8.0f, 16.5f * mfZoom)), 2, 24);
 			int lLineIdx = 0;
 			size_t pos = 0;
-			while(pos < sExpanded.size() && lLineIdx < 5)
+			while(pos < sExpanded.size() && lLineIdx < lMaxLines)
 			{
 				size_t nl = sExpanded.find('\n', pos);
 				tString sPara = (nl == tString::npos) ? sExpanded.substr(pos) : sExpanded.substr(pos, nl - pos);
@@ -1614,11 +2471,21 @@ void cScriptNodeWorkspace::DrawNodeCard(const cScriptNode& aNode, const cVector3
 					pOff += bestLen;
 					while(pOff < sPara.size() && sPara[pOff] == ' ') ++pOff;
 				}
-				while(pOff < sPara.size() && lLineIdx < 5);
+				while(pOff < sPara.size() && lLineIdx < lMaxLines);
 
 				if(nl == tString::npos) break;
 				pos = nl + 1;
 			}
+		}
+
+		// Bottom-right diagonal resize grip on Sticky Note
+		{
+			float gS = cMath::Clamp(11.0f * mfZoom, 6.0f, 15.0f);
+			cColor colGrip(colHdr.r, colHdr.g, colHdr.b, 0.85f);
+			DrawWireSegment(cVector2f(fX + vSz.x - gS, fY + vSz.y - 3.0f),
+							cVector2f(fX + vSz.x - 3.0f, fY + vSz.y - gS), 1.6f, afZ + 0.30f, colGrip);
+			DrawWireSegment(cVector2f(fX + vSz.x - gS * 0.55f, fY + vSz.y - 3.0f),
+							cVector2f(fX + vSz.x - 3.0f, fY + vSz.y - gS * 0.55f), 1.6f, afZ + 0.30f, colGrip);
 		}
 		return;
 	}
@@ -1647,10 +2514,34 @@ void cScriptNodeWorkspace::DrawNodeCard(const cScriptNode& aNode, const cVector3
 	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fX, fY + fHdrH, afZ + 0.12f),
 		cVector2f(vSz.x, 1.0f), cColor(0.0f, 0.0f, 0.0f, 0.28f));
 
-	// Rounded card border
+	// Rounded card border (tinted red/amber if node has validation errors/warnings!)
+	int lValSev = 0;
+	{
+		std::map<int, sNodeValidationInfo>::const_iterator vit = mmapValidation.find(aNode.mlId);
+		if(vit != mmapValidation.end()) lValSev = vit->second.mlSeverity;
+	}
 	cColor colBorder = (bSel || bBoxHit) ? pal.mAccentBright
-					 : (bHover ? cColor(0.80f, 0.85f, 0.94f, 0.92f) : pal.mBorderStrong);
+					 : (lValSev == 2 ? cColor(0.96f, 0.26f, 0.30f, 0.96f)
+					 : (lValSev == 1 ? cColor(0.96f, 0.72f, 0.16f, 0.92f)
+					 : (bHover ? cColor(0.80f, 0.85f, 0.94f, 0.92f) : pal.mBorderStrong)));
 	DrawRoundedBorder(cVector2f(fX, fY), vSz, fRad, afZ + 0.25f, colBorder);
+
+	// Glowing Graph Validator Error / Warning corner badge!
+	if(lValSev > 0)
+	{
+		float fBDiam = cMath::Clamp(17.0f * mfZoom, 11.0f, 22.0f);
+		cVector2f vBC(fX + vSz.x - 4.0f * mfZoom, fY + 4.0f * mfZoom);
+		cColor colBadge = (lValSev == 2) ? cColor(0.94f, 0.22f, 0.26f, 1.0f) : cColor(0.96f, 0.68f, 0.12f, 1.0f);
+		DrawCircle(vBC, fBDiam + 3.0f, afZ + 0.38f, cColor(0.06f, 0.07f, 0.10f, 0.95f));
+		DrawCircle(vBC, fBDiam, afZ + 0.40f, colBadge);
+		if(mpUiFont && mfZoom >= 0.45f)
+		{
+			float fBSz = cMath::Clamp(11.5f * mfZoom, 8.0f, 14.0f);
+			mpSet->DrawFont(lValSev == 2 ? _W("X") : _W("!"), mpUiFont,
+				cVector3f(vBC.x, vBC.y - fBSz * 0.56f, afZ + 0.42f),
+				cVector2f(fBSz, fBSz), cColor(1.0f, 1.0f, 1.0f, 1.0f), eFontAlign_Center);
+		}
+	}
 
 	// Category HiDPI icon + Header title
 	float fTitleX = fX + 9.0f * mfZoom;
@@ -1887,6 +2778,39 @@ void cScriptNodeWorkspace::DrawCanvas()
 			DrawRoundedBorder(cVector2f(x0, y0), cVector2f(w, h), 6.0f, fBaseZ + 0.97f, colBoxLine);
 		}
 	}
+
+	// 6. Interactive Corner Minimap
+	if(mbShowMinimap)
+		DrawMinimap(vPos, vSz, fBaseZ + 1.05f);
+
+	// 7. Debug Trace Active HUD Pill (top-right of canvas when Debug Trace Mode is ON)
+	if(mGraph.IsDebugTraceEnabled() && mpUiFont)
+	{
+		tWString sDbg = _W("DEBUG TRACE ON  (AddDebugMessage Active)");
+		float fDW = 266.0f;
+		float fDX = vPos.x + vSz.x - fDW - 12.0f;
+		float fDY = vPos.y + 10.0f;
+		DrawRoundedRect(cVector2f(fDX, fDY), cVector2f(fDW, 22.0f), 6.0f, fBaseZ + 1.08f, cColor(0.75f, 0.20f, 0.12f, 0.88f));
+		DrawRoundedBorder(cVector2f(fDX, fDY), cVector2f(fDW, 22.0f), 6.0f, fBaseZ + 1.10f, cColor(1.0f, 0.55f, 0.25f, 0.95f));
+		mpSet->DrawFont(sDbg, mpUiFont,
+			cVector3f(fDX + fDW * 0.5f, fDY + 5.0f, fBaseZ + 1.12f),
+			cVector2f(10.5f, 10.5f), cColor(1.0f, 0.96f, 0.90f, 1.0f), eFontAlign_Center);
+	}
+
+	// 8. Floating Status Toast Pill
+	if(mfToastTimer > 0.0f && !msToastText.empty() && mpUiFont)
+	{
+		float fAlpha = cMath::Clamp(mfToastTimer * 2.5f, 0.0f, 1.0f);
+		tWString sW = cString::To16Char(msToastText);
+		float fTW = cMath::Clamp(mpUiFont->GetLength(cVector2f(11.5f, 11.5f), sW.c_str()) + 28.0f, 140.0f, vSz.x - 40.0f);
+		float fTX = vPos.x + (vSz.x - fTW) * 0.5f;
+		float fTY = vPos.y + vSz.y - 36.0f;
+		DrawRoundedRect(cVector2f(fTX, fTY), cVector2f(fTW, 24.0f), 7.0f, fBaseZ + 1.18f, cColor(0.08f, 0.11f, 0.18f, 0.90f * fAlpha));
+		DrawRoundedBorder(cVector2f(fTX, fTY), cVector2f(fTW, 24.0f), 7.0f, fBaseZ + 1.20f, cColor(0.35f, 0.78f, 1.0f, 0.85f * fAlpha));
+		mpSet->DrawFont(sW, mpUiFont,
+			cVector3f(fTX + fTW * 0.5f, fTY + 5.5f, fBaseZ + 1.22f),
+			cVector2f(11.5f, 11.5f), cColor(0.95f, 0.98f, 1.0f, fAlpha), eFontAlign_Center);
+	}
 }
 
 void cScriptNodeWorkspace::DrawPaletteDragGhost()
@@ -2031,6 +2955,8 @@ void cScriptNodeWorkspace::SetMapObjects(const std::vector<cScriptMapObjectEntry
 {
 	mvAllMapObjects = avObjects;
 	RebuildMapObjectList();
+	ValidateGraph();
+	SyncToolbarBadges();
 	// Refresh inspector pickers if a node is currently selected
 	if(mlSelectedNodeId >= 0)
 		RebuildInspector();
@@ -2039,6 +2965,8 @@ void cScriptNodeWorkspace::SetMapObjects(const std::vector<cScriptMapObjectEntry
 void cScriptNodeWorkspace::SetEventSequenceNames(const std::vector<tString>& avNames)
 {
 	mvEventSequenceNames = avNames;
+	ValidateGraph();
+	SyncToolbarBadges();
 	if(mlSelectedNodeId >= 0)
 		RebuildInspector();
 }
@@ -2301,10 +3229,12 @@ void cScriptNodeWorkspace::RebuildInspector()
 		AddMultiBtn(_W("Group into Frame (Ctrl+G)"), eInspAct_GroupSelected);
 		AddMultiBtn(_W("Stack Vertically (Clean Fan-Out)"), eInspAct_StackVertical);
 		AddMultiBtn(_W("Align Left Edges"), eInspAct_AlignLeft);
+		AddMultiBtn(_W("Align & Distribute Horizontally"), eInspAct_AlignTop);
+		AddMultiBtn(_W("Auto-Arrange Entire Graph"), eInspAct_AutoLayout);
 		AddMultiBtn(_W("Duplicate Selection (Ctrl+D)"), eInspAct_DupSelected);
 		AddMultiBtn(_W("Delete Selection (Del)"), eInspAct_DelSelected);
 
-		mpLblInspPreview->SetText(_W("// Tip: Connect multiple actions to one output pin — they run top-to-bottom!"));
+		mpLblInspPreview->SetText(_W("// Tip: Connect multiple actions to one output pin - they run top-to-bottom!"));
 		return;
 	}
 
@@ -2335,6 +3265,30 @@ void cScriptNodeWorkspace::RebuildInspector()
 	float fY = 4.0f;
 	tString sFirstMapEntity;
 
+	// Live Graph Validator diagnostics banner at top of Inspector when node has issues!
+	{
+		std::map<int, sNodeValidationInfo>::const_iterator vit = mmapValidation.find(pNode->mlId);
+		if(vit != mmapValidation.end() && !vit->second.mvMessages.empty())
+		{
+			tString sJoined;
+			for(size_t mi = 0; mi < vit->second.mvMessages.size(); ++mi)
+			{
+				if(mi > 0) sJoined += "\n";
+				sJoined += vit->second.mvMessages[mi];
+			}
+			float fDiagH = cMath::Clamp(18.0f + (float)vit->second.mvMessages.size() * 15.0f, 30.0f, 78.0f);
+			cNodeInspectorRow diagRow;
+			diagRow.mpLabel = mpSet->CreateWidgetLabel(cVector3f(4.0f, fY, 1.0f), cVector2f(fW, fDiagH), cString::To16Char(sJoined), mpInspScrollFrame);
+			diagRow.mpLabel->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
+			diagRow.mpLabel->SetWordWrap(true);
+			diagRow.mpLabel->SetDefaultFontColor(vit->second.mlSeverity == 2
+				? cColor(0.98f, 0.36f, 0.38f, 1.0f)
+				: cColor(0.98f, 0.76f, 0.22f, 1.0f));
+			mvInspectorRows.push_back(diagRow);
+			fY += fDiagH + 6.0f;
+		}
+	}
+
 	for(int i = 0; i < (int)pDef->mvParams.size(); ++i)
 	{
 		const cScriptNodeParamDef& pd = pDef->mvParams[i];
@@ -2362,8 +3316,9 @@ void cScriptNodeWorkspace::RebuildInspector()
 			row.mpComboBox = mpSet->CreateWidgetComboBox(cVector3f(4.0f, fY, 1.0f), cVector2f(fW, 22.0f), _W(""), mpInspScrollFrame);
 			row.mpComboBox->SetUserValue(i);
 
-			// Parse pipe-separated options
-			int lMatchIdx = 0;
+			// Parse pipe-separated options (prefer exact match over prefix match!)
+			int lExactIdx = -1;
+			int lPrefixIdx = -1;
 			int lOptIdx = 0;
 			size_t lStart = 0;
 			while(lStart <= pd.msEnumOptions.size())
@@ -2371,12 +3326,16 @@ void cScriptNodeWorkspace::RebuildInspector()
 				size_t lBar = pd.msEnumOptions.find('|', lStart);
 				tString sOpt = (lBar == tString::npos) ? pd.msEnumOptions.substr(lStart) : pd.msEnumOptions.substr(lStart, lBar - lStart);
 				row.mpComboBox->AddItem(cString::To16Char(sOpt));
-				if(sOpt == sCurVal || (sCurVal.size() > 0 && sOpt.find(sCurVal) == 0))
-					lMatchIdx = lOptIdx;
+				if(sOpt == sCurVal)
+					lExactIdx = lOptIdx;
+				else if(lPrefixIdx < 0 && !sCurVal.empty() && sOpt.find(sCurVal) == 0 &&
+						(sOpt.size() == sCurVal.size() || sOpt[sCurVal.size()] == ' '))
+					lPrefixIdx = lOptIdx;
 				++lOptIdx;
 				if(lBar == tString::npos) break;
 				lStart = lBar + 1;
 			}
+			int lMatchIdx = (lExactIdx >= 0) ? lExactIdx : ((lPrefixIdx >= 0) ? lPrefixIdx : 0);
 			row.mpComboBox->SetSelectedItem(lMatchIdx, false, false);
 			row.mpComboBox->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(InspectorCombo_Changed));
 			fY += 28.0f;
@@ -2444,11 +3403,18 @@ void cScriptNodeWorkspace::UpdateInspectorPreview()
 	if(mpLblInspPreview == NULL) return;
 	if(mlSelectedNodeId < 0)
 	{
+		if(mpBtnViewRawCode) mpBtnViewRawCode->SetEnabled(false);
 		mpLblInspPreview->SetText(_W("// Select a node to preview its generated AngelScript"));
 		return;
 	}
-	tString sCode = mGraph.PreviewNodeCode(mlSelectedNodeId);
+	tString sCode = mGraph.PreviewChainCode(mlSelectedNodeId);
+	if(sCode.size() > 420) sCode = sCode.substr(0, 417) + "...";
 	mpLblInspPreview->SetText(cString::To16Char(sCode.empty() ? "// (No code emitted)" : sCode));
+	if(mpBtnViewRawCode)
+	{
+		tString sNeedle = mGraph.GetNodeCodeSearchNeedle(mlSelectedNodeId);
+		mpBtnViewRawCode->SetEnabled(!sNeedle.empty());
+	}
 }
 
 void cScriptNodeWorkspace::RefreshAfterGraphLoad()
@@ -2465,11 +3431,17 @@ void cScriptNodeWorkspace::RefreshAfterGraphLoad()
 	mlHoveredInPinNodeId = -1;
 	mbDraggingNode = false;
 	mbDraggingGroup = false;
+	mbResizingSticky = false;
+	mlResizeStickyNodeId = -1;
+	mbDraggingMinimap = false;
 	mbBoxSelecting = false;
 	mbWiring = false;
 	mbPaletteDragPending = false;
 	mbPaletteDragging = false;
+	mlIssueCycleIdx = -1;
 	FitAllGroupBounds();
+	ValidateGraph();
+	SyncToolbarBadges();
 	RebuildInspector();
 	FitView();
 }
@@ -3078,6 +4050,57 @@ bool cScriptNodeWorkspace::BtnClearCanvas_Pressed(iWidget* apWidget, const cGuiM
 }
 kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, BtnClearCanvas_Pressed);
 
+bool cScriptNodeWorkspace::BtnAutoLayout_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	AutoArrangeGraph();
+	FocusCanvas();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, BtnAutoLayout_Pressed);
+
+bool cScriptNodeWorkspace::BtnAddNote_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	AddStickyNoteAtCursor();
+	FocusCanvas();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, BtnAddNote_Pressed);
+
+bool cScriptNodeWorkspace::BtnMinimap_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mbShowMinimap = !mbShowMinimap;
+	SyncToolbarBadges();
+	FocusCanvas();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, BtnMinimap_Pressed);
+
+bool cScriptNodeWorkspace::BtnDebugTrace_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	ToggleDebugTrace();
+	FocusCanvas();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, BtnDebugTrace_Pressed);
+
+bool cScriptNodeWorkspace::BtnIssues_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	JumpToNextIssue();
+	FocusCanvas();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, BtnIssues_Pressed);
+
+bool cScriptNodeWorkspace::BtnViewRawCode_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpOwner == NULL || mlSelectedNodeId < 0) return true;
+	tString sNeedle = mGraph.GetNodeCodeSearchNeedle(mlSelectedNodeId);
+	if(!sNeedle.empty())
+		mpOwner->JumpToCodeSnippet(sNeedle);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, BtnViewRawCode_Pressed);
+
 //--------------------------------------------------------------------
 // Callbacks - Interactive Node Canvas
 //--------------------------------------------------------------------
@@ -3130,9 +4153,11 @@ bool cScriptNodeWorkspace::Canvas_MouseDown(iWidget* apWidget, const cGuiMessage
 		return true;
 	}
 
-	// Right-click: cut hovered wire or disconnect pin
+	// Right-click: cut hovered wire / disconnect pin, OR open Quick-Add Context Menu on empty canvas!
 	if(aData.mlVal & eGuiMouseButton_Right)
 	{
+		if(IsPointInMinimap(vLocal)) return true;
+
 		int lOutId = -1, lOutPin = 0;
 		if(HitTestOutputPin(vWorld, lOutId, lOutPin))
 		{
@@ -3152,31 +4177,62 @@ bool cScriptNodeWorkspace::Canvas_MouseDown(iWidget* apWidget, const cGuiMessage
 		int lLinkIdx = HitTestLink(vWorld);
 		if(lLinkIdx >= 0 && lLinkIdx < (int)mGraph.GetLinks().size())
 		{
-			PushUndo();
-			cScriptNodeLink l = mGraph.GetLinks()[lLinkIdx];
-			mGraph.RemoveLink(l.mlFromNodeId, l.mlFromPinIdx, l.mlToNodeId);
 			if(bShift)
 			{
-				// Blender-style Shift+Right-Click on wire -> insert a Reroute Dot right on the wire!
-				float fRx = floorf((vWorld.x - 14.0f) / 10.0f + 0.5f) * 10.0f;
-				float fRy = floorf((vWorld.y - 14.0f) / 10.0f + 0.5f) * 10.0f;
-				if(cScriptNode* pDot = mGraph.AddNode("Reroute", fRx, fRy))
-				{
-					mGraph.Connect(l.mlFromNodeId, l.mlFromPinIdx, pDot->mlId);
-					mGraph.Connect(pDot->mlId, 0, l.mlToNodeId);
-					SelectSingleNode(pDot->mlId);
-				}
+				InsertRerouteOnWire(lLinkIdx, vWorld);
 			}
-			mlHoveredLinkIdx = -1;
-			NotifyGraphModified();
+			else
+			{
+				PushUndo();
+				cScriptNodeLink l = mGraph.GetLinks()[lLinkIdx];
+				mGraph.RemoveLink(l.mlFromNodeId, l.mlFromPinIdx, l.mlToNodeId);
+				mlHoveredLinkIdx = -1;
+				NotifyGraphModified();
+			}
 			return true;
+		}
+
+		// Right-click on empty canvas -> instant Unreal/Blender-style Quick-Add Context Search!
+		if(HitTestNode(vWorld) < 0)
+		{
+			mbQuickAddAutoWire = false;
+			OpenQuickAddPopup(vLocal, vWorld, false);
 		}
 		return true;
 	}
 
-	// Left-click: start wire (output or reverse from input), select/drag node(s), select/drag group, or Box Select!
+	// Left-click: Minimap jump, Sticky resize, start wire, select/drag node(s), select/drag group, or Box Select!
 	if(aData.mlVal & eGuiMouseButton_Left)
 	{
+		// 0. Interactive Corner Minimap navigation (freeze world bounds during drag!)
+		if(IsPointInMinimap(vLocal))
+		{
+			cVector2f vMP, vMS;
+			if(GetMinimapRect(vMP, vMS, mvMinimapDragWMin, mvMinimapDragWMax))
+			{
+				mbDraggingMinimap = true;
+				PanCameraFromMinimap(vLocal);
+				mpSet->SetAttentionWidget(mpCanvasFrame);
+			}
+			return true;
+		}
+
+		// 0b. Resizable Sticky Note bottom-right corner grip
+		int lStickyResizeId = HitTestStickyResizeHandle(vWorld);
+		if(lStickyResizeId >= 0)
+		{
+			if(const cScriptNode* pSN = mGraph.FindNode(lStickyResizeId))
+			{
+				SelectSingleNode(lStickyResizeId);
+				mbResizingSticky = true;
+				mlResizeStickyNodeId = lStickyResizeId;
+				mvDragWorldStart = vWorld;
+				mvResizeStickyOrigSz = GetNodeSizeWorld(*pSN);
+				mbDragMoved = false;
+				mpSet->SetAttentionWidget(mpCanvasFrame);
+				return true;
+			}
+		}
 		// 1. Output pin -> start multi-output wire
 		int lOutId = -1, lOutPin = 0;
 		if(HitTestOutputPin(vWorld, lOutId, lOutPin))
@@ -3291,6 +4347,44 @@ bool cScriptNodeWorkspace::Canvas_MouseDown(iWidget* apWidget, const cGuiMessage
 }
 kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, Canvas_MouseDown);
 
+bool cScriptNodeWorkspace::Canvas_MouseDoubleClick(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpCanvasFrame == NULL || !(aData.mlVal & eGuiMouseButton_Left)) return false;
+	cVector3f vCPos = mpCanvasFrame->GetGlobalPosition();
+	cVector2f vLocal(aData.mvPos.x - vCPos.x, aData.mvPos.y - vCPos.y);
+	if(IsPointInMinimap(vLocal)) return true;
+
+	cVector2f vWorld = CanvasToWorld(vLocal);
+
+	// 1. Double-click any wire -> drop a clean Blueprint Reroute Dot right on that wire!
+	int lHitNode = HitTestNode(vWorld);
+	if(lHitNode < 0)
+	{
+		int lLinkIdx = HitTestLink(vWorld);
+		if(lLinkIdx >= 0)
+		{
+			InsertRerouteOnWire(lLinkIdx, vWorld);
+			ShowToast("Reroute Dot inserted on wire");
+			return true;
+		}
+		return false;
+	}
+
+	// 2. Double-click a Sticky Note -> immediately focus its body text box in the Inspector!
+	if(const cScriptNode* pN = mGraph.FindNode(lHitNode))
+	{
+		if(pN->msTypeId == "StickyNote")
+		{
+			SelectSingleNode(lHitNode);
+			if(mvInspectorRows.size() > 1 && mvInspectorRows[1].mpTextBox && mpSet)
+				mpSet->SetFocusedWidget(mvInspectorRows[1].mpTextBox);
+			return true;
+		}
+	}
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, Canvas_MouseDoubleClick);
+
 bool cScriptNodeWorkspace::Canvas_MouseMove(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	if(mpCanvasFrame == NULL) return true;
@@ -3298,6 +4392,34 @@ bool cScriptNodeWorkspace::Canvas_MouseMove(iWidget* apWidget, const cGuiMessage
 	cVector2f vLocal(aData.mvPos.x - vCPos.x, aData.mvPos.y - vCPos.y);
 	mvLastCanvasMouseLocal = vLocal;
 	cVector2f vWorld = CanvasToWorld(vLocal);
+
+	if(mbDraggingMinimap)
+	{
+		PanCameraFromMinimap(vLocal);
+		if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+		return true;
+	}
+
+	if(mbResizingSticky)
+	{
+		if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_SizeWE);
+		cVector2f vDelta = vWorld - mvDragWorldStart;
+		if(!mbDragMoved && (vDelta.x * vDelta.x + vDelta.y * vDelta.y) > 4.0f)
+		{
+			PushUndo();
+			mbDragMoved = true;
+		}
+		if(mbDragMoved)
+		{
+			if(cScriptNode* pSN = mGraph.FindNode(mlResizeStickyNodeId))
+			{
+				pSN->mfCustomW = cMath::Clamp(floorf((mvResizeStickyOrigSz.x + vDelta.x) / 10.0f + 0.5f) * 10.0f, 170.0f, 640.0f);
+				pSN->mfCustomH = cMath::Clamp(floorf((mvResizeStickyOrigSz.y + vDelta.y) / 10.0f + 0.5f) * 10.0f, 92.0f, 480.0f);
+				FitAllGroupBounds();
+			}
+		}
+		return true;
+	}
 
 	if(mbPanning)
 	{
@@ -3399,6 +4521,16 @@ bool cScriptNodeWorkspace::Canvas_MouseMove(iWidget* apWidget, const cGuiMessage
 	mlHoveredNodeId = HitTestNode(vWorld);
 	mlHoveredGroupId = (mlHoveredNodeId < 0) ? HitTestGroup(vWorld) : -1;
 	mlHoveredLinkIdx = (mlHoveredNodeId < 0 && mlHoveredOutPinNodeId < 0 && mlHoveredInPinNodeId < 0) ? HitTestLink(vWorld) : -1;
+
+	if(mpSet)
+	{
+		if(IsPointInMinimap(vLocal))
+			mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+		else if(HitTestStickyResizeHandle(vWorld) >= 0)
+			mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_SizeWE);
+		else if(mlHoveredOutPinNodeId >= 0 || mlHoveredInPinNodeId >= 0 || mlHoveredLinkIdx >= 0)
+			mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+	}
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, Canvas_MouseMove);
@@ -3411,6 +4543,25 @@ bool cScriptNodeWorkspace::Canvas_MouseUp(iWidget* apWidget, const cGuiMessageDa
 	cVector3f vCPos = mpCanvasFrame->GetGlobalPosition();
 	cVector2f vLocal(aData.mvPos.x - vCPos.x, aData.mvPos.y - vCPos.y);
 	cVector2f vWorld = CanvasToWorld(vLocal);
+
+	if(mbDraggingMinimap)
+	{
+		mbDraggingMinimap = false;
+		return true;
+	}
+
+	if(mbResizingSticky)
+	{
+		mbResizingSticky = false;
+		mlResizeStickyNodeId = -1;
+		if(mbDragMoved)
+		{
+			FitAllGroupBounds();
+			NotifyGraphModified();
+		}
+		mbDragMoved = false;
+		return true;
+	}
 
 	if(mbWiring)
 	{
@@ -3564,6 +4715,7 @@ kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, Canvas_MouseUp);
 
 bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageData& aData)
 {
+	if(mbQuickAddOpen) return false;
 	iWidget* pFoc = mpSet ? mpSet->GetFocusedWidget() : NULL;
 	if(pFoc && pFoc != apWidget && pFoc->GetType() == eWidgetType_TextBox)
 		return false;
@@ -3575,14 +4727,10 @@ bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageD
 	bool bShift = (mod & eKeyModifier_Shift) != 0;
 	const cEditorKeybindings& kb = cEditorKeybindings::Get();
 
-	if(kb.Matches(eKeyAct_Node_Delete, kp) || key == eKey_BackSpace)
+	// 1. Check all user-rebindable keybindings FIRST so custom bindings are never shadowed by fallback aliases
+	if(kb.Matches(eKeyAct_Node_Delete, kp))
 	{
 		DeleteSelectedNode();
-		return true;
-	}
-	if(bCtrl && bShift && key == eKey_G)
-	{
-		UngroupSelected();
 		return true;
 	}
 	if(kb.Matches(eKeyAct_Node_Group, kp))
@@ -3606,6 +4754,13 @@ bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageD
 	if(kb.Matches(eKeyAct_Node_Reroute, kp))
 	{
 		cVector2f vWorld = CanvasToWorld(mvLastCanvasMouseLocal);
+		int lHoverLink = HitTestLink(vWorld);
+		if(lHoverLink >= 0)
+		{
+			InsertRerouteOnWire(lHoverLink, vWorld);
+			ShowToast("Reroute Dot inserted on wire");
+			return true;
+		}
 		float fRx = floorf((vWorld.x - 14.0f) / 10.0f + 0.5f) * 10.0f;
 		float fRy = floorf((vWorld.y - 14.0f) / 10.0f + 0.5f) * 10.0f;
 		PushUndo();
@@ -3616,9 +4771,39 @@ bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageD
 		}
 		return true;
 	}
-	if(bCtrl && key == eKey_A)
+	if(kb.Matches(eKeyAct_Node_AutoLayout, kp))
 	{
-		SelectAllNodes();
+		AutoArrangeGraph();
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Node_AddNote, kp))
+	{
+		AddStickyNoteAtCursor();
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Node_ToggleMinimap, kp))
+	{
+		mbShowMinimap = !mbShowMinimap;
+		SyncToolbarBadges();
+		ShowToast(mbShowMinimap ? "Minimap: Shown" : "Minimap: Hidden");
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Node_ToggleDebug, kp))
+	{
+		ToggleDebugTrace();
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Node_NextIssue, kp))
+	{
+		JumpToNextIssue();
+		return true;
+	}
+	if(kb.Matches(eKeyAct_Node_AlignNodes, kp))
+	{
+		if(msetSelectedNodeIds.size() >= 2)
+			AlignSelectedNodes(true);
+		else
+			ShowToast("Select 2+ nodes to align");
 		return true;
 	}
 	if(kb.Matches(eKeyAct_Node_Duplicate, kp))
@@ -3631,19 +4816,9 @@ bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageD
 		Undo();
 		return true;
 	}
-	if(kb.Matches(eKeyAct_Node_Redo, kp) || (bCtrl && bShift && key == eKey_Z))
+	if(kb.Matches(eKeyAct_Node_Redo, kp))
 	{
 		Redo();
-		return true;
-	}
-	if(bCtrl && key == eKey_S)
-	{
-		if(mpOwner) mpOwner->SaveToFile(mpOwner->GetFilePath());
-		return true;
-	}
-	if(key == eKey_F7)
-	{
-		if(mpOwner) mpOwner->CheckScript();
 		return true;
 	}
 	if(kb.Matches(eKeyAct_Node_Fit, kp))
@@ -3651,13 +4826,53 @@ bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageD
 		FitView();
 		return true;
 	}
+
+	// 2. Convenient fallback aliases (only if not claimed by a custom binding above)
+	if(key == eKey_BackSpace && mod == 0)
+	{
+		DeleteSelectedNode();
+		return true;
+	}
+	if(bCtrl && bShift && key == eKey_G)
+	{
+		UngroupSelected();
+		return true;
+	}
+	if(key == eKey_Space && mod == 0)
+	{
+		cVector2f vLocal = mvLastCanvasMouseLocal;
+		if(mpCanvasFrame)
+		{
+			cVector2f vSz = mpCanvasFrame->GetSize();
+			if(vLocal.x < 4.0f || vLocal.y < 4.0f || vLocal.x > vSz.x - 4.0f || vLocal.y > vSz.y - 4.0f)
+				vLocal = vSz * 0.5f;
+		}
+		mbQuickAddAutoWire = false;
+		OpenQuickAddPopup(vLocal, CanvasToWorld(vLocal), true);
+		return true;
+	}
+	if(bCtrl && !bShift && key == eKey_A)
+	{
+		SelectAllNodes();
+		return true;
+	}
+	if(bCtrl && bShift && key == eKey_Z)
+	{
+		Redo();
+		return true;
+	}
+	if(bCtrl && key == eKey_S)
+	{
+		if(mpOwner) mpOwner->TriggerSave();
+		return true;
+	}
+	if(key == eKey_F7)
+	{
+		if(mpOwner) mpOwner->CheckScript();
+		return true;
+	}
 	if(key == eKey_Escape)
 	{
-		if(mbQuickAddOpen)
-		{
-			CloseQuickAddPopup(true);
-			return true;
-		}
 		if(mpSet && mpCanvasFrame && mpSet->GetAttentionWidget() == mpCanvasFrame)
 			mpSet->SetAttentionWidget(NULL);
 		// Restore original positions if Escape cancelled an active drag
@@ -3674,6 +4889,23 @@ bool cScriptNodeWorkspace::Canvas_KeyPress(iWidget* apWidget, const cGuiMessageD
 			FitAllGroupBounds();
 			if(!mvUndoStack.empty()) mvUndoStack.pop_back();
 		}
+		// Restore original sticky size if Escape cancelled an active resize
+		if(mbResizingSticky && mlResizeStickyNodeId >= 0)
+		{
+			if(mbDragMoved)
+			{
+				if(cScriptNode* pSN = mGraph.FindNode(mlResizeStickyNodeId))
+				{
+					pSN->mfCustomW = mvResizeStickyOrigSz.x;
+					pSN->mfCustomH = mvResizeStickyOrigSz.y;
+				}
+				FitAllGroupBounds();
+				if(!mvUndoStack.empty()) mvUndoStack.pop_back();
+			}
+			mbResizingSticky = false;
+			mlResizeStickyNodeId = -1;
+		}
+		mbDraggingMinimap = false;
 		mbWiring = false;
 		mbDraggingNode = false;
 		mbDraggingGroup = false;
@@ -3828,6 +5060,12 @@ bool cScriptNodeWorkspace::InspectorActionBtn_Pressed(iWidget* apWidget, const c
 	case eInspAct_StackVertical:
 		AlignSelectedNodes(true);
 		break;
+	case eInspAct_AlignTop:
+		AlignSelectedNodesTop();
+		break;
+	case eInspAct_AutoLayout:
+		AutoArrangeGraph();
+		break;
 	case eInspAct_DupSelected:
 		DuplicateSelectedNode();
 		break;
@@ -3947,15 +5185,40 @@ void cScriptNodeWorkspace::RebuildQuickAddList()
 
 	tString sQuery = mpQuickAddSearch ? cString::ToLowerCase(cString::To8Char(mpQuickAddSearch->GetText())) : "";
 	const std::vector<cScriptNodeDef>& vCat = cScriptNodeGraph::GetNodeCatalog();
+
+	struct sScoredDef { int mlScore; size_t mlIdx; };
+	std::vector<sScoredDef> vMatches;
+	vMatches.reserve(vCat.size());
+
 	for(size_t i = 0; i < vCat.size(); ++i)
 	{
 		const cScriptNodeDef& d = vCat[i];
-		if(!sQuery.empty())
+		// When auto-wiring forward from an output pin, exclude event nodes (they have no input pin!)
+		if(mbQuickAddAutoWire && !mbQuickAddAutoWireReverse && d.mbIsEvent)
+			continue;
+		// When auto-wiring reverse from an input pin, exclude StickyNote (no output pin!)
+		if(mbQuickAddAutoWire && mbQuickAddAutoWireReverse && d.mvOutPinLabels.empty())
+			continue;
+
+		int lScore = ScoreFuzzyMatch(sQuery, d.msTitle, d.msTypeId, d.msDescription);
+		if(lScore > 0)
 		{
-			tString sHay = cString::ToLowerCase(d.msTitle + " " + d.msTypeId + " " + d.msDescription);
-			if(sHay.find(sQuery) == tString::npos)
-				continue;
+			sScoredDef sd; sd.mlScore = lScore; sd.mlIdx = i;
+			vMatches.push_back(sd);
 		}
+	}
+
+	if(!sQuery.empty())
+	{
+		std::stable_sort(vMatches.begin(), vMatches.end(), [](const sScoredDef& a, const sScoredDef& b)
+		{
+			return a.mlScore > b.mlScore;
+		});
+	}
+
+	for(size_t i = 0; i < vMatches.size(); ++i)
+	{
+		const cScriptNodeDef& d = vCat[vMatches[i].mlIdx];
 		mvQuickAddTypes.push_back(d.msTypeId);
 		mpQuickAddList->AddItem(cString::To16Char(tString(GetCategoryShortTag(d.mCategory)) + d.msTitle));
 	}

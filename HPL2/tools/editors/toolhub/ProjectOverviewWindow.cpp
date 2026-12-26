@@ -3124,7 +3124,7 @@ void cProjectOverviewWindow::RunDeepStoryValidation()
 		{
 			cProjectHealthIssue iss;
 			iss.msSummary = _W("[AMFP] ") + cString::ToStringW(lUnbundled)
-						  + _W(" external asset ref(s) not bundled yet — click 'Bundle AMFP' before sharing!");
+						  + _W(" external asset ref(s) not bundled yet - click 'Bundle AMFP' before sharing!");
 			iss.mbIsError = false;
 			mvHealthIssues.push_back(iss);
 		}
@@ -3139,7 +3139,7 @@ void cProjectOverviewWindow::RunDeepStoryValidation()
 			mpLstHealthIssues->SetEnabled(false);
 		}
 		mpLblHealthBody->SetText(_W("ALL CLEAR! Scanned ") + cString::ToStringW((int)mvMaps.size())
-								 + _W(" map(s), scripts, lamp lights & .lang entries — 0 issues found!"));
+								 + _W(" map(s), scripts, lamp lights & .lang entries - 0 issues found!"));
 		SetStatus(_W("Deep Story Health Check passed with 0 issues!"), false, true);
 	}
 	else
@@ -3157,7 +3157,7 @@ void cProjectOverviewWindow::RunDeepStoryValidation()
 		}
 		mpLblHealthBody->SetText(_W("Found ") + cString::ToStringW((int)mvHealthIssues.size()) + _W(" issue(s) (")
 								 + cString::ToStringW(lErrs) + _W(" error). Double-click below to jump:"));
-		SetStatus(_W("Deep Scan found ") + cString::ToStringW((int)mvHealthIssues.size()) + _W(" issue(s) — double-click any item to inspect"), lErrs > 0);
+		SetStatus(_W("Deep Scan found ") + cString::ToStringW((int)mvHealthIssues.size()) + _W(" issue(s) - double-click any item to inspect"), lErrs > 0);
 	}
 
 	UpdateLayout();
@@ -3323,7 +3323,7 @@ bool cProjectOverviewWindow::BtnBundlePacks_Pressed(iWidget* apWidget, const cGu
 	}
 	if(!cEditorAssetPacks::Get().HasAnyActiveExternalPack())
 	{
-		SetStatus(_W("No AMFP or Extra Asset Pack enabled — configure in Settings -> Asset Packs"), true);
+		SetStatus(_W("No AMFP or Extra Asset Pack enabled - configure in Settings -> Asset Packs"), true);
 		return true;
 	}
 

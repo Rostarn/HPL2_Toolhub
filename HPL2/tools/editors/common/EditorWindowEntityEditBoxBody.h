@@ -60,6 +60,10 @@ protected:
 	cWidgetTab* mpTabBody;
 	cWidgetTab* mpTabAttachments;
 
+	cWidgetLabel* mpLabelPreset;
+	cWidgetComboBox* mpComboBoxPreset;
+	cWidgetButton* mpButtonApplyPreset;
+
 	cWidgetLabel* mpLabelMaterial;
 	cWidgetComboBox* mpComboBoxMaterial;
 	cWidgetLabel* mpLabelMass;

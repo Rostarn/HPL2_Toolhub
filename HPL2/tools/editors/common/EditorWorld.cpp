@@ -1100,7 +1100,6 @@ void iEditorWorld::AddEntityType(iEntityWrapperType* apType)
 iEntityWrapperType* iEditorWorld::GetEntityTypeByName(const tString& asX)
 {
 	tWString sName = cString::To16Char(asX);
-	iEntityWrapperType* pType = NULL;
 	tEntityTypeListIt it = mlstEntityTypes.begin();
 	for(;it!=mlstEntityTypes.end();++it)
 	{
@@ -1111,6 +1110,20 @@ iEntityWrapperType* iEditorWorld::GetEntityTypeByName(const tString& asX)
 	
 	Log("Type %s not created.\n", asX.c_str());
 
+	return NULL;
+}
+
+//----------------------------------------------------------------------------
+
+iEntityWrapperType* iEditorWorld::GetEntityTypeByXmlName(const tString& asXmlName)
+{
+	tEntityTypeListIt it = mlstEntityTypes.begin();
+	for(;it!=mlstEntityTypes.end();++it)
+	{
+		iEntityWrapperType* pType = *it;
+		if(pType && pType->GetXmlElementName() == asXmlName)
+			return pType;
+	}
 	return NULL;
 }
 

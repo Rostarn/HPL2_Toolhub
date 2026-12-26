@@ -19,6 +19,7 @@
 
 #include "ScriptNodeGraph.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -172,6 +173,16 @@ namespace
 				MakeParam("force_x", "Force X", eScriptParam_Float, "0.0"),
 				MakeParam("force_y", "Force Y", eScriptParam_Float, "0.0"),
 				MakeParam("force_z", "Force Z", eScriptParam_Float, "800.0")
+			}));
+
+		v.push_back(MakeActionDef("DoorGentleMove", "Slow Open / Close Door",
+			"Gently creaks a SwingDoor open or closed using local-space force perpendicular to the door.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("door", "SwingDoor", eScriptParam_MapEntity, "mansion_door_1"),
+				MakeParam("mode", "Action", eScriptParam_Enum, "Open", "Open|Open Reverse|Close Gently"),
+				MakeParam("force", "Creak Force (80-600)", eScriptParam_Float, "180.0"),
+				MakeParam("disable_autoclose", "Keep Open (No AutoClose)", eScriptParam_Bool, "true")
 			}));
 
 		v.push_back(MakeActionDef("SetLevelDoorLocked", "Lock / Unlock LevelDoor",
@@ -663,6 +674,62 @@ namespace
 				MakeParam("disable", "Disable Triggers", eScriptParam_Bool, "true")
 			}));
 
+		// ================================================================
+		// 7. SCREEN OVERLAYS (VANILLA & FC GRAPHICS)
+		// ================================================================
+		v.push_back(MakeActionDef("OverlayBloodSplat", "Blood / Claw Overlay [Vanilla]",
+			"Triggers Amnesia's native full-screen Blood Splatter, Claw Marks, or Slash overlay (0 damage = pure visual overlay!).",
+			eScriptNodeCat_Overlays,
+			{
+				MakeParam("style", "Splatter Style", eScriptParam_Enum, "BloodSplat", "BloodSplat|Claws|Slash"),
+				MakeParam("damage", "Damage (0 = Visual Only)", eScriptParam_Float, "0.0"),
+				MakeParam("spin_head", "Spin Player Head", eScriptParam_Bool, "false"),
+				MakeParam("lethal", "Can Kill Player", eScriptParam_Bool, "false")
+			}));
+
+		v.push_back(MakeActionDef("OverlayScreenFlash", "White Screen Flash [Vanilla]",
+			"Flashes the entire screen bright white (great for lightning, jump scares, or flashback cuts).",
+			eScriptNodeCat_Overlays,
+			{
+				MakeParam("fade_in", "Fade In (sec)", eScriptParam_Float, "0.15"),
+				MakeParam("hold", "Hold Peak (sec)", eScriptParam_Float, "0.35"),
+				MakeParam("fade_out", "Fade Out (sec)", eScriptParam_Float, "1.2")
+			}));
+
+		v.push_back(MakeActionDef("OverlayEmotionFlash", "Memory Emotion Flash [Vanilla]",
+			"Plays Amnesia's full-screen blinding memory flash with localized .lang text and optional sound.",
+			eScriptNodeCat_Overlays,
+			{
+				MakeParam("category", "Lang Category", eScriptParam_LangCategory, "Messages"),
+				MakeParam("entry", "Lang Entry", eScriptParam_LangEntry, "Memory_Flash_1"),
+				MakeParam("sound", "Sound File (.snt)", eScriptParam_String, "scare_tingeling.snt")
+			}));
+
+		v.push_back(MakeActionDef("OverlayBlackBars", "Cinematic Black Bars [FC/Aspect]",
+			"Toggles cinematic widescreen black bars (FC Toolhub_BlackBars insanity event + optional vanilla aspect & crosshair hide).",
+			eScriptNodeCat_Overlays,
+			{
+				MakeParam("enable", "Enable Black Bars", eScriptParam_Bool, "true"),
+				MakeParam("hide_crosshair", "Hide Crosshair", eScriptParam_Bool, "true"),
+				MakeParam("vanilla_aspect", "Vanilla Aspect Fallback", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("OverlayMask", "Screen Mask / Vignette [FC]",
+			"Activates a full-screen alpha mask (DarkVignette, Keyhole, GasMask, Binoculars, or Custom FC event name).",
+			eScriptNodeCat_Overlays,
+			{
+				MakeParam("mask_style", "Mask Preset", eScriptParam_Enum, "DarkVignette", "DarkVignette|Keyhole|GasMask|Binoculars|Custom"),
+				MakeParam("custom_event", "Custom Event Name", eScriptParam_String, "Toolhub_CustomMask"),
+				MakeParam("vanilla_blur", "Vanilla Blur Boost", eScriptParam_Bool, "false")
+			}));
+
+		v.push_back(MakeActionDef("OverlayStopAll", "Clear Active Overlays",
+			"Stops any running overlay insanity event, restores normal aspect ratio, radial blur, and crosshair.",
+			eScriptNodeCat_Overlays,
+			{
+				MakeParam("restore_crosshair", "Restore Crosshair", eScriptParam_Bool, "true")
+			}));
+
 		return v;
 	}
 
@@ -689,6 +756,7 @@ cScriptNodeGraph::cScriptNodeGraph()
 {
 	mlNextId = 1;
 	mlNextGroupId = 1;
+	mbDebugTraceEnabled = false;
 }
 
 void cScriptNodeGraph::Clear()
@@ -698,6 +766,7 @@ void cScriptNodeGraph::Clear()
 	mvGroups.clear();
 	mlNextId = 1;
 	mlNextGroupId = 1;
+	mbDebugTraceEnabled = false;
 }
 
 //--------------------------------------------------------------------
@@ -731,6 +800,7 @@ const wchar_t* cScriptNodeGraph::GetCategoryLabel(eScriptNodeCategory aCat)
 	case eScriptNodeCat_MessagesQuests:  return L"Messages, Quests & Notes";
 	case eScriptNodeCat_FlowLogic:       return L"Flow, Timers & Logic";
 	case eScriptNodeCat_Enemies:         return L"Enemies & AI";
+	case eScriptNodeCat_Overlays:        return L"Screen Overlays";
 	default:                             return L"Other";
 	}
 }
@@ -745,6 +815,7 @@ cColor cScriptNodeGraph::GetCategoryAccentColor(eScriptNodeCategory aCat)
 	case eScriptNodeCat_MessagesQuests:  return cColor(0.063f, 0.725f, 0.506f, 1.0f); // Emerald
 	case eScriptNodeCat_FlowLogic:       return cColor(0.024f, 0.714f, 0.831f, 1.0f); // Cyan/Teal
 	case eScriptNodeCat_Enemies:         return cColor(0.961f, 0.620f, 0.043f, 1.0f); // Amber/Orange
+	case eScriptNodeCat_Overlays:        return cColor(0.920f, 0.300f, 0.620f, 1.0f); // Rose/Magenta
 	default:                             return cColor(0.45f, 0.50f, 0.58f, 1.0f);
 	}
 }
@@ -759,6 +830,7 @@ const char* cScriptNodeGraph::GetCategoryIconName(eScriptNodeCategory aCat)
 	case eScriptNodeCat_MessagesQuests:  return "ui_node_message";
 	case eScriptNodeCat_FlowLogic:       return "ui_node_flow";
 	case eScriptNodeCat_Enemies:         return "ui_node_enemy";
+	case eScriptNodeCat_Overlays:        return "ui_star";
 	default:                             return "ui_node_flow";
 	}
 }
@@ -1017,8 +1089,16 @@ cScriptNode* cScriptNodeGraph::DuplicateNode(int alNodeId, float afOffsetX, floa
 	std::vector<tString> vParams = pSrc->mvParamValues;
 
 	cScriptNode* pCopy = AddNode(sType, fX, fY);
-	if(pCopy && pCopy->mvParamValues.size() == vParams.size())
-		pCopy->mvParamValues = vParams;
+	if(pCopy)
+	{
+		if(pCopy->mvParamValues.size() == vParams.size())
+			pCopy->mvParamValues = vParams;
+		if(const cScriptNode* pOrig = FindNode(alNodeId))
+		{
+			pCopy->mfCustomW = pOrig->mfCustomW;
+			pCopy->mfCustomH = pOrig->mfCustomH;
+		}
+	}
 	return pCopy;
 }
 
@@ -1300,7 +1380,7 @@ tString cScriptNodeGraph::FormatFloatLiteral(const tString& asRaw, const char* a
 
 	char* pEnd = NULL;
 	double dVal = strtod(s.c_str(), &pEnd);
-	if(pEnd == s.c_str()) return apFallback;
+	if(pEnd == s.c_str() || !std::isfinite(dVal)) return apFallback;
 
 	char buf[64];
 	snprintf(buf, sizeof(buf), "%.4g", dVal);
@@ -1340,6 +1420,19 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 	const tString& T = aNode.msTypeId;
 	const tString& ind = asIndent;
 
+	// Live Amnesia Dev Mode Trace injection when Debug Trace Mode is enabled!
+	if(mbDebugTraceEnabled && T != "Reroute" && T != "StickyNote" && T != "AddDebugMessage")
+	{
+		tString sTag = "[Node #" + cString::ToString(aNode.mlId) + "] " + aDef.msTitle;
+		if(!aNode.mvParamValues.empty() && !aNode.mvParamValues[0].empty())
+		{
+			tString sP0 = aNode.mvParamValues[0];
+			if(sP0.size() > 24) sP0 = sP0.substr(0, 22) + "..";
+			sTag += " (" + sP0 + ")";
+		}
+		asOutBody += ind + "AddDebugMessage(" + EscapeAsString(sTag) + ", false);\n";
+	}
+
 	// ---- DOORS, KEYS & ENTITIES ----
 	if(T == "UnlockSwingDoor")
 	{
@@ -1356,6 +1449,27 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 3), "800.0f") + ", \"world\");\n";
+	}
+	else if(T == "DoorGentleMove")
+	{
+		tString sDoor = EscapeAsString(GetParam(aNode, 0));
+		tString sMode = GetParam(aNode, 1, "Open");
+		float fForceMag = fabsf(cString::ToFloat(GetParam(aNode, 2, "180").c_str(), 180.0f));
+		if(!std::isfinite(fForceMag)) fForceMag = 180.0f;
+		tString sForce = FormatFloatLiteral(cString::ToString(fForceMag), "180.0f");
+		bool bNoAuto = (FormatBoolLiteral(GetParam(aNode, 3), true) == "true");
+		if(sMode == "Close Gently")
+		{
+			asOutBody += ind + "SetSwingDoorDisableAutoClose(" + sDoor + ", false);\n";
+			asOutBody += ind + "AddPropForce(" + sDoor + ", 0.0f, 0.0f, -" + sForce + ", \"local\");\n";
+		}
+		else
+		{
+			tString sSign = (sMode == "Open Reverse") ? "-" : "";
+			asOutBody += ind + "SetSwingDoorDisableAutoClose(" + sDoor + ", " + (bNoAuto ? "true" : "false") + ");\n";
+			asOutBody += ind + "SetSwingDoorClosed(" + sDoor + ", false, false);\n";
+			asOutBody += ind + "AddPropForce(" + sDoor + ", 0.0f, 0.0f, " + sSign + sForce + ", \"local\");\n";
+		}
 	}
 	else if(T == "SetLevelDoorLocked")
 	{
@@ -1711,6 +1825,68 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 		asOutBody += ind + "SetEnemyDisableTriggers(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
 	}
+	// ---- SCREEN OVERLAYS ----
+	else if(T == "OverlayBloodSplat")
+	{
+		asOutBody += ind + "GivePlayerDamage("
+				  + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", "
+				  + EscapeAsString(GetParam(aNode, 0, "BloodSplat")) + ", "
+				  + FormatBoolLiteral(GetParam(aNode, 2), false) + ", "
+				  + FormatBoolLiteral(GetParam(aNode, 3), false) + ");\n";
+	}
+	else if(T == "OverlayScreenFlash")
+	{
+		asOutBody += ind + "StartEffectFlash("
+				  + FormatFloatLiteral(GetParam(aNode, 0), "0.15f") + ", "
+				  + FormatFloatLiteral(GetParam(aNode, 1), "0.35f") + ", "
+				  + FormatFloatLiteral(GetParam(aNode, 2), "1.2f") + ");\n";
+	}
+	else if(T == "OverlayEmotionFlash")
+	{
+		asOutBody += ind + "StartEffectEmotionFlash("
+				  + EscapeAsString(GetParam(aNode, 0, "Messages")) + ", "
+				  + EscapeAsString(GetParam(aNode, 1)) + ", "
+				  + EscapeAsString(GetParam(aNode, 2)) + ");\n";
+	}
+	else if(T == "OverlayBlackBars")
+	{
+		bool bOn = (FormatBoolLiteral(GetParam(aNode, 0), true) == "true");
+		bool bHideCross = (FormatBoolLiteral(GetParam(aNode, 1), true) == "true");
+		bool bAspect = (FormatBoolLiteral(GetParam(aNode, 2), true) == "true");
+		if(bOn)
+		{
+			if(bHideCross) asOutBody += ind + "ShowPlayerCrossHairIcons(false);\n";
+			if(bAspect)    asOutBody += ind + "FadePlayerAspectMulTo(1.18f, 1.5f);\n";
+			asOutBody += ind + "StartInsanityEvent(\"Toolhub_BlackBars\");\n";
+		}
+		else
+		{
+			asOutBody += ind + "StopCurrentInsanityEvent();\n";
+			if(bAspect)    asOutBody += ind + "FadePlayerAspectMulTo(1.0f, 1.5f);\n";
+			if(bHideCross) asOutBody += ind + "ShowPlayerCrossHairIcons(true);\n";
+		}
+	}
+	else if(T == "OverlayMask")
+	{
+		tString sPreset = GetParam(aNode, 0, "DarkVignette");
+		if(sPreset.empty()) sPreset = "DarkVignette";
+		tString sEvName = (sPreset == "Custom") ? GetParam(aNode, 1, "Toolhub_CustomMask") : ("Toolhub_" + sPreset);
+		if(sEvName.empty()) sEvName = "Toolhub_DarkVignette";
+		asOutBody += ind + "StartInsanityEvent(" + EscapeAsString(sEvName) + ");\n";
+		if(FormatBoolLiteral(GetParam(aNode, 2), false) == "true")
+		{
+			asOutBody += ind + "SetRadialBlurStartDist(0.32f);\n";
+			asOutBody += ind + "FadeRadialBlurTo(0.08f, 2.0f);\n";
+		}
+	}
+	else if(T == "OverlayStopAll")
+	{
+		asOutBody += ind + "StopCurrentInsanityEvent();\n";
+		asOutBody += ind + "FadePlayerAspectMulTo(1.0f, 2.0f);\n";
+		asOutBody += ind + "FadeRadialBlurTo(0.0f, 2.0f);\n";
+		if(FormatBoolLiteral(GetParam(aNode, 0), true) == "true")
+			asOutBody += ind + "ShowPlayerCrossHairIcons(true);\n";
+	}
 
 	// Follow all outgoing fan-out links on pin 0 (top-to-bottom visual order)
 	EmitPinTargets(aNode.mlId, 0, asIndent, asTab, asOutBody, asOutExtraFuncs, alDelayCounter, asetVisited);
@@ -1793,6 +1969,100 @@ tString cScriptNodeGraph::PreviewNodeCode(int alNodeId) const
 	return sBody;
 }
 
+tString cScriptNodeGraph::PreviewChainCode(int alNodeId) const
+{
+	const cScriptNode* pNode = FindNode(alNodeId);
+	if(pNode == NULL) return "";
+	const cScriptNodeDef* pDef = FindNodeDef(pNode->msTypeId);
+	if(pDef == NULL) return "";
+
+	if(!pDef->mbIsEvent)
+		return PreviewNodeCode(alNodeId);
+
+	if(pNode->msTypeId == "StickyNote")
+		return "// Visual Sticky Note (comment only)";
+
+	tString sBody, sExtra;
+	int lDelay = 0;
+	std::set<int> setVisited;
+	setVisited.insert(alNodeId);
+	EmitPinTargets(alNodeId, 0, "  ", "  ", sBody, sExtra, lDelay, setVisited);
+
+	tString sHead = PreviewNodeCode(alNodeId);
+	if(sBody.empty())
+		return sHead + "\n// (No connected actions yet)";
+
+	tString sOut = sHead + "\n" + sBody;
+	if(!sExtra.empty())
+		sOut += sExtra;
+	while(!sOut.empty() && (sOut[sOut.size() - 1] == '\n' || sOut[sOut.size() - 1] == '\r'))
+		sOut.erase(sOut.size() - 1);
+	return sOut;
+}
+
+tString cScriptNodeGraph::GetNodeCodeSearchNeedle(int alNodeId) const
+{
+	const cScriptNode* pNode = FindNode(alNodeId);
+	if(pNode == NULL) return "";
+	const cScriptNodeDef* pDef = FindNodeDef(pNode->msTypeId);
+	if(pDef == NULL) return "";
+
+	const tString& T = pNode->msTypeId;
+	if(T == "StickyNote" || T == "Reroute") return "";
+
+	if(pDef->mbIsEvent)
+	{
+		if(T == "OnStart") return "void OnStart()";
+		if(T == "OnEnter") return "void OnEnter()";
+		if(T == "OnLeave") return "void OnLeave()";
+		if(T == "OnPlayerCollide")
+			return "AddEntityCollideCallback(\"Player\", " + EscapeAsString(GetParam(*pNode, 0));
+		if(T == "OnEntityCollide")
+			return "AddEntityCollideCallback(" + EscapeAsString(GetParam(*pNode, 0)) + ", " + EscapeAsString(GetParam(*pNode, 1));
+		if(T == "OnUseItem")
+			return "AddUseItemCallback(\"\", " + EscapeAsString(GetParam(*pNode, 0)) + ", " + EscapeAsString(GetParam(*pNode, 1));
+		if(T == "OnInteract")
+			return "SetEntityPlayerInteractCallback(" + EscapeAsString(GetParam(*pNode, 0));
+		if(T == "OnPickup")
+			return "SetEntityCallbackFunc(" + EscapeAsString(GetParam(*pNode, 0));
+		if(T == "OnLookAt")
+			return "SetEntityPlayerLookAtCallback(" + EscapeAsString(GetParam(*pNode, 0));
+		if(T == "OnConnectionState")
+			return "SetEntityConnectionStateChangeCallback(" + EscapeAsString(GetParam(*pNode, 0));
+		if(T == "OnTimer")
+		{
+			tString sFunc = GetParam(*pNode, 0, "OnMyTimer");
+			tString sClean;
+			for(size_t c = 0; c < sFunc.size(); ++c)
+			{
+				char ch = sFunc[c];
+				if((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_')
+					sClean.push_back(ch);
+			}
+			if(sClean.empty() || (sClean[0] >= '0' && sClean[0] <= '9'))
+				return "(string &in asTimer)";
+			return "void " + sClean + "(string &in asTimer)";
+		}
+		return "";
+	}
+	if(T == "Delay")
+		return "AddTimer(\"th_delay_";
+
+	// For action nodes, skip any injected Debug Trace line so we jump straight to the action call itself
+	tString sCode = PreviewNodeCode(alNodeId);
+	size_t lPos = 0;
+	while(lPos < sCode.size())
+	{
+		size_t lNL = sCode.find('\n', lPos);
+		tString sLine = (lNL == tString::npos) ? sCode.substr(lPos) : sCode.substr(lPos, lNL - lPos);
+		if(!sLine.empty() && sLine.find("AddDebugMessage(\"[Node #") == tString::npos)
+			return sLine;
+		if(lNL == tString::npos) break;
+		lPos = lNL + 1;
+	}
+	return sCode;
+}
+
 tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) const
 {
 	tString sTab(alTabSpaces == 2 ? 2 : 4, ' ');
@@ -1814,16 +2084,28 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 		std::set<int> setVisited;
 		setVisited.insert(node.mlId);
 
+		auto MakeEventTrace = [&](const tString& asInd) -> tString
+		{
+			if(!mbDebugTraceEnabled || node.msTypeId == "StickyNote") return "";
+			tString sTag = "[Event #" + cString::ToString(node.mlId) + "] " + pDef->msTitle;
+			if(!node.mvParamValues.empty() && !node.mvParamValues[0].empty())
+				sTag += " (" + node.mvParamValues[0] + ")";
+			return asInd + "AddDebugMessage(" + EscapeAsString(sTag) + ", false);\n";
+		};
+
 		if(node.msTypeId == "OnStart")
 		{
+			sStartBody += MakeEventTrace(sTab);
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sStartBody, sCallbacks, lDelayCounter, setVisited);
 		}
 		else if(node.msTypeId == "OnEnter")
 		{
+			sEnterBody += MakeEventTrace(sTab);
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sEnterBody, sCallbacks, lDelayCounter, setVisited);
 		}
 		else if(node.msTypeId == "OnLeave")
 		{
+			sLeaveBody += MakeEventTrace(sTab);
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sLeaveBody, sCallbacks, lDelayCounter, setVisited);
 		}
 		else if(node.msTypeId == "OnPlayerCollide")
@@ -1835,7 +2117,7 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 					   + FormatBoolLiteral(GetParam(node, 1), true) + ", "
 					   + FormatIntLiteral(GetParam(node, 2), "1") + ");\n";
 
-			tString sBody;
+			tString sBody = MakeEventTrace(sTab);
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 			sCallbacks += "\nvoid " + sFunc + "(string &in asParent, string &in asChild, int alState)\n{\n" + sBody + "}\n";
 		}
@@ -1849,7 +2131,7 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 					   + FormatBoolLiteral(GetParam(node, 2), true) + ", "
 					   + FormatIntLiteral(GetParam(node, 3), "1") + ");\n";
 
-			tString sBody;
+			tString sBody = MakeEventTrace(sTab);
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 			sCallbacks += "\nvoid " + sFunc + "(string &in asParent, string &in asChild, int alState)\n{\n" + sBody + "}\n";
 		}
@@ -1862,7 +2144,7 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 					   + EscapeAsString(sFunc) + ", "
 					   + FormatBoolLiteral(GetParam(node, 2), true) + ");\n";
 
-			tString sBody;
+			tString sBody = MakeEventTrace(sTab);
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 			sCallbacks += "\nvoid " + sFunc + "(string &in asItem, string &in asEntity)\n{\n" + sBody + "}\n";
 		}
@@ -1874,7 +2156,7 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 					   + EscapeAsString(sFunc) + ", "
 					   + FormatBoolLiteral(GetParam(node, 1), false) + ");\n";
 
-			tString sBody;
+			tString sBody = MakeEventTrace(sTab);
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 			sCallbacks += "\nvoid " + sFunc + "(string &in asEntity)\n{\n" + sBody + "}\n";
 		}
@@ -1885,7 +2167,7 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 					   + EscapeAsString(GetParam(node, 0)) + ", "
 					   + EscapeAsString(sFunc) + ");\n";
 
-			tString sBody;
+			tString sBody = MakeEventTrace(sTab + sTab);
 			EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 			sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, string &in asType)\n{\n"
 					   + sTab + "if(asType == \"OnPickup\")\n"
@@ -1899,7 +2181,7 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 					   + EscapeAsString(sFunc) + ", "
 					   + FormatBoolLiteral(GetParam(node, 1), true) + ");\n";
 
-			tString sBody;
+			tString sBody = MakeEventTrace(sTab + sTab);
 			EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 			sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n"
 					   + sTab + "if(alState == 1)\n"
@@ -1916,11 +2198,13 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 			tString sBody;
 			if(sStateStr == "0")
 			{
+				sBody = MakeEventTrace(sTab);
 				EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 				sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n" + sBody + "}\n";
 			}
 			else
 			{
+				sBody = MakeEventTrace(sTab + sTab);
 				EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 				sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n"
 						   + sTab + "if(alState == " + sStateStr + ")\n"
@@ -1948,7 +2232,7 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 			}
 			setUsedTimerFuncs.insert(sClean);
 
-			tString sBody;
+			tString sBody = MakeEventTrace(sTab);
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 			sCallbacks += "\nvoid " + sClean + "(string &in asTimer)\n{\n" + sBody + "}\n";
 		}
@@ -1973,7 +2257,7 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 	if(!sCallbacks.empty())
 		sOut += sCallbacks;
 
-	if(abEmbedMetadata && !IsEmpty())
+	if(abEmbedMetadata && (!IsEmpty() || mbDebugTraceEnabled))
 		sOut += "\n" + SerializeMetadataBlock() + "\n";
 
 	return sOut;
@@ -2027,6 +2311,8 @@ tString cScriptNodeGraph::SerializeMetadataBlock() const
 	tString s;
 	s += kMetaBegin;
 	s += "\nV1\n";
+	if(mbDebugTraceEnabled)
+		s += "OPT|DBG|1\n";
 
 	for(size_t i = 0; i < mvNodes.size(); ++i)
 	{
@@ -2037,6 +2323,12 @@ tString cScriptNodeGraph::SerializeMetadataBlock() const
 		for(size_t p = 0; p < n.mvParamValues.size(); ++p)
 			s += "|" + EscapeMetaField(n.mvParamValues[p]);
 		s += "\n";
+		if(n.mfCustomW > 1.0f || n.mfCustomH > 1.0f)
+		{
+			char szBuf[64];
+			snprintf(szBuf, sizeof(szBuf), "%.1f|%.1f", n.mfCustomW, n.mfCustomH);
+			s += "SZ|" + cString::ToString(n.mlId) + "|" + szBuf + "\n";
+		}
 	}
 
 	for(size_t i = 0; i < mvLinks.size(); ++i)
@@ -2088,6 +2380,8 @@ bool cScriptNodeGraph::DeserializeFromHpsText(const tString& asHpsText)
 	int lMaxId = 0;
 	int lMaxGroupId = 0;
 	std::vector<cScriptNodeLink> vRawLinks;
+	struct sDeferredSize { int mlId; float mfW; float mfH; };
+	std::vector<sDeferredSize> vDeferredSizes;
 
 	while(lPos < lEnd)
 	{
@@ -2116,7 +2410,20 @@ bool cScriptNodeGraph::DeserializeFromHpsText(const tString& asHpsText)
 			fStart = fBar + 1;
 		}
 
-		if(vFields.size() >= 5 && vFields[0] == "N")
+		if(vFields.size() >= 3 && vFields[0] == "OPT")
+		{
+			if(vFields[1] == "DBG")
+				mbDebugTraceEnabled = (vFields[2] == "1" || vFields[2] == "true");
+		}
+		else if(vFields.size() >= 4 && vFields[0] == "SZ")
+		{
+			sDeferredSize ds;
+			ds.mlId = cString::ToInt(vFields[1].c_str(), 0);
+			ds.mfW  = cString::ToFloat(vFields[2].c_str(), 0.0f);
+			ds.mfH  = cString::ToFloat(vFields[3].c_str(), 0.0f);
+			if(ds.mlId > 0) vDeferredSizes.push_back(ds);
+		}
+		else if(vFields.size() >= 5 && vFields[0] == "N")
 		{
 			int lId = cString::ToInt(vFields[1].c_str(), 0);
 			tString sTypeId = UnescapeMetaField(vFields[2]);
@@ -2186,6 +2493,16 @@ bool cScriptNodeGraph::DeserializeFromHpsText(const tString& asHpsText)
 	mlNextId = lMaxId + 1;
 	mlNextGroupId = lMaxGroupId + 1;
 
+	// Apply deferred node sizes (works regardless of SZ| ordering relative to N|)
+	for(size_t i = 0; i < vDeferredSizes.size(); ++i)
+	{
+		if(cScriptNode* pSzNode = FindNode(vDeferredSizes[i].mlId))
+		{
+			pSzNode->mfCustomW = vDeferredSizes[i].mfW;
+			pSzNode->mfCustomH = vDeferredSizes[i].mfH;
+		}
+	}
+
 	// Re-apply links via Connect() to validate pin bounds, non-event targets, and deduplication
 	for(size_t i = 0; i < vRawLinks.size(); ++i)
 		Connect(vRawLinks[i].mlFromNodeId, vRawLinks[i].mlFromPinIdx, vRawLinks[i].mlToNodeId);
@@ -2201,5 +2518,5 @@ bool cScriptNodeGraph::DeserializeFromHpsText(const tString& asHpsText)
 		}
 	}
 
-	return !IsEmpty();
+	return true;
 }

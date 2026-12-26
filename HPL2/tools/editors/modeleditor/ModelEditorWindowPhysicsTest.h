@@ -87,6 +87,30 @@ public:
 protected:
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
+	bool AnimScrubButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AnimScrubButton_Pressed);
+
+	bool AnimTrack_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AnimTrack_OnDraw);
+
+	bool AnimTrack_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AnimTrack_MouseDown);
+
+	bool AnimTrack_MouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AnimTrack_MouseMove);
+
+	bool AnimTrack_MouseUp(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AnimTrack_MouseUp);
+
+	bool AnimEventSoundBrowse_Callback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AnimEventSoundBrowse_Callback);
+
+	cAnimationState* GetActiveAnimState();
+	int FindActiveModelAnimIndex();
+	void ScrubToMouseX(float afAbsMouseX);
+	void UpdateAnimScrubberUI();
+	void LayoutAnimScrubberBar();
+
 	void SetUpRender();
 	void SetUpModel();
 
@@ -119,6 +143,22 @@ protected:
 	cEditorInputNumber* mpInpBuoyancyLinearViscosity;
 	cEditorInputNumber* mpInpBuoyancyAngularViscosity;
 	cEditorInputNumber* mpInpBuoyancySurfaceHeight;
+
+	//////////////////////////////////////
+	// Animation Event Scrubber Bar
+	cWidgetFrame* mpAnimBarFrame;
+	cWidgetButton* mpBtnAnimPlayPause;
+	cWidgetButton* mpBtnAnimReset;
+	cWidgetFrame* mpAnimTrackFrame;
+	cWidgetLabel* mpLblAnimTime;
+	cWidgetButton* mpBtnSetSpecial;
+	cWidgetButton* mpBtnAddStepEv;
+	cWidgetButton* mpBtnAddSoundEv;
+	bool mbAnimPaused;
+	bool mbScrubbingAnim;
+	float mfPendingSoundEventTime;
+	tWStringVec mvPickedAnimSounds;
+	tWString msLastAnimSoundDir;
 
 	iWidget* mpPrevAttention;
 

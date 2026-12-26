@@ -34,6 +34,9 @@
 cEditorWindowEntityEditBoxBodyShape::cEditorWindowEntityEditBoxBodyShape(cEditorEditModeSelect* apEditMode, cEntityWrapperBodyShape* apObject) : cEditorWindowEntityEditBox(apEditMode,apObject)
 {
 	mpEntity = apObject;
+	mpLPreset = NULL;
+	mpCBPreset = NULL;
+	mpChkPresetExtras = NULL;
 	mpGCenterSubMesh = NULL;
 	mpCBSubMeshes = NULL;
 	mpBCenterSubMesh = NULL;
@@ -141,10 +144,23 @@ void cEditorWindowEntityEditBoxBodyShape::PopulateSubMeshList()
 
 void cEditorWindowEntityEditBoxBodyShape::AddButtonBody(cWidgetTab* apParentTab)
 {
-	cVector3f vPos = cVector3f(15, 20, 0.1f);
+	mpLPreset = mpSet->CreateWidgetLabel(cVector3f(10, 10, 0.1f), cVector2f(160, 16), _W("Body Preset:"), apParentTab);
+	mpCBPreset = mpSet->CreateWidgetComboBox(cVector3f(10, 28, 0.1f), cVector2f(166, 24), _W(""), apParentTab);
+	mpCBPreset->SetMaxShownItems(12);
+	for(int i = 0; i < (int)eBodyPreset_LastEnum; ++i)
+		mpCBPreset->AddItem(cString::To16Char(cEntityWrapperBodyShape::GetBodyPresetDef((eBodyPreset)i).mpLabel));
+	mpCBPreset->SetSelectedItem(0, false, false);
+	mpCBPreset->SetToolTipEnabled(true);
+	mpCBPreset->SetToolTip(_W("Preset applied when clicking Create Body (physics, joint/light & entity type)"));
+
+	mpChkPresetExtras = mpSet->CreateWidgetCheckBox(cVector3f(10, 56, 0.1f), cVector2f(166, 20), _W("Auto Joint & Entity Type"), apParentTab);
+	mpChkPresetExtras->SetChecked(true, false);
+	mpChkPresetExtras->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
+
+	cVector3f vPos = cVector3f(12, 82, 0.1f);
 	for(int i=0; i<2; ++i)
 	{
-		mvButtons[i] = mpSet->CreateWidgetButton(vPos + cVector3f(0,(float)i*32,0),cVector2f(160,26), _W(""), apParentTab);
+		mvButtons[i] = mpSet->CreateWidgetButton(vPos + cVector3f(0,(float)i*30,0),cVector2f(162,25), _W(""), apParentTab);
 		mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Button_OnPressed));
 	}
 
@@ -153,7 +169,7 @@ void cEditorWindowEntityEditBoxBodyShape::AddButtonBody(cWidgetTab* apParentTab)
 
 	////////////////////////////////////////
 	// Center on SubMesh
-	mpGCenterSubMesh = mpSet->CreateWidgetGroup(cVector3f(8, 96, 0.1f), cVector2f(174, 132), _W("Center on SubMesh"), apParentTab);
+	mpGCenterSubMesh = mpSet->CreateWidgetGroup(cVector3f(8, 150, 0.1f), cVector2f(174, 132), _W("Center on SubMesh"), apParentTab);
 
 	mpCBSubMeshes = mpSet->CreateWidgetComboBox(cVector3f(10, 18, 0.1f), cVector2f(154, 25), _W(""), mpGCenterSubMesh);
 
@@ -215,7 +231,9 @@ bool cEditorWindowEntityEditBoxBodyShape::Button_OnPressed(iWidget* apWidget, co
 		if(pParentBody!=NULL)
 			return true;
 
-		pAction = mpEntity->CreateActionCreateBody();
+		eBodyPreset preset = (eBodyPreset)cMath::Clamp(mpCBPreset ? mpCBPreset->GetSelectedItem() : 0, 0, (int)eBodyPreset_LastEnum - 1);
+		bool bExtras = (mpChkPresetExtras == NULL || mpChkPresetExtras->IsChecked());
+		pAction = mpEntity->CreateActionCreateBody(preset, bExtras);
 	}
 	else if(apWidget==mvButtons[1])
 	{
