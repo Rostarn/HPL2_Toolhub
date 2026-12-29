@@ -1,5 +1,16 @@
 # Changelog
 
+## HPL2_Toolhub V1.5.2 (`v1.5.2`) — Clean Windows Packaging & Defender False-Positive Fix
+
+Small packaging update eliminating Windows antivirus/Defender false-positive triggers in the Windows release archive and simplifying installation.
+
+### Changes
+- **Removed `.bat` & PowerShell Scripts from Windows Release Zip** — Removed `Create_Desktop_Shortcut.bat` (which invoked `powershell -ExecutionPolicy Bypass` + `WScript.Shell`) and `run_toolhub.bat` from the Windows release package, which caused Windows Defender and browser heuristics to flag the archive on some systems.
+- **Direct Drop-In Windows Install + `HOW_TO_INSTALL.txt`** — Copy `HPL2_Toolhub.exe` and `assets/` directly into your *Amnesia: The Dark Descent* folder and double-click `HPL2_Toolhub.exe`! Added automatic exe-folder working directory resolution (for Desktop shortcuts) and a friendly install dialog if launched outside the Amnesia directory.
+- **Embedded Windows `VS_VERSION_INFO` Metadata** — Added full PE product name, description, version (`1.5.2.0`), and GPLv3 copyright metadata to `HPL2_Toolhub.exe` alongside the embedded application icon.
+
+---
+
 ## HPL2_Toolhub V1.5.1 (`v1.5.1`) — Event Creator Audio & File Browser Patch
 
 Small maintenance patch fixing mono audio playback in the Event Creator and semicolon file filters across the file browser.

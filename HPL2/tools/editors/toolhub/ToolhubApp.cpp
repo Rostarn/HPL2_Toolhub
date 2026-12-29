@@ -57,7 +57,7 @@
 #include <limits.h>
 #endif
 
-#define HPL2_TOOLHUB_VERSION "1.5.1"
+#define HPL2_TOOLHUB_VERSION "1.5.2"
 #define HPL2_TOOLHUB_BUILD_DATE __DATE__ " " __TIME__
 
 static const float kfCompactTabWidth = 126.0f;
@@ -589,6 +589,39 @@ bool cToolhubApp::Init(const tString& asCommandLine)
 			Warning("HPL2_Toolhub: Failed to chdir to GameDir '%s'\n", msGameDir.c_str());
 		}
 	}
+#ifdef WIN32
+	else if(!cPlatform::FileExists(_W("resources.cfg")))
+	{
+		// When launched via a Desktop shortcut with a different working dir, switch to the exe's folder if resources.cfg lives there.
+		char sExePath[MAX_PATH];
+		DWORD lLen = GetModuleFileNameA(NULL, sExePath, MAX_PATH);
+		if(lLen > 0 && lLen < MAX_PATH)
+		{
+			sExePath[lLen] = '\0';
+			tString sDir(sExePath);
+			size_t lSep = sDir.find_last_of("/\\");
+			if(lSep != tString::npos)
+			{
+				sDir = sDir.substr(0, lSep);
+				if(cPlatform::FileExists(cString::To16Char(sDir + "\\resources.cfg")))
+					_chdir(sDir.c_str());
+			}
+		}
+		if(!cPlatform::FileExists(_W("resources.cfg")))
+		{
+			MessageBoxW(NULL,
+				L"Could not find 'resources.cfg' in this folder.\n\n"
+				L"To install HPL2 Toolhub on Windows:\n"
+				L"1. Copy HPL2_Toolhub.exe and the 'assets' folder directly into your\n"
+				L"   Amnesia: The Dark Descent folder (next to Amnesia.exe and resources.cfg).\n"
+				L"2. Double-click HPL2_Toolhub.exe to launch!\n\n"
+				L"See HOW_TO_INSTALL.txt for details.",
+				L"HPL2 Toolhub - Install Location",
+				MB_OK | MB_ICONINFORMATION);
+			return false;
+		}
+	}
+#endif
 
 	Log("=====================================================\n");
 	Log("HPL2_Toolhub v%s (Build: %s)\n", HPL2_TOOLHUB_VERSION, HPL2_TOOLHUB_BUILD_DATE);

@@ -40,6 +40,7 @@ cp "$ROOT_DIR/run_toolhub.sh" "$STAGE_DIR/"
 chmod +x "$STAGE_DIR/run_toolhub.sh"
 cp "$ROOT_DIR/LICENSE" "$STAGE_DIR/"
 cp "$ROOT_DIR/README.md" "$STAGE_DIR/"
+[ -f "$ROOT_DIR/HOW_TO_INSTALL.txt" ] && cp "$ROOT_DIR/HOW_TO_INSTALL.txt" "$STAGE_DIR/"
 [ -f "$ROOT_DIR/CHANGELOG.md" ] && cp "$ROOT_DIR/CHANGELOG.md" "$STAGE_DIR/"
 
 echo "==> Creating archive: $ARCHIVE"

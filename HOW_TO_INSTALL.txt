@@ -1,0 +1,49 @@
+====================================================================
+  HPL2 TOOLHUB — HOW TO INSTALL (WINDOWS & LINUX)
+====================================================================
+
+--------------------------------------------------------------------
+  WINDOWS (3 Easy Steps — No .bat or PowerShell scripts needed!)
+--------------------------------------------------------------------
+1. Open your "Amnesia: The Dark Descent" installation folder
+   (the folder containing Amnesia.exe, resources.cfg, and the
+   "editor" folder).
+
+   Common locations:
+   - Steam: C:\Program Files (x86)\Steam\steamapps\common\Amnesia The Dark Descent\
+   - GOG:   C:\GOG Games\Amnesia The Dark Descent\
+   - Epic:  C:\Program Files\Epic Games\AmnesiaTheDarkDescent\
+
+2. Copy "HPL2_Toolhub.exe" AND the "assets" folder from this zip
+   directly into your Amnesia: The Dark Descent folder.
+
+   NOTE: Make sure you also have Amnesia's official "editor" folder
+   installed (if using Steam, download the free "HPL2 Editor Suite"
+   from your Steam Tools library, or verify game files).
+
+3. Double-click "HPL2_Toolhub.exe" to launch!
+
+OPTIONAL — Create a Desktop Shortcut:
+   Right-click "HPL2_Toolhub.exe" inside your Amnesia folder ->
+   "Send to" -> "Desktop (create shortcut)" (or "Show more options"
+   -> "Create shortcut" on Windows 11). It already uses the official
+   HPL2 Toolhub icon!
+
+NOTE ON WINDOWS SMARTSCREEN:
+   Because HPL2 Toolhub is a free, open-source community tool without
+   a paid code-signing certificate, Windows SmartScreen may show a
+   "Windows protected your PC" prompt on first launch. Click
+   "More info" -> "Run anyway". You can verify the source code and
+   automated GitHub Actions build at:
+   https://github.com/Rostarn/HPL2_Toolhub
+
+
+--------------------------------------------------------------------
+  LINUX (64-bit)
+--------------------------------------------------------------------
+1. Extract the .tar.gz archive anywhere you like.
+2. Run:
+      ./run_toolhub.sh
+   (It automatically detects your Steam/GOG Amnesia folder, or pass
+   --gamedir "/path/to/Amnesia The Dark Descent".)
+====================================================================
