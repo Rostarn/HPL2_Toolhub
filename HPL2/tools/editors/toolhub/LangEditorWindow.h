@@ -117,7 +117,17 @@ public:
 
 	void NewFromTemplate();
 	bool LoadLangFile(const tWString& asFilePath);
+	bool RestoreRecoveredFile(const tWString& asBackupPath, const tWString& asOriginalPath)
+	{
+		if(!LoadLangFile(asBackupPath)) return false;
+		msCurrentFile = asOriginalPath;
+		mbModified = true;
+		UpdateHeaderAndStatus();
+		return true;
+	}
 	bool SaveLangFile(const tWString& asFilePath);
+	bool SaveAutosaveSnapshot(const tWString& asTargetPath);
+	unsigned int GetAutosaveRevision();
 	bool SaveCurrentFile();
 
 	void SyncWithMapFile(const tWString& asMapPath);

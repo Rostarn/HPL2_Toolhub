@@ -4,8 +4,8 @@
 IDI_ICON1 ICON "../../../../assets/icons/hpl2_toolhub.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,5,2,0
- PRODUCTVERSION 1,5,2,0
+ FILEVERSION 1,6,0,0
+ PRODUCTVERSION 1,6,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -22,12 +22,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "HPL2 Toolhub Contributors"
             VALUE "FileDescription",  "HPL2 Toolhub - Unified 7-Tab Modding Suite for Amnesia: The Dark Descent"
-            VALUE "FileVersion",      "1.5.2.0"
+            VALUE "FileVersion",      "1.6.0.0"
             VALUE "InternalName",     "HPL2_Toolhub"
             VALUE "LegalCopyright",   "Copyright (C) 2026 HPL2 Toolhub Contributors (GPLv3 Open Source)"
             VALUE "OriginalFilename", "HPL2_Toolhub.exe"
             VALUE "ProductName",      "HPL2 Toolhub"
-            VALUE "ProductVersion",   "1.5.2"
+            VALUE "ProductVersion",   "1.6.0"
         END
     END
     BLOCK "VarFileInfo"

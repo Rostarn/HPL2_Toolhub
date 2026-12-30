@@ -40,7 +40,8 @@ cEditorWindowSounds::cEditorWindowSounds(cEditorEditModeSounds* apEditMode)
 	mpLblVolumeReadout = NULL;
 	mpVolFaderFrame = NULL;
 	mpInpVolume = NULL;
-	mpInpDistance = NULL;
+	mpInpMinDist = NULL;
+	mpInpMaxDist = NULL;
 	mpLblDistHelp = NULL;
 	mpLblRecent = NULL;
 	mpLstRecent = NULL;
@@ -105,9 +106,14 @@ void cEditorWindowSounds::UpdateOverrideStates()
 		mpLblOverrideHint->SetText(bUseDef
 			? _W("Using .snt built-in Radius & Vol")
 			: _W("Custom override active below:"));
+		mpLblOverrideHint->SetDefaultFontColor(bUseDef
+			? cColor(0.55f, 0.72f, 0.96f, 1.0f)
+			: cColor(0.24f, 0.86f, 0.58f, 1.0f));
 	}
-	if(mpInpDistance && mpInpDistance->GetHandle())
-		mpInpDistance->GetHandle()->SetEnabled(!bUseDef);
+	if(mpInpMinDist && mpInpMinDist->GetHandle())
+		mpInpMinDist->GetHandle()->SetEnabled(!bUseDef);
+	if(mpInpMaxDist && mpInpMaxDist->GetHandle())
+		mpInpMaxDist->GetHandle()->SetEnabled(!bUseDef);
 	if(mpInpVolume && mpInpVolume->GetHandle())
 		mpInpVolume->GetHandle()->SetEnabled(!bUseDef);
 
@@ -121,6 +127,9 @@ void cEditorWindowSounds::UpdateOverrideStates()
 			bUseDef ? ".snt " : "Custom ",
 			(int)(fShow * 100.0f + 0.5f), fShow);
 		mpLblVolumeReadout->SetText(cString::To16Char(szV));
+		mpLblVolumeReadout->SetDefaultFontColor(bUseDef
+			? cColor(0.76f, 0.82f, 0.92f, 1.0f)
+			: cColor(0.32f, 0.92f, 0.65f, 1.0f));
 	}
 }
 
@@ -128,34 +137,66 @@ void cEditorWindowSounds::UpdateOverrideStates()
 
 void cEditorWindowSounds::OnInitLayout()
 {
-	mpBGFrame->SetSize(cVector2f(204, 600));
+	mpBGFrame->SetSize(cVector2f(204, 660));
 	mpBGFrame->SetClipActive(false);
 
 	mpWhiteGfx = mpSet->GetGui()->CreateGfxFilledRect(cColor(1, 1, 1, 1), eGuiMaterial_Alpha);
 
-	cVector3f vPos = cVector3f(10, 12, 0.1f);
+	auto AddSectionHeader = [&](float& afY, const tWString& asTitle, const cColor& aAccent)
+	{
+		cWidgetFrame* pBar = mpSet->CreateWidgetFrame(cVector3f(10.0f, afY + 1.0f, 0.2f), cVector2f(3.0f, 13.0f), false, mpBGFrame);
+		pBar->SetDrawBackground(true);
+		pBar->SetBackGroundColor(aAccent);
 
-	mpInpSound = CreateInputFile(vPos, _W("Sound file (.snt)"), "", mpBGFrame, 130.0f);
+		cWidgetLabel* pLbl = mpSet->CreateWidgetLabel(cVector3f(17.0f, afY, 0.2f), cVector2f(174.0f, 15.0f), asTitle, mpBGFrame);
+		pLbl->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
+		pLbl->SetDefaultFontColor(aAccent);
+
+		cWidgetFrame* pLine = mpSet->CreateWidgetFrame(cVector3f(10.0f, afY + 16.0f, 0.2f), cVector2f(184.0f, 1.0f), false, mpBGFrame);
+		pLine->SetDrawBackground(true);
+		pLine->SetBackGroundColor(cColor(aAccent.r, aAccent.g, aAccent.b, 0.28f));
+
+		afY += 22.0f;
+	};
+
+	const cColor colBlue   (0.36f, 0.68f, 0.98f, 1.0f);
+	const cColor colEmerald(0.20f, 0.84f, 0.56f, 1.0f);
+	const cColor colCyan   (0.18f, 0.82f, 0.92f, 1.0f);
+	const cColor colAmber  (0.96f, 0.68f, 0.20f, 1.0f);
+	const cColor colViolet (0.68f, 0.50f, 0.98f, 1.0f);
+
+	cVector3f vPos = cVector3f(10, 10, 0.1f);
+
+	// ---- Section 1: Audio Source ----
+	AddSectionHeader(vPos.y, _W("AUDIO SOURCE"), colBlue);
+
+	mpInpSound = CreateInputFile(vPos, _W("Sound File (.snt)"), "", mpBGFrame, 134.0f);
 	mpInpSound->SetBrowserType(eEditorResourceType_Sound);
 	mpInpSound->SetInitialPath(cString::AddSlashAtEndW(mpEditor->GetMainLookUpDir(eDir_Sounds)));
-	vPos.y += mpInpSound->GetSize().y + 6.0f;
+	vPos.y += mpInpSound->GetSize().y + 10.0f;
 
-	mpBtnPreview = mpSet->CreateWidgetButton(vPos, cVector2f(90.0f, 24.0f), _W("Play Preview"), mpBGFrame);
+	mpBtnPreview = mpSet->CreateWidgetButton(vPos, cVector2f(90.0f, 25.0f), _W("Play Preview"), mpBGFrame);
 	mpBtnPreview->SetEnabled(false);
+	mpBtnPreview->SetAccentColor(colEmerald);
 	mpBtnPreview->SetToolTip(_W("Audition the selected .snt sound before placing it"));
 	mpBtnPreview->SetToolTipEnabled(true);
 	mpBtnPreview->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnPreview_Pressed));
 
-	mpBtnDesignSnt = mpSet->CreateWidgetButton(vPos + cVector3f(94.0f, 0, 0), cVector2f(82.0f, 24.0f), _W("Design .snt"), mpBGFrame);
+	mpBtnDesignSnt = mpSet->CreateWidgetButton(vPos + cVector3f(94.0f, 0, 0), cVector2f(90.0f, 25.0f), _W("Design .snt"), mpBGFrame);
+	mpBtnDesignSnt->SetAccentColor(colViolet);
 	mpBtnDesignSnt->SetToolTip(_W("Open Visual .snt Sound Designer to create or edit .snt files"));
 	mpBtnDesignSnt->SetToolTipEnabled(true);
 	mpBtnDesignSnt->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDesignSnt_Pressed));
-	vPos.y += 28.0f;
+	vPos.y += 32.0f;
 
-	mpLblSoundMeta = mpSet->CreateWidgetLabel(vPos, cVector2f(178.0f, 28.0f), _W("Pick a .snt file to preview & place"), mpBGFrame);
+	mpLblSoundMeta = mpSet->CreateWidgetLabel(vPos, cVector2f(184.0f, 30.0f), _W("Pick a .snt file to preview & place"), mpBGFrame);
 	mpLblSoundMeta->SetWordWrap(true);
 	mpLblSoundMeta->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
-	vPos.y += 32.0f;
+	mpLblSoundMeta->SetDefaultFontColor(cColor(0.68f, 0.76f, 0.88f, 1.0f));
+	vPos.y += 36.0f;
+
+	// ---- Section 2: Volume & 3D Falloff ----
+	AddSectionHeader(vPos.y, _W("VOLUME & 3D FALLOFF"), colEmerald);
 
 	mpInpUseDefault = CreateInputBool(vPos, _W("Use .snt File Defaults"), "", mpBGFrame);
 	mpInpUseDefault->SetValue(true, false);
@@ -164,18 +205,18 @@ void cEditorWindowSounds::OnInitLayout()
 		mpInpUseDefault->GetHandle()->SetToolTip(_W("Checked: newly placed sounds use the .snt file's built-in Distance & Volume."));
 		mpInpUseDefault->GetHandle()->SetToolTipEnabled(true);
 	}
-	vPos.y += mpInpUseDefault->GetSize().y + 2.0f;
+	vPos.y += mpInpUseDefault->GetSize().y + 4.0f;
 
-	mpLblOverrideHint = mpSet->CreateWidgetLabel(vPos, cVector2f(178.0f, 15.0f), _W(""), mpBGFrame);
+	mpLblOverrideHint = mpSet->CreateWidgetLabel(vPos, cVector2f(184.0f, 15.0f), _W(""), mpBGFrame);
 	mpLblOverrideHint->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+	vPos.y += 20.0f;
+
+	// Interactive DAW Volume Fader
+	mpLblVolumeReadout = mpSet->CreateWidgetLabel(vPos, cVector2f(184.0f, 15.0f), _W(".snt Volume: 100% (1.00)"), mpBGFrame);
+	mpLblVolumeReadout->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
 	vPos.y += 18.0f;
 
-	// ---- Interactive DAW Volume Fader ----
-	mpLblVolumeReadout = mpSet->CreateWidgetLabel(vPos, cVector2f(178.0f, 15.0f), _W(".snt Volume: 100% (1.00)"), mpBGFrame);
-	mpLblVolumeReadout->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
-	vPos.y += 17.0f;
-
-	mpVolFaderFrame = mpSet->CreateWidgetFrame(cVector3f(vPos.x, vPos.y, 0.2f), cVector2f(176.0f, 22.0f), false, mpBGFrame);
+	mpVolFaderFrame = mpSet->CreateWidgetFrame(cVector3f(vPos.x, vPos.y, 0.2f), cVector2f(184.0f, 24.0f), false, mpBGFrame);
 	mpVolFaderFrame->SetDrawBackground(false);
 	mpVolFaderFrame->SetToolTip(_W("Drag to set custom Volume (auto-unchecks Use Defaults). White tick = .snt default."));
 	mpVolFaderFrame->SetToolTipEnabled(true);
@@ -183,30 +224,40 @@ void cEditorWindowSounds::OnInitLayout()
 	mpVolFaderFrame->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(VolFader_MouseDown));
 	mpVolFaderFrame->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(VolFader_MouseMove));
 	mpVolFaderFrame->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(VolFader_MouseUp));
-	vPos.y += 24.0f;
+	vPos.y += 30.0f;
 
-	mpInpVolume = CreateInputNumber(vPos, _W("Exact Volume (0-1)"), "", mpBGFrame, 56, 0.05f);
+	mpInpVolume = CreateInputNumber(vPos, _W("Exact Volume (0 - 2)"), "", mpBGFrame, 184.0f, 0.05f);
 	mpInpVolume->SetLowerBound(true, 0.0f);
 	mpInpVolume->SetUpperBound(true, 2.0f);
 	mpInpVolume->SetValue(1.0f, false);
-	vPos.y += mpInpVolume->GetSize().y + 8.0f;
+	vPos.y += mpInpVolume->GetSize().y + 12.0f;
 
-	tWStringList vMinMax;
-	vMinMax.push_back(_W("Full (Min)"));
-	vMinMax.push_back(_W("Fade (Max)"));
-	mpInpDistance = CreateInputVec2(vPos, _W("3D Falloff Radius (m)"), "", mpBGFrame, 56, vMinMax, eEditorInputLayoutStyle_RowLabelOnTop, 0.5f);
-	mpInpDistance->SetValue(cVector2f(1.0f, 5.0f), false);
-	vPos.y += mpInpDistance->GetSize().y + 2.0f;
+	// Clean side-by-side color-coded 3D radius scrub wheels (zero clipping!)
+	mpInpMinDist = CreateInputNumber(vPos, _W("Full Vol (m)"), "", mpBGFrame, 88.0f, 0.5f);
+	mpInpMinDist->SetLowerBound(true, 0.0f);
+	mpInpMinDist->SetUpperBound(true, 100.0f);
+	mpInpMinDist->SetValue(1.0f, false);
+	if(mpInpMinDist->GetLabel()) mpInpMinDist->GetLabel()->SetDefaultFontColor(colCyan);
 
-	mpLblDistHelp = mpSet->CreateWidgetLabel(vPos, cVector2f(178.0f, 16.0f), _W("Cyan = 100% vol | Amber = silent"), mpBGFrame);
+	mpInpMaxDist = CreateInputNumber(vPos + cVector3f(96.0f, 0.0f, 0.0f), _W("Fade Out (m)"), "", mpBGFrame, 88.0f, 0.5f);
+	mpInpMaxDist->SetLowerBound(true, 0.5f);
+	mpInpMaxDist->SetUpperBound(true, 150.0f);
+	mpInpMaxDist->SetValue(5.0f, false);
+	if(mpInpMaxDist->GetLabel()) mpInpMaxDist->GetLabel()->SetDefaultFontColor(colAmber);
+
+	vPos.y += mpInpMinDist->GetSize().y + 6.0f;
+
+	mpLblDistHelp = mpSet->CreateWidgetLabel(vPos, cVector2f(184.0f, 16.0f), _W("Cyan = 100% vol  |  Amber = silent"), mpBGFrame);
 	mpLblDistHelp->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
-	vPos.y += 22.0f;
+	mpLblDistHelp->SetDefaultFontColor(cColor(0.58f, 0.72f, 0.84f, 1.0f));
+	vPos.y += 26.0f;
 
-	mpLblRecent = mpSet->CreateWidgetLabel(vPos, cVector2f(176.0f, 16.0f), _W("Recent Sounds:"), mpBGFrame);
-	mpLblRecent->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
-	vPos.y += 18.0f;
+	// ---- Section 3: Recent Sounds ----
+	AddSectionHeader(vPos.y, _W("RECENT SOUNDS"), colViolet);
 
-	mpLstRecent = mpSet->CreateWidgetListBox(cVector3f(vPos.x, vPos.y, 1.0f), cVector2f(176.0f, 130.0f), mpBGFrame);
+	mpLblRecent = NULL;
+
+	mpLstRecent = mpSet->CreateWidgetListBox(cVector3f(vPos.x, vPos.y, 1.0f), cVector2f(184.0f, 150.0f), mpBGFrame);
 	mpLstRecent->SetBackgroundZ(0.001f);
 	mpLstRecent->SetToolTip(_W("Click any recent sound to switch back to it immediately"));
 	mpLstRecent->SetToolTipEnabled(true);
@@ -262,8 +313,10 @@ void cEditorWindowSounds::RefreshSoundMetaAndDefaults(const tWString& asFullPath
 	if(pData)
 	{
 		mfSntDefaultVolume = pData->GetVolume();
-		if(mpInpDistance)
-			mpInpDistance->SetValue(cVector2f(pData->GetMinDistance(), pData->GetMaxDistance()), false);
+		if(mpInpMinDist)
+			mpInpMinDist->SetValue(pData->GetMinDistance(), false);
+		if(mpInpMaxDist)
+			mpInpMaxDist->SetValue(pData->GetMaxDistance(), false);
 		if(mpInpVolume)
 			mpInpVolume->SetValue(pData->GetVolume(), false);
 
@@ -438,6 +491,18 @@ bool cEditorWindowSounds::WindowSpecificInputCallback(iEditorInput* apInput)
 	{
 		UpdateOverrideStates();
 		ApplyLivePreviewVolume();
+		return true;
+	}
+	if(apInput == mpInpMinDist && mpInpMinDist && mpInpMaxDist)
+	{
+		if(mpInpMinDist->GetValue() > mpInpMaxDist->GetValue())
+			mpInpMaxDist->SetValue(mpInpMinDist->GetValue(), false);
+		return true;
+	}
+	if(apInput == mpInpMaxDist && mpInpMinDist && mpInpMaxDist)
+	{
+		if(mpInpMaxDist->GetValue() < mpInpMinDist->GetValue())
+			mpInpMinDist->SetValue(mpInpMaxDist->GetValue(), false);
 		return true;
 	}
 	return iEditModeObjectCreatorWindow::WindowSpecificInputCallback(apInput);

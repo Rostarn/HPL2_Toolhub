@@ -38,6 +38,7 @@ public:
 	void SelectEntry(int alIdx);
 	void Reset();
 	void UpdateLayoutForScreenSize();
+	void OnPresetLoaded();
 
 protected:
 	void OnInitLayout();
@@ -47,6 +48,12 @@ protected:
 
 	bool Button_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Button_OnPressed);
+
+	bool PillToggle_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillToggle_OnDraw);
+
+	bool PillToggle_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillToggle_OnMouseDown);
 
 	void UpdateMuteSoloButtons();
 
@@ -59,12 +66,11 @@ protected:
 	cWidgetButton* mpBNewEmitter;
 	cWidgetButton* mpBCopyEmitter;
 	cWidgetButton* mpBDeleteEmitter;
-	cWidgetButton* mpBMuteEmitter;
-	cWidgetButton* mpBSoloEmitter;
-
-	cWidgetLabel* mpLblPresets;
-	cWidgetComboBox* mpCmbPresets;
-	cWidgetButton* mpBLoadPreset;
+	cWidgetFrame* mpPillMute;
+	cWidgetFrame* mpPillSolo;
+	cWidgetFrame* mpDivider;
+	cGuiGfxElement* mpWhiteGfx;
+	cGuiGfxElement* mpCircleGfx;
 };
 
 //-------------------------------------------------------------

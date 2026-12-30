@@ -407,6 +407,7 @@ set(toolhub_sources
     ${particleeditor_sources}
     ${materialeditor_sources}
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubTheme.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubUiSounds.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubSettingsWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptNodeGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptNodeWorkspace.cpp
@@ -415,6 +416,10 @@ set(toolhub_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditorWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectOverviewWindow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectFullConversionPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectInventoryDesigner.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectMainMenuDesigner.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectJournalDesigner.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ProjectEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/LangEditorWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/LangEditor.cpp

@@ -164,7 +164,7 @@ namespace
 		_W("+ Timer"),
 		_W("+ Collide"),
 		_W("+ Interact"),
-		_W("+ UseItem")
+		_W("+ Use Item")
 	};
 
 	static const char* gsSnippetBodies[4] = {
@@ -400,49 +400,53 @@ void cScriptEditorWindow::OnInitLayout()
 	const float fBtnY = 5.0f;
 	float fX = 8.0f;
 
-	mpBtnNew = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(68, fBtnH), _W("New"), mpToolbarFrame);
+	const cColor colCheckGrn(0.18f, 0.82f, 0.52f, 1.0f);
+
+	mpBtnNew = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(70, fBtnH), _W("New"), mpToolbarFrame);
 	SetBtnIcon(mpBtnNew, "ui_file_new");
 	mpBtnNew->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnNew_Pressed));
-	fX += 72.0f;
+	fX += 76.0f;
 
-	mpBtnOpen = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(80, fBtnH), _W("Open..."), mpToolbarFrame);
+	mpBtnOpen = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(82, fBtnH), _W("Open..."), mpToolbarFrame);
 	SetBtnIcon(mpBtnOpen, "ui_open");
 	mpBtnOpen->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnOpen_Pressed));
-	fX += 84.0f;
+	fX += 88.0f;
 
-	mpBtnSave = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(72, fBtnH), _W("Save"), mpToolbarFrame);
+	mpBtnSave = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(76, fBtnH), _W("Save"), mpToolbarFrame);
 	SetBtnIcon(mpBtnSave, "ui_save");
+	mpBtnSave->SetAccentColor(colCheckGrn);
 	mpBtnSave->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSave_Pressed));
 	mpSet->AddGlobalShortcut(eKeyModifier_Ctrl, eKey_S, mpBtnSave, eGuiMessage_ButtonPressed);
-	fX += 76.0f;
+	fX += 82.0f;
 
-	mpBtnSaveAs = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(86, fBtnH), _W("Save As"), mpToolbarFrame);
+	mpBtnSaveAs = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(90, fBtnH), _W("Save As"), mpToolbarFrame);
 	SetBtnIcon(mpBtnSaveAs, "ui_save_as");
 	mpBtnSaveAs->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSaveAs_Pressed));
-	fX += 92.0f;
-
-	mpBtnSyncMap = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(98, fBtnH), _W("Sync Map"), mpToolbarFrame);
-	SetBtnIcon(mpBtnSyncMap, "ui_sync");
-	mpBtnSyncMap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSyncMap_Pressed));
 	fX += 102.0f;
 
-	mpBtnCheck = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(118, fBtnH), _W("Check Script"), mpToolbarFrame);
-	SetBtnIcon(mpBtnCheck, "ui_check");
-	mpBtnCheck->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnCheck_Pressed));
-	fX += 122.0f;
+	mpBtnSyncMap = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(102, fBtnH), _W("Sync Map"), mpToolbarFrame);
+	SetBtnIcon(mpBtnSyncMap, "ui_sync");
+	mpBtnSyncMap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSyncMap_Pressed));
+	fX += 108.0f;
 
-	mpBtnFind = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(70, fBtnH), _W("Find"), mpToolbarFrame, true);
+	mpBtnCheck = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(122, fBtnH), _W("Check Script"), mpToolbarFrame);
+	SetBtnIcon(mpBtnCheck, "ui_check");
+	mpBtnCheck->SetAccentColor(colCheckGrn);
+	mpBtnCheck->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnCheck_Pressed));
+	fX += 128.0f;
+
+	mpBtnFind = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(74, fBtnH), _W("Find"), mpToolbarFrame, true);
 	SetBtnIcon(mpBtnFind, "ui_search");
 	mpBtnFind->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFind_Pressed));
-	fX += 76.0f;
+	fX += 86.0f;
 
-	mpBtnFontDown = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(30, fBtnH), _W("A-"), mpToolbarFrame);
+	mpBtnFontDown = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(58, fBtnH), _W("Font -"), mpToolbarFrame);
 	mpBtnFontDown->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFontSmaller_Pressed));
-	fX += 34.0f;
+	fX += 64.0f;
 
-	mpBtnFontUp = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(30, fBtnH), _W("A+"), mpToolbarFrame);
+	mpBtnFontUp = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(58, fBtnH), _W("Font +"), mpToolbarFrame);
 	mpBtnFontUp->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFontLarger_Pressed));
-	fX += 38.0f;
+	fX += 66.0f;
 
 	// Distinct vertical divider + animated "Nodes | Event Creator | Raw HPS" segmented switch
 	mpToolbarSep = mpSet->CreateWidgetFrame(cVector3f(fX, 6.0f, 1.0f), cVector2f(1.0f, kToolbarHeight - 12.0f), false, mpToolbarFrame);
@@ -477,13 +481,13 @@ void cScriptEditorWindow::OnInitLayout()
 	mpTxtFind->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(FindInput_Enter));
 	mpTxtFind->AddCallback(eGuiMessage_KeyPress, this, kGuiCallback(FindInput_KeyPress));
 
-	mpBtnFindPrev = mpSet->CreateWidgetButton(cVector3f(276.0f, 4.0f, 1.0f), cVector2f(52.0f, 22.0f), _W("Prev"), mpFindFrame);
+	mpBtnFindPrev = mpSet->CreateWidgetButton(cVector3f(276.0f, 4.0f, 1.0f), cVector2f(72.0f, 22.0f), _W("Previous"), mpFindFrame);
 	mpBtnFindPrev->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFindPrev_Pressed));
 
-	mpBtnFindNext = mpSet->CreateWidgetButton(cVector3f(332.0f, 4.0f, 1.0f), cVector2f(52.0f, 22.0f), _W("Next"), mpFindFrame);
+	mpBtnFindNext = mpSet->CreateWidgetButton(cVector3f(354.0f, 4.0f, 1.0f), cVector2f(58.0f, 22.0f), _W("Next"), mpFindFrame);
 	mpBtnFindNext->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFindNext_Pressed));
 
-	mpLblFindCount = mpSet->CreateWidgetLabel(cVector3f(392.0f, 7.0f, 1.0f), cVector2f(110.0f, 16.0f), _W(""), mpFindFrame);
+	mpLblFindCount = mpSet->CreateWidgetLabel(cVector3f(420.0f, 7.0f, 1.0f), cVector2f(110.0f, 16.0f), _W(""), mpFindFrame);
 	mpLblFindCount->SetDefaultFontColor(cToolhubTheme::kTextMuted);
 
 	mpBtnFindClose = mpSet->CreateWidgetButton(cVector3f(0, 4.0f, 1.0f), cVector2f(24.0f, 22.0f), _W("X"), mpFindFrame);
@@ -803,12 +807,12 @@ void cScriptEditorWindow::UpdateLayout()
 	mpToolbarFrame->SetSize(cVector2f(vTotal.x, kToolbarHeight));
 	mpToolbarDivider->SetSize(cVector2f(vTotal.x, 1.0f));
 
-	float fButtonsEnd = 954.0f;
+	float fButtonsEnd = mpModeSwitchFrame ? (mpModeSwitchFrame->GetLocalPosition().x + mpModeSwitchFrame->GetSize().x + 8.0f) : 1058.0f;
 	float fPathW = vTotal.x - fButtonsEnd - 12.0f;
 	if(fPathW < 80.0f) fPathW = 80.0f;
 	mpLblFilePath->SetPosition(cVector3f(vTotal.x - fPathW - 10.0f, 9.0f, 1.0f));
 	mpLblFilePath->SetSize(cVector2f(fPathW, 18.0f));
-	mpLblFilePath->SetVisible(vTotal.x >= 1040.0f);
+	mpLblFilePath->SetVisible(vTotal.x >= fButtonsEnd + 96.0f);
 
 	// Bottom status bar
 	float fStatusY = vTotal.y - kStatusBarHeight;
@@ -1190,6 +1194,42 @@ bool cScriptEditorWindow::SaveToFile(const tWString& asFilename)
 	mbModified = false;
 	UpdateHeaderAndStatus();
 	SetStatus(_W("Saved ") + cString::GetFileNameW(sTarget), kStatusOk);
+	return true;
+}
+
+bool cScriptEditorWindow::SaveAutosaveSnapshot(const tWString& asTargetPath) const
+{
+	if(asTargetPath.empty()) return false;
+	tWString sTmp = asTargetPath + _W(".tmp");
+	FILE* pFile = cPlatform::OpenFile(sTmp, _W("wb"));
+	if(pFile == NULL) return false;
+
+	tString sContent = GetFullDocumentText();
+	if(!sContent.empty())
+		fwrite(sContent.data(), 1, sContent.size(), pFile);
+	fclose(pFile);
+
+	bool bOk = iEditorBase::ReplaceFileAtomically(sTmp, asTargetPath);
+	if(!bOk) cPlatform::RemoveFile(sTmp);
+	return bOk;
+}
+
+unsigned int cScriptEditorWindow::GetAutosaveRevision() const
+{
+	tString sContent = GetFullDocumentText();
+	unsigned int lHash = 2166136261u;
+	for(size_t i = 0; i < sContent.size(); ++i)
+	{
+		lHash ^= (unsigned char)sContent[i];
+		lHash *= 16777619u;
+	}
+	return lHash;
+}
+
+bool cScriptEditorWindow::IsSafeForAutosave() const
+{
+	if(mbMouseDragging) return false;
+	if(mpEventWorkspace && mpEventWorkspace->IsPlaying()) return false;
 	return true;
 }
 
@@ -3586,30 +3626,49 @@ bool cScriptEditorWindow::JumpToCodeSnippet(const tString& asNeedle)
 
 	int lFoundLine = -1;
 	int lFoundCol = 0;
-	bool bInMetaBlock = false;
+
+	// Prefer searching inside TOOLHUB_NODES_CODE_BEGIN..END first so jumps land on generated node code
+	int lNodesBegLine = -1, lNodesEndLine = -1;
 	for(int i = 0; i < (int)mvLines.size(); ++i)
 	{
-		if(mvLines[i].find("@TOOLHUB_NODES_BEGIN") != tString::npos ||
-		   mvLines[i].find("@TOOLHUB_EVENTS_BEGIN") != tString::npos)
-		{
-			bInMetaBlock = true;
-			continue;
-		}
-		if(bInMetaBlock)
-		{
-			if(mvLines[i].find("@TOOLHUB_NODES_END") != tString::npos ||
-			   mvLines[i].find("@TOOLHUB_EVENTS_END") != tString::npos)
-				bInMetaBlock = false;
-			continue;
-		}
-		size_t pos = mvLines[i].find(sNeedle);
-		if(pos != tString::npos)
-		{
-			lFoundLine = i;
-			lFoundCol = (int)pos;
-			break;
-		}
+		if(lNodesBegLine < 0 && mvLines[i].find("TOOLHUB_NODES_CODE_BEGIN") != tString::npos) lNodesBegLine = i;
+		if(lNodesBegLine >= 0 && mvLines[i].find("TOOLHUB_NODES_CODE_END") != tString::npos) { lNodesEndLine = i; break; }
 	}
+
+	auto SearchRange = [&](int lStart, int lEnd)
+	{
+		bool bInMetaBlock = false;
+		for(int i = lStart; i <= lEnd && i < (int)mvLines.size(); ++i)
+		{
+			if(mvLines[i].find("@TOOLHUB_NODES_BEGIN") != tString::npos ||
+			   mvLines[i].find("@TOOLHUB_EVENTS_BEGIN") != tString::npos ||
+			   mvLines[i].find("TOOLHUB_EVENTS_DATA_BEGIN") != tString::npos)
+			{
+				bInMetaBlock = true;
+				continue;
+			}
+			if(bInMetaBlock)
+			{
+				if(mvLines[i].find("@TOOLHUB_NODES_END") != tString::npos ||
+				   mvLines[i].find("@TOOLHUB_EVENTS_END") != tString::npos ||
+				   mvLines[i].find("TOOLHUB_EVENTS_DATA_END") != tString::npos)
+					bInMetaBlock = false;
+				continue;
+			}
+			size_t pos = mvLines[i].find(sNeedle);
+			if(pos != tString::npos)
+			{
+				lFoundLine = i;
+				lFoundCol = (int)pos;
+				return;
+			}
+		}
+	};
+
+	if(lNodesBegLine >= 0 && lNodesEndLine > lNodesBegLine)
+		SearchRange(lNodesBegLine, lNodesEndLine);
+	if(lFoundLine < 0 && !mvLines.empty())
+		SearchRange(0, (int)mvLines.size() - 1);
 
 	if(lFoundLine >= 0 && lFoundLine < (int)mvLines.size())
 	{
@@ -3801,20 +3860,20 @@ bool cScriptEditorWindow::NodeWorkspace_Modified(iWidget* apWidget, const cGuiMe
 {
 	if(mpNodeWorkspace == NULL) return true;
 
-	tString sCompiled = mpNodeWorkspace->GetGraph().CompileToHps(mlTabSpaces, true);
-	// Preserve any Event Creator sequences alongside Visual Nodes!
-	if(mpEventWorkspace && !mpEventWorkspace->GetProject().IsEmpty())
-		sCompiled = mpEventWorkspace->GetProject().MergeIntoHpsDocument(sCompiled, mlTabSpaces);
+	PushUndoState();
+	// Non-destructive merge: preserves all manual Raw HPS code AND Event Creator blocks!
+	tString sCurrentDoc = GetFullDocumentText();
+	tString sMerged = mpNodeWorkspace->GetGraph().MergeIntoHpsDocument(sCurrentDoc, mlTabSpaces);
 
-	SetDocumentFromText(sCompiled);
+	SetDocumentFromText(sMerged);
 	mbModified = true;
 	mlErrorLine = -1;
 	UpdateHeaderAndStatus();
 
 	int lNodes = (int)mpNodeWorkspace->GetGraph().GetNodes().size();
 	int lLinks = (int)mpNodeWorkspace->GetGraph().GetLinks().size();
-	SetStatus(_W("Node graph compiled (") + cString::ToStringW(lNodes) + _W(" nodes, ") +
-			  cString::ToStringW(lLinks) + _W(" wires) - Ctrl+S to save, F7 to verify"), kStatusOk);
+	SetStatus(_W("Node graph synced to .hps (") + cString::ToStringW(lNodes) + _W(" nodes, ") +
+			  cString::ToStringW(lLinks) + _W(" wires) - manual code preserved!"), kStatusOk);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, NodeWorkspace_Modified);
@@ -3823,6 +3882,7 @@ bool cScriptEditorWindow::EventWorkspace_Modified(iWidget* apWidget, const cGuiM
 {
 	if(mpEventWorkspace == NULL) return true;
 
+	PushUndoState();
 	tString sCurrentDoc = GetFullDocumentText();
 	tString sMerged = mpEventWorkspace->GetProject().MergeIntoHpsDocument(sCurrentDoc, mlTabSpaces);
 	SetDocumentFromText(sMerged);

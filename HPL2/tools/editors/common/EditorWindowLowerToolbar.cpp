@@ -74,6 +74,8 @@ iEditorWindowLowerToolbar::iEditorWindowLowerToolbar(iEditorBase* apEditor) : iE
 	mbClipPlaneAdded = false;
 	mbClipPlaneRemoved = false;
 	mbClipPlaneVecUpdated = false;
+	mpBCloseSidePanel = NULL;
+	mbSidePanelMode = false;
 }
 
 //---------------------------------------------------------------
@@ -95,7 +97,7 @@ void iEditorWindowLowerToolbar::OnInitLayout()
 	//////////////////////////////
 	// Set up layout
 	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
-	SetSize(cVector2f(mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x-4, bModern ? 60.0f : 50.0f));
+	SetSize(cVector2f(mpEditor->GetLayoutVec2f(eLayoutVec2_ViewportAreaSize).x-4, bModern ? 74.0f : 50.0f));
 }
 
 //---------------------------------------------------------------
@@ -111,7 +113,7 @@ iWidget* iEditorWindowLowerToolbar::AddGridControls()
 	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
 
 	// Grid Controls group
-	mpGridControlsGroup = mpSet->CreateWidgetGroup(0, cVector2f(bModern ? 266.0f : 272.0f, bModern ? 44.0f : 43.0f), _W("Grid Controls"), mpBGFrame);
+	mpGridControlsGroup = mpSet->CreateWidgetGroup(0, cVector2f(bModern ? 270.0f : 272.0f, bModern ? 58.0f : 43.0f), _W("Grid Controls"), mpBGFrame);
 	mpGridControlsGroup->SetDefaultFontSize(iEditorInput::GetFontSize());
 
 	// Plane switch
@@ -133,6 +135,8 @@ iWidget* iEditorWindowLowerToolbar::AddGridControls()
 	// Height and sep.
 	mpInpPlaneHeight = CreateInputNumber(cVector3f(bModern ? 68.0f : 65.0f, 6, 0.1f), _W("Height"), "", mpGridControlsGroup, bModern ? 54 : 50, 0.25f);
 	mpInpSnapSep = CreateInputNumber(cVector3f(bModern ? 126.0f : 120.0f, 6, 0.1f), _W("Snap sep."), "", mpGridControlsGroup, bModern ? 60 : 50, 0.25f);
+	mpInpSnapSep->SetLowerBound(true, 0.01f);
+	mpInpSnapSep->SetUpperBound(true, 10.0f);
 
 	// Quick grid snap preset buttons (2x2 compact cluster right next to Snap sep.)
 	float fPresetBaseX = bModern ? 190.0f : 182.0f;
@@ -268,7 +272,7 @@ iWidget* iEditorWindowLowerToolbar::AddClipPlaneControls()
 	mbClipPlaneVecUpdated = true;
 	bool bModern = (mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme());
 
-	mpGClipPlanes = mpSet->CreateWidgetGroup(0, cVector2f(bModern ? 272.0f : 275.0f, bModern ? 44.0f : 43.0f), _W("Clip planes"), mpBGFrame);
+	mpGClipPlanes = mpSet->CreateWidgetGroup(0, cVector2f(bModern ? 276.0f : 275.0f, bModern ? 58.0f : 43.0f), _W("Clip planes"), mpBGFrame);
 	mpGClipPlanes->SetDefaultFontSize(iEditorInput::GetFontSize());
 
 	mpInpClipPlanes = CreateInputEnum(cVector3f(6, 2, 0.1f), _W(""), "", tWStringList(), mpGClipPlanes, bModern ? 44 : 50);
@@ -297,6 +301,178 @@ iWidget* iEditorWindowLowerToolbar::AddClipPlaneControls()
 	mpInpClipPlaneActive = CreateInputBool(cVector3f(bModern ? 200.0f : 215.0f, bModern ? 17.0f : 5.0f, 0.1f), _W("Active"), "", mpGClipPlanes);
 
 	return mpGClipPlanes;
+}
+
+//---------------------------------------------------------------
+
+void iEditorWindowLowerToolbar::BuildSidePanelLayout()
+{
+	mbSidePanelMode = true;
+	mbClipPlaneVecUpdated = true;
+
+	mpBGFrame->SetSize(cVector2f(206.0f, 680.0f));
+	mpBGFrame->SetDrawBackground(true);
+	if(mpSet && mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme())
+		mpBGFrame->SetBackGroundColor(mpSet->GetSkin()->GetThemeColors().mPanelSurface);
+
+	auto AddSectionHeader = [&](float& afY, const tWString& asTitle, const cColor& aAccent)
+	{
+		cWidgetFrame* pBar = mpSet->CreateWidgetFrame(cVector3f(10.0f, afY + 1.0f, 0.2f), cVector2f(3.0f, 13.0f), false, mpBGFrame);
+		pBar->SetDrawBackground(true);
+		pBar->SetBackGroundColor(aAccent);
+
+		cWidgetLabel* pLbl = mpSet->CreateWidgetLabel(cVector3f(17.0f, afY, 0.2f), cVector2f(176.0f, 15.0f), asTitle, mpBGFrame);
+		pLbl->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
+		pLbl->SetDefaultFontColor(aAccent);
+
+		cWidgetFrame* pLine = mpSet->CreateWidgetFrame(cVector3f(10.0f, afY + 16.0f, 0.2f), cVector2f(186.0f, 1.0f), false, mpBGFrame);
+		pLine->SetDrawBackground(true);
+		pLine->SetBackGroundColor(cColor(aAccent.r, aAccent.g, aAccent.b, 0.28f));
+
+		afY += 22.0f;
+	};
+
+	const cColor colCyan  (0.18f, 0.82f, 0.92f, 1.0f);
+	const cColor colBlue  (0.36f, 0.68f, 0.98f, 1.0f);
+	const cColor colAmber (0.96f, 0.68f, 0.20f, 1.0f);
+	const cColor colViolet(0.68f, 0.50f, 0.98f, 1.0f);
+	const cColor colCrim  (0.90f, 0.28f, 0.34f, 1.0f);
+	const cColor colGrn   (0.18f, 0.82f, 0.50f, 1.0f);
+
+	float fY = 12.0f;
+
+	// Compact close button in upper-right corner so users can dismiss Grid & View cleanly
+	mpBCloseSidePanel = mpSet->CreateWidgetButton(cVector3f(174.0f, 6.0f, 0.4f), cVector2f(22.0f, 18.0f), _W("X"), mpBGFrame);
+	mpBCloseSidePanel->SetDefaultFontSize(cVector2f(10.0f));
+	mpBCloseSidePanel->SetToolTip(_W("Close Grid & View panel"));
+	mpBCloseSidePanel->SetToolTipEnabled(true);
+	mpBCloseSidePanel->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+
+	// ---- Section 1: Grid & Snapping ----
+	AddSectionHeader(fY, _W("GRID & SNAPPING"), colCyan);
+	mpGridControlsGroup = mpSet->CreateWidgetGroup(cVector3f(0, 0, 0), cVector2f(1, 1), _W(""), mpBGFrame);
+	mpGridControlsGroup->SetVisible(false); // Non-null sentinel for OnUpdate sync
+
+	mpBPlaneSwitch = mpSet->CreateWidgetButton(cVector3f(10.0f, fY, 0.2f), cVector2f(88.0f, 26.0f), _W("XZ"), mpBGFrame);
+	mpBPlaneSwitch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	mpBPlaneSwitch->SetToolTip(_W("Cycle active grid plane (XZ / XY / YZ)"));
+	mpBPlaneSwitch->SetToolTipEnabled(true);
+
+	cGuiGfxElement* pSnapImg = mpEditor->LoadIconGfx("button_snap.tga", cVector2f(16, 16));
+	mpBSnap = mpSet->CreateWidgetButton(cVector3f(104.0f, fY, 0.2f), cVector2f(92.0f, 26.0f), _W("Snap Grid"), mpBGFrame, true);
+	mpBSnap->SetImage(pSnapImg);
+	mpBSnap->SetDefaultFontSize(cVector2f(11.0f));
+	mpBSnap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	mpBSnap->SetToolTip(_W("Toggle snapping to grid"));
+	mpBSnap->SetToolTipEnabled(true);
+	fY += 32.0f;
+
+	// Quick Snap Preset Chips (4-across!)
+	for(int i = 0; i < kGridSnapPresetCount; ++i)
+	{
+		float fBX = 10.0f + (float)i * 47.0f;
+		mvBSnapPresets[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY, 0.2f), cVector2f(44.0f, 22.0f), kwSnapPresetLabels[i], mpBGFrame, true);
+		mvBSnapPresets[i]->SetDefaultFontSize(cVector2f(10.5f));
+		mvBSnapPresets[i]->SetUserValue(i);
+		mvBSnapPresets[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+		mvBSnapPresets[i]->SetToolTip(tWString(_W("Set grid snap separation to ")) + kwSnapPresetLabels[i]);
+		mvBSnapPresets[i]->SetToolTipEnabled(true);
+	}
+	fY += 30.0f;
+
+	mpInpPlaneHeight = CreateInputNumber(cVector3f(10.0f, fY, 0.2f), _W("Grid Height (m)"), "", mpBGFrame, 186.0f, 0.25f);
+	fY += mpInpPlaneHeight->GetSize().y + 10.0f;
+
+	mpInpSnapSep = CreateInputNumber(cVector3f(10.0f, fY, 0.2f), _W("Snap Separation (m)"), "", mpBGFrame, 186.0f, 0.25f);
+	mpInpSnapSep->SetLowerBound(true, 0.01f);
+	mpInpSnapSep->SetUpperBound(true, 10.0f);
+	fY += mpInpSnapSep->GetSize().y + 18.0f;
+
+	// ---- Section 2: Viewport & Camera ----
+	AddSectionHeader(fY, _W("VIEWPORT & CAMERA"), colBlue);
+	mpHandleViewportControls = mpSet->CreateWidgetDummy(0, mpBGFrame);
+	mpHandleCamera = mpSet->CreateWidgetDummy(0, mpBGFrame);
+
+	cGuiGfxElement* pEnlImg = mpEditor->LoadIconGfx("button_enlarge.tga", cVector2f(15, 15));
+	mpBEnlargeViewport = mpSet->CreateWidgetButton(cVector3f(10.0f, fY, 0.2f), cVector2f(186.0f, 26.0f), _W("Enlarge Viewport (Space)"), mpBGFrame, true);
+	mpBEnlargeViewport->SetImage(pEnlImg);
+	mpBEnlargeViewport->SetDefaultFontSize(cVector2f(11.0f));
+	mpBEnlargeViewport->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_View_Enlarge,
+		mpSet->AddGlobalShortcut(0, eKey_Space, mpBEnlargeViewport, eGuiMessage_ButtonPressed, true, true));
+	fY += 32.0f;
+
+	mpBCameraLockToGrid = mpSet->CreateWidgetButton(cVector3f(10.0f, fY, 0.2f), cVector2f(90.0f, 26.0f), _W("Lock Grid"), mpBGFrame, true);
+	mpBCameraLockToGrid->SetDefaultFontSize(cVector2f(11.0f));
+	mpBCameraLockToGrid->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+
+	mpBCameraFocusOnSelection = mpSet->CreateWidgetButton(cVector3f(106.0f, fY, 0.2f), cVector2f(90.0f, 26.0f), _W("Focus (F)"), mpBGFrame, false);
+	mpBCameraFocusOnSelection->SetDefaultFontSize(cVector2f(11.0f));
+	mpBCameraFocusOnSelection->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_View_Focus,
+		mpSet->AddGlobalShortcut(0, eKey_F, mpBCameraFocusOnSelection, eGuiMessage_ButtonPressed, true, true));
+	fY += 40.0f;
+
+	// ---- Section 3: Editor Lighting ----
+	AddSectionHeader(fY, _W("EDITOR LIGHTING"), colAmber);
+	mpHandleLighting = mpSet->CreateWidgetDummy(0, mpBGFrame);
+
+	mpBGlobalAmbientLight = mpSet->CreateWidgetButton(cVector3f(10.0f, fY, 0.2f), cVector2f(90.0f, 26.0f), _W("Ambient"), mpBGFrame, true);
+	mpBGlobalAmbientLight->SetDefaultFontSize(cVector2f(11.0f));
+	mpBGlobalAmbientLight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+
+	mpBGlobalPointLight = mpSet->CreateWidgetButton(cVector3f(106.0f, fY, 0.2f), cVector2f(90.0f, 26.0f), _W("Point Light"), mpBGFrame, true);
+	mpBGlobalPointLight->SetDefaultFontSize(cVector2f(11.0f));
+	mpBGlobalPointLight->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	fY += 32.0f;
+
+	mpBFullbright = mpSet->CreateWidgetButton(cVector3f(10.0f, fY, 0.2f), cVector2f(186.0f, 26.0f), _W("Fullbright Mode (F8)"), mpBGFrame, true);
+	mpBFullbright->SetDefaultFontSize(cVector2f(11.0f));
+	mpBFullbright->SetToolTip(_W("Bright neutral lighting + hide fog while building (not saved to .map)"));
+	mpBFullbright->SetToolTipEnabled(true);
+	mpBFullbright->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_Fullbright,
+		mpSet->AddGlobalShortcut(0, eKey_F8, mpBFullbright, eGuiMessage_ButtonPressed, true, true));
+	fY += 40.0f;
+
+	// ---- Section 4: Clip Planes ----
+	AddSectionHeader(fY, _W("CLIP PLANES"), colViolet);
+	mpGClipPlanes = mpSet->CreateWidgetGroup(cVector3f(0, 0, 0), cVector2f(1, 1), _W(""), mpBGFrame);
+	mpGClipPlanes->SetVisible(false); // Non-null sentinel for OnUpdate sync
+
+	mpInpClipPlanes = CreateInputEnum(cVector3f(10.0f, fY, 0.2f), _W(""), "", tWStringList(), mpBGFrame, 74.0f);
+	mpInpClipPlanes->SetMaxShownItems(5);
+
+	mpBAddClipPlane = mpSet->CreateWidgetButton(cVector3f(90.0f, fY + 2.0f, 0.2f), cVector2f(50.0f, 24.0f), _W("+ Add"), mpBGFrame);
+	mpBAddClipPlane->SetAccentColor(colGrn);
+	mpBAddClipPlane->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+
+	mpBRemClipPlane = mpSet->CreateWidgetButton(cVector3f(144.0f, fY + 2.0f, 0.2f), cVector2f(52.0f, 24.0f), _W("- Del"), mpBGFrame);
+	mpBRemClipPlane->SetAccentColor(colCrim);
+	mpBRemClipPlane->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+	fY += 34.0f;
+
+	mpBClipNormalSwitch = mpSet->CreateWidgetButton(cVector3f(10.0f, fY, 0.2f), cVector2f(54.0f, 25.0f), _W("Y"), mpBGFrame);
+	mpBClipNormalSwitch->SetToolTip(_W("Cycle clip plane alignment (X / Y / Z)"));
+	mpBClipNormalSwitch->SetToolTipEnabled(true);
+	mpBClipNormalSwitch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+
+	mpBClipPlaneCullSide = mpSet->CreateWidgetButton(cVector3f(68.0f, fY, 0.2f), cVector2f(54.0f, 25.0f), _W("Pos"), mpBGFrame);
+	mpBClipPlaneCullSide->SetToolTip(_W("Flip culled side (Positive / Negative)"));
+	mpBClipPlaneCullSide->SetToolTipEnabled(true);
+	mpBClipPlaneCullSide->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InputCallback));
+
+	mpInpClipPlaneActive = CreateInputBool(cVector3f(128.0f, fY + 3.0f, 0.2f), _W("Active"), "", mpBGFrame);
+	fY += 34.0f;
+
+	mpInpClipPlaneHeight = CreateInputNumber(cVector3f(10.0f, fY, 0.2f), _W("Clip Height (O / L)"), "", mpBGFrame, 186.0f, 0.25f);
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Clip_Raise,
+		mpSet->AddGlobalShortcut(0, eKey_O, mpInpClipPlaneHeight->GetInputWidget(), eGuiMessage_TextBoxValueUp, true, true));
+	cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Clip_Lower,
+		mpSet->AddGlobalShortcut(0, eKey_L, mpInpClipPlaneHeight->GetInputWidget(), eGuiMessage_TextBoxValueDown, true, true));
+
+	// Start hidden until user toggles 'Grid & View' on the left sidebar (all global shortcuts stay active!)
+	SetActive(false);
 }
 
 //---------------------------------------------------------------
@@ -331,6 +507,11 @@ void iEditorWindowLowerToolbar::OnUpdate(float afTimeStep)
     
 	float fHeight = pGrid->GetHeight();
 	float fSnapSeparation = pGrid->GetSnapSeparation();
+
+	if(mbSidePanelMode && mpBGFrame && mpSet && mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme())
+	{
+		mpBGFrame->SetBackGroundColor(mpSet->GetSkin()->GetThemeColors().mPanelSurface);
+	}
 
 	if(mpGridControlsGroup)
 	{
@@ -508,6 +689,13 @@ bool iEditorWindowLowerToolbar::InputCallback(iWidget* apWidget, const cGuiMessa
 		}
 	}
 	///////////////////////////
+	// Close Side Panel button
+	if(apWidget==mpBCloseSidePanel)
+	{
+		mpEditor->CloseSidePanelLowerToolbar();
+		return true;
+	}
+	///////////////////////////
 	// Ambient light button
 	else if(apWidget==mpBGlobalAmbientLight)
 		mpEditor->GetEditorWorld()->SetGlobalAmbientLightEnabled(mpBGlobalAmbientLight->IsPressed());
@@ -516,9 +704,13 @@ bool iEditorWindowLowerToolbar::InputCallback(iWidget* apWidget, const cGuiMessa
 	else if(apWidget==mpBGlobalPointLight)
 		mpEditor->GetEditorWorld()->SetGlobalPointLightEnabled(mpBGlobalPointLight->IsPressed());
 	///////////////////////////
-	// Fullbright Builder Mode button
+	// Fullbright Builder Mode button (works both via mouse click AND global F8 shortcut!)
 	else if(apWidget==mpBFullbright)
-		mpEditor->GetEditorWorld()->SetFullbrightMode(mpBFullbright->IsPressed());
+	{
+		bool bNewFB = !mpEditor->GetEditorWorld()->GetFullbrightMode();
+		mpEditor->GetEditorWorld()->SetFullbrightMode(bNewFB);
+		mpBFullbright->SetPressed(bNewFB, false);
+	}
 	///////////////////////////
 	// Quick Launch Map in Dev Mode (F5)
 	else if(apWidget==mpBPlayDev)

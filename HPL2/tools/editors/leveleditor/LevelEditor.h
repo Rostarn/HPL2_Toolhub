@@ -134,6 +134,9 @@ public:
 	void ShowPatrolDesignerWindow();
 	void OnAssetPacksChanged();
 
+	bool UsesSidePanelLowerToolbar() const { return (mpSkin && mpSkin->IsModernDarkTheme()); }
+	void CloseSidePanelLowerToolbar();
+
 	bool InterceptViewportMouseDown(cEditorWindowViewport* apViewport, int alButtons);
 	bool InterceptEscapeKey();
 	void DrawCustomOverlays(cEditorWindowViewport* apViewport, cRendererCallbackFunctions* apFunctions);
@@ -146,6 +149,21 @@ protected:
 
 	bool MainMenu_UndoRedo(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(MainMenu_UndoRedo);
+
+	bool Sidebar_PatrolDesigner(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_PatrolDesigner);
+	bool Sidebar_SoundDesigner(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_SoundDesigner);
+	bool Sidebar_MapDoctor(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_MapDoctor);
+	bool Sidebar_ReplaceAsset(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_ReplaceAsset);
+	bool Sidebar_LevelSettings(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_LevelSettings);
+	bool Sidebar_GridView(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_GridView);
+	bool Sidebar_PlayDev(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(Sidebar_PlayDev);
 
 	void AppSpecificReset();
 	//void AppSpecificLoad(iXmlDocument* apDoc);
@@ -229,6 +247,8 @@ protected:
 	cLevelEditorWindowGroup* mpWindowGroup;
 	cLevelEditorWindowMapDoctor* mpWindowMapDoctor;
 	cLevelEditorWindowPatrolDesigner* mpWindowPatrolDesigner;
+	cWidgetButton* mpBtnSidebarGridView;
+	cWidgetButton* mpBtnSidebarPlayDev;
 
 
 	////////////////////////////////

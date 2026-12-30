@@ -145,6 +145,8 @@ protected:
 	// Palette / Inspector helpers
 	void SetLeftTab(int alTab);
 	void RebuildNodeCatalogList();
+	void UpdateNodeListScrollbar();
+	int HitTestNodeCardList(float afGlobalY) const;
 	void RebuildMapObjectList();
 	void RebuildTemplateList();
 	void SelectNode(int alNodeId);
@@ -218,6 +220,33 @@ protected:
 	bool NodeList_DoubleClick(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(NodeList_DoubleClick);
 
+	bool NodeTagPill_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeTagPill_OnDraw);
+
+	bool NodeTagPill_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeTagPill_MouseDown);
+
+	bool NodeCardList_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeCardList_OnDraw);
+
+	bool NodeCardList_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeCardList_MouseDown);
+
+	bool NodeCardList_MouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeCardList_MouseMove);
+
+	bool NodeCardList_MouseUp(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeCardList_MouseUp);
+
+	bool NodeCardList_MouseDoubleClick(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeCardList_MouseDoubleClick);
+
+	bool NodeCardList_MouseLeave(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeCardList_MouseLeave);
+
+	bool NodeCardScroll_Move(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NodeCardScroll_Move);
+
 	bool BtnAddNode_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnAddNode_Pressed);
 
@@ -278,6 +307,16 @@ protected:
 
 	bool BtnDebugTrace_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnDebugTrace_Pressed);
+
+	bool PillMinimap_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillMinimap_OnDraw);
+	bool PillMinimap_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillMinimap_MouseDown);
+
+	bool PillDebugTrace_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillDebugTrace_OnDraw);
+	bool PillDebugTrace_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillDebugTrace_MouseDown);
 
 	bool BtnIssues_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnIssues_Pressed);
@@ -435,6 +474,11 @@ protected:
 
 	// Palette data
 	int mlLeftTab; // 0=Nodes, 1=Map Objects, 2=Templates
+	bool mbShowFullCategoryTags;
+	int mlSelectedNodeListIdx;
+	int mlHoveredNodeListIdx;
+	float mfNodeListScrollY;
+	bool mbUpdatingNodeListScroll;
 	std::vector<tString> mvFilteredNodeTypes;
 	std::vector<cScriptMapObjectEntry> mvAllMapObjects;
 	std::vector<cScriptMapObjectEntry> mvFilteredMapObjects;
@@ -453,6 +497,9 @@ protected:
 	cWidgetFrame* mpPanelNodes;
 	cWidgetComboBox* mpCmbNodeCat;
 	cWidgetTextBox* mpTxtNodeSearch;
+	cWidgetFrame* mpPillNodeTagMode;
+	cWidgetFrame* mpNodeListCanvas;
+	cWidgetSlider* mpNodeListScroll;
 	cWidgetListBox* mpLstNodes;
 	cWidgetLabel* mpLblNodeDesc;
 	cWidgetButton* mpBtnAddNode;
@@ -473,6 +520,9 @@ protected:
 
 	// Center Canvas widgets
 	cWidgetFrame* mpCenterBar;
+	cWidgetFrame* mpCenterBarDiv;
+	cWidgetFrame* mpCenterSep1;
+	cWidgetFrame* mpCenterSep2;
 	cWidgetButton* mpBtnFitView;
 	cWidgetButton* mpBtnResetZoom;
 	cWidgetButton* mpBtnGroupNodes;
@@ -484,6 +534,8 @@ protected:
 	cWidgetButton* mpBtnAddNote;
 	cWidgetButton* mpBtnMinimap;
 	cWidgetButton* mpBtnDebugTrace;
+	cWidgetFrame* mpPillMinimap;
+	cWidgetFrame* mpPillDebugTrace;
 	cWidgetButton* mpBtnIssues;
 	cWidgetLabel* mpLblCanvasHint;
 	cWidgetFrame* mpCanvasFrame;

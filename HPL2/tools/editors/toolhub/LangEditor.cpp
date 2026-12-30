@@ -61,6 +61,35 @@ bool cLangEditor::HasUnsavedChanges()
 	return mpLangWindow ? mpLangWindow->IsModified() : false;
 }
 
+bool cLangEditor::SaveAutosaveSnapshot(const tWString& asTargetPath)
+{
+	return mpLangWindow ? mpLangWindow->SaveAutosaveSnapshot(asTargetPath) : false;
+}
+
+bool cLangEditor::SaveDirectAutosave()
+{
+	if(mpLangWindow == NULL || mpLangWindow->GetCurrentFilePath().empty())
+		return false;
+	if(!CanDirectAutosave(mpLangWindow->GetCurrentFilePath()))
+		return false;
+	return mpLangWindow->SaveLangFile(mpLangWindow->GetCurrentFilePath());
+}
+
+bool cLangEditor::RestoreRecoveredAutosave(const tWString& asBackupPath, const tWString& asOriginalSourcePath)
+{
+	return mpLangWindow ? mpLangWindow->RestoreRecoveredFile(asBackupPath, asOriginalSourcePath) : false;
+}
+
+unsigned int cLangEditor::GetAutosaveRevision() const
+{
+	return mpLangWindow ? mpLangWindow->GetAutosaveRevision() : 0;
+}
+
+tWString cLangEditor::GetAutosaveSourceFile() const
+{
+	return mpLangWindow ? mpLangWindow->GetCurrentFilePath() : _W("");
+}
+
 //--------------------------------------------------------------------
 
 void cLangEditor::OnSetUpDirectories()

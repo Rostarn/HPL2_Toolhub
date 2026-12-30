@@ -100,6 +100,7 @@ namespace hpl
 		void SetLabelPosX(float afPosX);
 
 		void SetIcon(cGuiGfxElement* apIcon);
+		void SetAccentColor(const cColor& aCol) { mbUseAccentColor = true; mAccentColor = aCol; }
 
 		cWidgetTabFrame* GetParentTabFrame() { return mpParentTabFrame; }
 		cWidgetTabLabel* GetTabLabel() { return mpTabLabel; }
@@ -126,6 +127,8 @@ namespace hpl
 		int mlIndex;
 
 		bool mbOnTop;
+		bool mbUseAccentColor;
+		cColor mAccentColor;
 
 		cWidgetTabFrame* mpParentTabFrame;
 
@@ -166,6 +169,10 @@ namespace hpl
 
 		void SetHorizontalScrollEnabled(bool abX);
 		void SetVerticalScrollEnabled(bool abX);
+
+		void SetTabsPerRow(int alTabsPerRow);
+		int GetTabsPerRow() const { return mlTabsPerRow; }
+		float GetTabHeaderHeight() const;
 
 	protected:
 		bool OnUIButtonPress(const cGuiMessageData& aData);
@@ -226,6 +233,8 @@ namespace hpl
 
 		bool mbHoriScrollEnabled;
 		bool mbVertScrollEnabled;
+
+		int mlTabsPerRow;
 	};
 };
 

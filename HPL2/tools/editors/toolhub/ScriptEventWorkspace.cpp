@@ -43,9 +43,11 @@
 
 namespace
 {
-	static const float kTopBarH = 36.0f;
-	static const float kLeftW = 216.0f;
-	static const float kRightW = 258.0f;
+	static const float kTopBarH = 72.0f;
+	static const float kLeftW = 248.0f;
+	static const float kRightW = 266.0f;
+	static const float kPalCardH = 27.0f;
+	static const float kPalCardGap = 3.0f;
 	static const float kPreviewH = 216.0f;
 	static const float kRulerH = 26.0f;
 	static const float kLaneHeaderW = 130.0f;
@@ -143,6 +145,12 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 	mlActiveSeqIdx = -1;
 	mlSelectedClipId = -1;
 	mlPaletteTrackFilter = -1;
+	mbShowFullPalTags = false;
+	mlSelectedPalIdx = 0;
+	mlHoveredPalIdx = -1;
+	mfPalListScrollY = 0.0f;
+	mbUpdatingPalListScroll = false;
+	for(int i = 0; i < 6; ++i) mpPalTrackIcons[i] = NULL;
 
 	mfPlayheadTime = 0.0f;
 	mbPlaying = false;
@@ -227,6 +235,9 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 	mfLive3DAmbientTime = 0.0f;
 	mpBtnLive3D = NULL;
 	mpBtnLantern = NULL;
+	mpPillLoop = NULL;
+	mpPillLive3D = NULL;
+	mpPillLantern = NULL;
 	mpPillShowAuto = NULL;
 	mpPillEnvSnap = NULL;
 	mpPillRipple = NULL;
@@ -243,7 +254,8 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 	mPickerColor = cColor(1, 0.85f, 0.65f, 1);
 
 	mpRoot = NULL;
-	mpTopBar = NULL; mpTopBarDiv = NULL;
+	mpTopBar = NULL; mpTopBarDiv = NULL; mpTopBarRowDiv = NULL;
+	mpTopBarSep1 = NULL; mpTopBarSep2 = NULL; mpTopBarSep3 = NULL;
 	mpLblSeq = NULL; mpCmbSeq = NULL;
 	mpBtnNewSeq = NULL; mpCmbTemplate = NULL; mpBtnAddTemplate = NULL; mpBtnDelSeq = NULL;
 	mpBtnPlayPause = NULL; mpBtnStop = NULL; mpBtnLoop = NULL; mpLblTimecode = NULL;
@@ -252,6 +264,10 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 
 	mpLeftPanel = NULL; mpLeftDiv = NULL;
 	mpLblPaletteTitle = NULL;
+	mpCmbPalFilter = NULL;
+	mpPillPalTagMode = NULL;
+	mpPalListCanvas = NULL;
+	mpPalListScroll = NULL;
 	for(int i = 0; i < 7; ++i) mpBtnPalFilter[i] = NULL;
 	mpLstPalette = NULL; mpBtnAddClip = NULL; mpBtnSaveSnippet = NULL;
 	mpSeqSettingsFrame = NULL; mpLblSeqSetTitle = NULL;
@@ -262,6 +278,9 @@ cScriptEventWorkspace::cScriptEventWorkspace(cScriptEditorWindow* apOwner, iEdit
 	mpPreviewCanvas = NULL; mpPreviewDiv = NULL; mpTimelineCanvas = NULL; mpTxtTrackRename = NULL; mpVScrollBar = NULL; mpHScrollBar = NULL;
 
 	mpRightPanel = NULL; mpRightDiv = NULL;
+	mpInspTitleAccent = NULL; mpInspTitleLine = NULL;
+	mpInspSecBar1 = NULL; mpInspSecLbl1 = NULL; mpInspSecLine1 = NULL;
+	mpInspSecBar2 = NULL; mpInspSecLbl2 = NULL; mpInspSecLine2 = NULL;
 	mpLblInspTitle = NULL; mpLblInspEmpty = NULL;
 	mpLblClipLabel = NULL; mpTxtClipLabel = NULL;
 	mpLblClipStart = NULL; mpTxtClipStart = NULL;
@@ -320,159 +339,194 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 			apBtn->SetImage(pGfx, false);
 	};
 
+	if(pEng)
+	{
+		mpPalTrackIcons[0] = cToolhubTheme::LoadHiDpiIcon(pEng, "ui_node_fit",     cVector2f(14.0f, 14.0f)); // Camera
+		mpPalTrackIcons[1] = cToolhubTheme::LoadHiDpiIcon(pEng, "ui_node_audio",   cVector2f(14.0f, 14.0f)); // Audio
+		mpPalTrackIcons[2] = cToolhubTheme::LoadHiDpiIcon(pEng, "ui_node_message", cVector2f(14.0f, 14.0f)); // Subtitles
+		mpPalTrackIcons[3] = cToolhubTheme::LoadHiDpiIcon(pEng, "ui_node_entity",  cVector2f(14.0f, 14.0f)); // World
+		mpPalTrackIcons[4] = cToolhubTheme::LoadHiDpiIcon(pEng, "ui_node_flow",    cVector2f(14.0f, 14.0f)); // Overlays
+		mpPalTrackIcons[5] = cToolhubTheme::LoadHiDpiIcon(pEng, "ui_star",         cVector2f(14.0f, 14.0f)); // Snippets
+	}
+
 	// ================================================================
-	// Top Bar
+	// Top Bar (Balanced 2-Row DAW Header: Clean Action Buttons + Unified Toggle Pills)
 	// ================================================================
 	mpTopBar = mpSet->CreateWidgetFrame(cVector3f(0, 0, 2.0f), cVector2f(800, kTopBarH), false, mpRoot);
 	mpTopBar->SetDrawBackground(true);
 
+	mpTopBarRowDiv = mpSet->CreateWidgetFrame(cVector3f(0, 36.0f, 2.2f), cVector2f(800, 1.0f), false, mpTopBar);
+	mpTopBarRowDiv->SetDrawBackground(true);
+
 	mpTopBarDiv = mpSet->CreateWidgetFrame(cVector3f(0, kTopBarH - 1.0f, 2.5f), cVector2f(800, 1.0f), false, mpTopBar);
 	mpTopBarDiv->SetDrawBackground(true);
 
-	float x = 6.0f;
-	mpLblSeq = mpSet->CreateWidgetLabel(cVector3f(x, 10.0f, 1.0f), cVector2f(36.0f, 16.0f), _W("Event:"), mpTopBar);
-	x += 37.0f;
+	mpTopBarSep1 = mpSet->CreateWidgetFrame(cVector3f(0, 8.0f, 2.2f), cVector2f(1.0f, 22.0f), false, mpTopBar);
+	mpTopBarSep1->SetDrawBackground(true);
+	mpTopBarSep2 = mpSet->CreateWidgetFrame(cVector3f(0, 42.0f, 2.2f), cVector2f(1.0f, 22.0f), false, mpTopBar);
+	mpTopBarSep2->SetDrawBackground(true);
+	mpTopBarSep3 = mpSet->CreateWidgetFrame(cVector3f(0, 42.0f, 2.2f), cVector2f(1.0f, 22.0f), false, mpTopBar);
+	mpTopBarSep3->SetDrawBackground(true);
 
-	mpCmbSeq = mpSet->CreateWidgetComboBox(cVector3f(x, 6.0f, 1.0f), cVector2f(102.0f, 24.0f), _W(""), mpTopBar);
+	const cColor colCyan   (0.14f, 0.78f, 0.88f, 1.0f);
+	const cColor colAmber  (0.95f, 0.66f, 0.16f, 1.0f);
+	const cColor colCrimson(0.90f, 0.28f, 0.34f, 1.0f);
+	const cColor colEmerald(0.18f, 0.82f, 0.50f, 1.0f);
+
+	// ---- Row 1: Sequence (Left) | Transport (Center) | Audio & Export (Right) ----
+	float y1 = 6.0f;
+	float x = 10.0f;
+	mpLblSeq = mpSet->CreateWidgetLabel(cVector3f(x, y1 + 4.0f, 1.0f), cVector2f(40.0f, 16.0f), _W("Event:"), mpTopBar);
+	x += 42.0f;
+
+	mpCmbSeq = mpSet->CreateWidgetComboBox(cVector3f(x, y1, 1.0f), cVector2f(126.0f, 25.0f), _W(""), mpTopBar);
 	mpCmbSeq->SetMaxShownItems(10);
 	mpCmbSeq->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(SeqCombo_Changed));
-	x += 105.0f;
+	x += 132.0f;
 
-	mpBtnNewSeq = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(42.0f, 24.0f), _W("+New"), mpTopBar);
+	mpBtnNewSeq = mpSet->CreateWidgetButton(cVector3f(x, y1, 1.0f), cVector2f(82.0f, 25.0f), _W("New Event"), mpTopBar);
 	mpBtnNewSeq->SetToolTip(_W("Create a new empty Event timeline"));
 	mpBtnNewSeq->SetToolTipEnabled(true);
 	mpBtnNewSeq->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnNewSeq_Pressed));
-	x += 45.0f;
+	x += 92.0f;
 
-	mpCmbTemplate = mpSet->CreateWidgetComboBox(cVector3f(x, 6.0f, 1.0f), cVector2f(102.0f, 24.0f), _W(""), mpTopBar);
+	mpCmbTemplate = mpSet->CreateWidgetComboBox(cVector3f(x, y1, 1.0f), cVector2f(124.0f, 25.0f), _W(""), mpTopBar);
 	for(int i = 0; i < (int)eEventTemplate_LastEnum; ++i)
 		mpCmbTemplate->AddItem(cString::To16Char(cScriptEventProject::GetTemplateName((eEventTemplate)i)));
 	mpCmbTemplate->SetSelectedItem(0, false, false);
-	x += 105.0f;
+	x += 130.0f;
 
-	mpBtnAddTemplate = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(64.0f, 24.0f), _W("+Preset"), mpTopBar);
+	mpBtnAddTemplate = mpSet->CreateWidgetButton(cVector3f(x, y1, 1.0f), cVector2f(94.0f, 25.0f), _W("Add Preset"), mpTopBar);
 	SetBtnIcon(mpBtnAddTemplate, "ui_wand");
 	mpBtnAddTemplate->SetToolTip(_W("Create a ready-to-edit event sequence from the selected horror template"));
 	mpBtnAddTemplate->SetToolTipEnabled(true);
 	mpBtnAddTemplate->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddTemplate_Pressed));
-	x += 67.0f;
+	x += 100.0f;
 
-	mpBtnDelSeq = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(28.0f, 24.0f), _W("Del"), mpTopBar);
+	mpBtnDelSeq = mpSet->CreateWidgetButton(cVector3f(x, y1, 1.0f), cVector2f(76.0f, 25.0f), _W("Delete"), mpTopBar);
+	SetBtnIcon(mpBtnDelSeq, "ui_trash");
+	mpBtnDelSeq->SetAccentColor(colCrimson);
 	mpBtnDelSeq->SetToolTip(_W("Delete the current Event sequence"));
 	mpBtnDelSeq->SetToolTipEnabled(true);
 	mpBtnDelSeq->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDelSeq_Pressed));
-	x += 32.0f;
 
-	mpBtnPlayPause = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(42.0f, 24.0f), _W("Play"), mpTopBar);
+	// Transport Deck (positioned dynamically in UpdateInnerLayout)
+	mpBtnPlayPause = mpSet->CreateWidgetButton(cVector3f(0, y1, 1.0f), cVector2f(64.0f, 25.0f), _W("Play"), mpTopBar);
+	mpBtnPlayPause->SetAccentColor(colEmerald);
 	mpBtnPlayPause->SetToolTip(_W("Play / Pause live timeline preview with audio (Space)"));
 	mpBtnPlayPause->SetToolTipEnabled(true);
 	mpBtnPlayPause->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnPlayPause_Pressed));
-	x += 45.0f;
 
-	mpBtnStop = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(36.0f, 24.0f), _W("Stop"), mpTopBar);
+	mpBtnStop = mpSet->CreateWidgetButton(cVector3f(0, y1, 1.0f), cVector2f(58.0f, 25.0f), _W("Stop"), mpTopBar);
 	mpBtnStop->SetToolTip(_W("Stop playback and rewind playhead to 0.00s (Home)"));
 	mpBtnStop->SetToolTipEnabled(true);
 	mpBtnStop->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnStop_Pressed));
-	x += 39.0f;
 
-	mpBtnLoop = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(36.0f, 24.0f), _W("Loop"), mpTopBar, true);
-	mpBtnLoop->SetPressed(false, false);
-	mpBtnLoop->SetToolTip(_W("Loop sequence playback continuously (L)"));
-	mpBtnLoop->SetToolTipEnabled(true);
-	mpBtnLoop->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnLoop_Pressed));
-	x += 40.0f;
+	mpPillLoop = mpSet->CreateWidgetFrame(cVector3f(0, y1, 1.0f), cVector2f(68.0f, 25.0f), false, mpTopBar, false, false);
+	mpPillLoop->SetDrawBackground(false);
+	mpPillLoop->SetToolTip(_W("Loop sequence playback continuously (L)"));
+	mpPillLoop->SetToolTipEnabled(true);
+	mpPillLoop->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillLoop_OnDraw));
+	mpPillLoop->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillLoop_OnMouseDown));
+	mpPillLoop->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillLoop_OnMouseMove));
 
-	mpLblTimecode = mpSet->CreateWidgetLabel(cVector3f(x, 10.0f, 1.0f), cVector2f(94.0f, 16.0f), _W("00:00.00 / 00:08.00"), mpTopBar);
-	mpLblTimecode->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
-	x += 96.0f;
+	mpLblTimecode = mpSet->CreateWidgetLabel(cVector3f(0, y1 + 5.0f, 1.0f), cVector2f(116.0f, 16.0f), _W("00:00.00 / 00:08.00"), mpTopBar);
+	mpLblTimecode->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
 
-	mpBtnSplit = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(36.0f, 24.0f), _W("Split"), mpTopBar);
+	// ---- Row 2: Editing Actions (Left) | Unified Toggle Pill Switches (Right) ----
+	float y2 = 41.0f;
+	float x2 = 10.0f;
+
+	mpBtnSplit = mpSet->CreateWidgetButton(cVector3f(x2, y2, 1.0f), cVector2f(58.0f, 25.0f), _W("Split"), mpTopBar);
 	mpBtnSplit->SetToolTip(_W("Split selected clip cleanly at the playhead (S)"));
 	mpBtnSplit->SetToolTipEnabled(true);
 	mpBtnSplit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSplit_Pressed));
-	x += 39.0f;
+	x2 += 64.0f;
 
-	mpBtnSnap = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(60.0f, 24.0f), _W("Snap 0.25"), mpTopBar);
+	mpBtnSnap = mpSet->CreateWidgetButton(cVector3f(x2, y2, 1.0f), cVector2f(88.0f, 25.0f), _W("Snap: 0.25s"), mpTopBar);
 	mpBtnSnap->SetToolTip(_W("Cycle snap grid: 0.25s -> 0.50s -> 1.00s -> 0.10s -> Off"));
 	mpBtnSnap->SetToolTipEnabled(true);
 	mpBtnSnap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSnap_Pressed));
-	x += 63.0f;
+	x2 += 96.0f;
 
-	mpBtnZoomOut = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(18.0f, 24.0f), _W("-"), mpTopBar);
+	mpTopBarSep2->SetPosition(cVector3f(x2, y2 + 2.0f, 2.2f));
+	x2 += 10.0f;
+
+	mpBtnZoomOut = mpSet->CreateWidgetButton(cVector3f(x2, y2, 1.0f), cVector2f(64.0f, 25.0f), _W("Zoom -"), mpTopBar);
 	mpBtnZoomOut->SetToolTip(_W("Zoom out timeline (Ctrl + Scroll Down)"));
 	mpBtnZoomOut->SetToolTipEnabled(true);
 	mpBtnZoomOut->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnZoomOut_Pressed));
-	x += 20.0f;
+	x2 += 70.0f;
 
-	mpBtnZoomIn = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(18.0f, 24.0f), _W("+"), mpTopBar);
+	mpBtnZoomIn = mpSet->CreateWidgetButton(cVector3f(x2, y2, 1.0f), cVector2f(64.0f, 25.0f), _W("Zoom +"), mpTopBar);
 	mpBtnZoomIn->SetToolTip(_W("Zoom in timeline (Ctrl + Scroll Up)"));
 	mpBtnZoomIn->SetToolTipEnabled(true);
 	mpBtnZoomIn->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnZoomIn_Pressed));
-	x += 20.0f;
+	x2 += 70.0f;
 
-	mpBtnFit = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(24.0f, 24.0f), _W("Fit"), mpTopBar);
+	mpBtnFit = mpSet->CreateWidgetButton(cVector3f(x2, y2, 1.0f), cVector2f(74.0f, 25.0f), _W("Fit View"), mpTopBar);
 	mpBtnFit->SetToolTip(_W("Zoom & scroll to fit entire event sequence on screen (F)"));
 	mpBtnFit->SetToolTipEnabled(true);
 	mpBtnFit->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFit_Pressed));
-	x += 27.0f;
+	x2 += 82.0f;
 
-	mpBtnLive3D = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(46.0f, 24.0f), _W("3D Live"), mpTopBar, true);
-	mpBtnLive3D->SetPressed(mbLive3DEnabled, false);
-	mpBtnLive3D->SetToolTip(_W("Render live 3D footage of the open Level Editor map inside the Event Creator preview monitor"));
-	mpBtnLive3D->SetToolTipEnabled(true);
-	mpBtnLive3D->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnLive3D_Pressed));
-	x += 49.0f;
+	mpTopBarSep3->SetPosition(cVector3f(x2, y2 + 2.0f, 2.2f));
+	x2 += 10.0f;
 
-	mpBtnLantern = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(48.0f, 24.0f), _W("Lantern"), mpTopBar, true);
-	mpBtnLantern->SetPressed(mbLive3DLanternOn, false);
-	mpBtnLantern->SetToolTip(_W("Toggle a flickering Amnesia player lantern attached to the Live 3D preview camera (not saved to map)"));
-	mpBtnLantern->SetToolTipEnabled(true);
-	mpBtnLantern->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnLantern_Pressed));
-	x += 51.0f;
+	mpBtnAddMarker = mpSet->CreateWidgetButton(cVector3f(x2, y2, 1.0f), cVector2f(76.0f, 25.0f), _W("Add Cue"), mpTopBar);
+	mpBtnAddMarker->SetToolTip(_W("Add a named Cue Marker at the playhead (M) - jump between cues with [ and ]"));
+	mpBtnAddMarker->SetToolTipEnabled(true);
+	mpBtnAddMarker->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddMarker_Pressed));
+	x2 += 82.0f;
 
-	// Sleek glowing Pill Switch: Show / Hide Automation Curves inside Audio & Camera Clips!
-	mpPillShowAuto = mpSet->CreateWidgetFrame(cVector3f(x, 6.0f, 1.0f), cVector2f(54.0f, 24.0f), false, mpTopBar, false, false);
+	mpBtnStretch = mpSet->CreateWidgetButton(cVector3f(x2, y2, 1.0f), cVector2f(96.0f, 25.0f), _W("Time Stretch"), mpTopBar);
+	mpBtnStretch->SetToolTip(_W("Time-Stretch selected clips or entire sequence (Ctrl+T)"));
+	mpBtnStretch->SetToolTipEnabled(true);
+	mpBtnStretch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnStretch_Pressed));
+
+	// Right-Aligned Unified Toggle Pills on Row 2 (ALL 5 use the exact same sleek pill toggle design!)
+	mpPillLive3D = mpSet->CreateWidgetFrame(cVector3f(0, y2, 1.0f), cVector2f(80.0f, 25.0f), false, mpTopBar, false, false);
+	mpPillLive3D->SetDrawBackground(false);
+	mpPillLive3D->SetToolTip(_W("Render live 3D footage of the open Level Editor map inside the Event Creator preview monitor"));
+	mpPillLive3D->SetToolTipEnabled(true);
+	mpPillLive3D->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillLive3D_OnDraw));
+	mpPillLive3D->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillLive3D_OnMouseDown));
+	mpPillLive3D->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillLive3D_OnMouseMove));
+
+	mpPillLantern = mpSet->CreateWidgetFrame(cVector3f(0, y2, 1.0f), cVector2f(82.0f, 25.0f), false, mpTopBar, false, false);
+	mpPillLantern->SetDrawBackground(false);
+	mpPillLantern->SetToolTip(_W("Toggle a flickering Amnesia player lantern attached to the Live 3D preview camera (not saved to map)"));
+	mpPillLantern->SetToolTipEnabled(true);
+	mpPillLantern->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillLantern_OnDraw));
+	mpPillLantern->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillLantern_OnMouseDown));
+	mpPillLantern->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillLantern_OnMouseMove));
+
+	mpPillShowAuto = mpSet->CreateWidgetFrame(cVector3f(0, y2, 1.0f), cVector2f(96.0f, 25.0f), false, mpTopBar, false, false);
 	mpPillShowAuto->SetDrawBackground(false);
 	mpPillShowAuto->SetToolTip(_W("Show Automation Curves (ON = green): toggle automation curves & points inside Audio, Dolly, and Camera/FX clips"));
 	mpPillShowAuto->SetToolTipEnabled(true);
 	mpPillShowAuto->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillAuto_OnDraw));
 	mpPillShowAuto->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillAuto_OnMouseDown));
 	mpPillShowAuto->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillAuto_OnMouseMove));
-	x += 57.0f;
 
-	// Sleek glowing Pill Switch: Automation Point Snapping (5% value + grid time snap; hold Alt to bypass!)
-	mpPillEnvSnap = mpSet->CreateWidgetFrame(cVector3f(x, 6.0f, 1.0f), cVector2f(58.0f, 24.0f), false, mpTopBar, false, false);
+	mpPillEnvSnap = mpSet->CreateWidgetFrame(cVector3f(0, y2, 1.0f), cVector2f(92.0f, 25.0f), false, mpTopBar, false, false);
 	mpPillEnvSnap->SetDrawBackground(false);
 	mpPillEnvSnap->SetToolTip(_W("Automation Snap (ON = green): snap automation points to 5% value steps & grid time (hold Alt while dragging for freeform)"));
 	mpPillEnvSnap->SetToolTipEnabled(true);
 	mpPillEnvSnap->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillEnvSnap_OnDraw));
 	mpPillEnvSnap->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillEnvSnap_OnMouseDown));
 	mpPillEnvSnap->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillEnvSnap_OnMouseMove));
-	x += 61.0f;
 
-	// Sleek glowing Amber Pill Switch: NLE Ripple Edit Mode (R)!
-	mpPillRipple = mpSet->CreateWidgetFrame(cVector3f(x, 6.0f, 1.0f), cVector2f(58.0f, 24.0f), false, mpTopBar, false, false);
+	mpPillRipple = mpSet->CreateWidgetFrame(cVector3f(0, y2, 1.0f), cVector2f(96.0f, 25.0f), false, mpTopBar, false, false);
 	mpPillRipple->SetDrawBackground(false);
 	mpPillRipple->SetToolTip(_W("Ripple Edit (R): deleting, moving, or resizing clips shifts downstream clips automatically"));
 	mpPillRipple->SetToolTipEnabled(true);
 	mpPillRipple->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillRipple_OnDraw));
 	mpPillRipple->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillRipple_OnMouseDown));
 	mpPillRipple->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillRipple_OnMouseMove));
-	x += 61.0f;
 
-	mpBtnAddMarker = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(38.0f, 24.0f), _W("+Cue"), mpTopBar);
-	mpBtnAddMarker->SetToolTip(_W("Add a named Cue Marker at the playhead (M) - jump between cues with [ and ]"));
-	mpBtnAddMarker->SetToolTipEnabled(true);
-	mpBtnAddMarker->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddMarker_Pressed));
-	x += 41.0f;
-
-	mpBtnStretch = mpSet->CreateWidgetButton(cVector3f(x, 6.0f, 1.0f), cVector2f(48.0f, 24.0f), _W("Stretch"), mpTopBar);
-	mpBtnStretch->SetToolTip(_W("Time-Stretch selected clips or entire sequence (Ctrl+T)"));
-	mpBtnStretch->SetToolTipEnabled(true);
-	mpBtnStretch->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnStretch_Pressed));
-
-	// Right-aligned buttons (positioned dynamically in UpdateInnerLayout)
-	mpPillPreviewVol = mpSet->CreateWidgetFrame(cVector3f(0, 6.0f, 1.0f), cVector2f(78.0f, 24.0f), false, mpTopBar, false, false);
+	// Right-aligned Audio & Export controls on Row 1
+	mpPillPreviewVol = mpSet->CreateWidgetFrame(cVector3f(0, y1, 1.0f), cVector2f(88.0f, 25.0f), false, mpTopBar, false, false);
 	mpPillPreviewVol->SetDrawBackground(false);
 	mpPillPreviewVol->SetToolTip(_W("Preview Master Volume (drag or scroll to adjust, right-click to mute; affects editor preview only, not exported .hps)"));
 	mpPillPreviewVol->SetToolTipEnabled(true);
@@ -481,13 +535,13 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpPillPreviewVol->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PillPreviewVol_OnMouseMove));
 	mpPillPreviewVol->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(PillPreviewVol_OnMouseUp));
 
-	mpBtnSyncLang = mpSet->CreateWidgetButton(cVector3f(0, 6.0f, 1.0f), cVector2f(82.0f, 24.0f), _W("Sync .lang"), mpTopBar);
+	mpBtnSyncLang = mpSet->CreateWidgetButton(cVector3f(0, y1, 1.0f), cVector2f(96.0f, 25.0f), _W("Sync Lang"), mpTopBar);
 	SetBtnIcon(mpBtnSyncLang, "ui_sync");
 	mpBtnSyncLang->SetToolTip(_W("Write all Event Creator subtitle & voice text entries into your story's extra_english.lang"));
 	mpBtnSyncLang->SetToolTipEnabled(true);
 	mpBtnSyncLang->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSyncLang_Pressed));
 
-	mpBtnCopyCall = mpSet->CreateWidgetButton(cVector3f(0, 6.0f, 1.0f), cVector2f(78.0f, 24.0f), _W("Copy Call"), mpTopBar);
+	mpBtnCopyCall = mpSet->CreateWidgetButton(cVector3f(0, y1, 1.0f), cVector2f(96.0f, 25.0f), _W("Copy Call"), mpTopBar);
 	SetBtnIcon(mpBtnCopyCall, "ui_copy");
 	mpBtnCopyCall->SetToolTip(_W("Copy StartEvent_<Name>(); to clipboard so you can call it from anywhere in your .hps"));
 	mpBtnCopyCall->SetToolTipEnabled(true);
@@ -505,38 +559,51 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpLblPaletteTitle = mpSet->CreateWidgetLabel(cVector3f(10, 8, 1), cVector2f(kLeftW - 20, 16), _W("EVENT ACTIONS"), mpLeftPanel);
 	mpLblPaletteTitle->SetDefaultFontSize(cVector2f(12.0f, 12.0f));
 
-	static const wchar_t* kFilterLbls[7] = { L"All", L"Cam", L"Sfx", L"Txt", L"Wld", L"Ovl", L"Snip" };
-	float fFiltW = (kLeftW - 20.0f - 12.0f) / 7.0f;
-	for(int i = 0; i < 7; ++i)
-	{
-		mpBtnPalFilter[i] = mpSet->CreateWidgetButton(
-			cVector3f(10.0f + i * (fFiltW + 2.0f), 28.0f, 1.0f),
-			cVector2f(fFiltW, 20.0f),
-			kFilterLbls[i],
-			mpLeftPanel,
-			true);
-		mpBtnPalFilter[i]->SetDefaultFontSize(cVector2f(8.8f, 8.8f));
-		mpBtnPalFilter[i]->SetUserValue(i - 1); // -1 = All, 0..4 = track, 5 = Snippets
-		mpBtnPalFilter[i]->SetPressed(i == 0, false);
-		mpBtnPalFilter[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(PaletteFilter_Pressed));
-	}
+	// Full-Word Category Filter Dropdown (replaces cramped 7-button abbreviation strip!)
+	mpCmbPalFilter = mpSet->CreateWidgetComboBox(cVector3f(10.0f, 28.0f, 1.0f), cVector2f(kLeftW - 20.0f, 22.0f), _W(""), mpLeftPanel);
+	mpCmbPalFilter->AddItem(_W("All Categories"));
+	mpCmbPalFilter->AddItem(_W("Camera"));
+	mpCmbPalFilter->AddItem(_W("Audio"));
+	mpCmbPalFilter->AddItem(_W("Subtitles"));
+	mpCmbPalFilter->AddItem(_W("World"));
+	mpCmbPalFilter->AddItem(_W("Overlays"));
+	mpCmbPalFilter->AddItem(_W("Snippets"));
+	mpCmbPalFilter->SetSelectedItem(0, false, false);
+	mpCmbPalFilter->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(PaletteCatCombo_Changed));
 
-	mpLstPalette = mpSet->CreateWidgetListBox(cVector3f(10, 54, 1), cVector2f(kLeftW - 20, 200), mpLeftPanel);
-	mpLstPalette->SetBackgroundZ(0.001f);
-	mpLstPalette->SetDefaultFontSize(cVector2f(11.5f, 11.5f));
-	mpLstPalette->SetToolTip(_W("Drag any action directly onto the timeline, or double-click to insert at playhead"));
-	mpLstPalette->SetToolTipEnabled(true);
-	mpLstPalette->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(PaletteList_DoubleClick));
-	mpLstPalette->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PaletteList_MouseDown));
-	mpLstPalette->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PaletteList_MouseMove));
-	mpLstPalette->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(PaletteList_MouseUp));
+	// Pill Toggle Switch: [CAM] Short Tag vs [Camera] Full Category Title
+	mpPillPalTagMode = mpSet->CreateWidgetFrame(cVector3f(10.0f, 55.0f, 1.0f), cVector2f(kLeftW - 20.0f, 22.0f), false, mpLeftPanel);
+	mpPillPalTagMode->SetDrawBackground(false);
+	mpPillPalTagMode->SetToolTip(_W("Toggle between shortened tags [CAM] and full category titles [Camera]"));
+	mpPillPalTagMode->SetToolTipEnabled(true);
+	mpPillPalTagMode->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PalTagPill_OnDraw));
+	mpPillPalTagMode->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PalTagPill_MouseDown));
 
-	mpBtnAddClip = mpSet->CreateWidgetButton(cVector3f(10, 260, 1), cVector2f(122, 25), _W("+ Add Clip"), mpLeftPanel);
+	// Eye-Candy Custom Clip Top-Bar Card List + Scrollbar
+	mpPalListCanvas = mpSet->CreateWidgetFrame(cVector3f(10.0f, 81.0f, 1.0f), cVector2f(kLeftW - 36.0f, 200.0f), true, mpLeftPanel);
+	mpPalListCanvas->SetDrawBackground(true);
+	mpPalListCanvas->SetClipActive(true);
+	mpPalListCanvas->SetToolTip(_W("Drag any action directly onto the timeline, or double-click to insert at playhead"));
+	mpPalListCanvas->SetToolTipEnabled(true);
+	mpPalListCanvas->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PalCardList_OnDraw));
+	mpPalListCanvas->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PalCardList_MouseDown));
+	mpPalListCanvas->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PalCardList_MouseMove));
+	mpPalListCanvas->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(PalCardList_MouseUp));
+	mpPalListCanvas->AddCallback(eGuiMessage_MouseDoubleClick, this, kGuiCallback(PalCardList_MouseDoubleClick));
+	mpPalListCanvas->AddCallback(eGuiMessage_MouseLeave, this, kGuiCallback(PalCardList_MouseLeave));
+
+	mpPalListScroll = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Vertical, cVector3f(kLeftW - 24.0f, 81.0f, 1.5f), cVector2f(14.0f, 200.0f), 100, mpLeftPanel);
+	mpPalListScroll->SetButtonValueAdd(30);
+	mpPalListScroll->SetBarClickValueAdd(120);
+	mpPalListScroll->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(PalCardScroll_Move));
+
+	mpBtnAddClip = mpSet->CreateWidgetButton(cVector3f(10, 286, 1), cVector2f(116, 25), _W("Add Clip"), mpLeftPanel);
 	SetBtnIcon(mpBtnAddClip, "ui_insert");
+	mpBtnAddClip->SetAccentColor(colEmerald);
 	mpBtnAddClip->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddClip_Pressed));
 
-	mpBtnSaveSnippet = mpSet->CreateWidgetButton(cVector3f(136, 260, 1), cVector2f(70, 25), _W("Save Snip"), mpLeftPanel);
-	mpBtnSaveSnippet->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+	mpBtnSaveSnippet = mpSet->CreateWidgetButton(cVector3f(132, 286, 1), cVector2f(106, 25), _W("Save Snippet"), mpLeftPanel);
+	mpBtnSaveSnippet->SetAccentColor(colAmber);
 	mpBtnSaveSnippet->SetToolTip(_W("Save currently selected clips as a reusable Scare Snippet (Alt+P)"));
 	mpBtnSaveSnippet->SetToolTipEnabled(true);
 	mpBtnSaveSnippet->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSaveSnippet_Pressed));
@@ -627,8 +694,31 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpRightDiv = mpSet->CreateWidgetFrame(cVector3f(0, 0, 2.0f), cVector2f(1.0f, 400), false, mpRightPanel);
 	mpRightDiv->SetDrawBackground(true);
 
-	mpLblInspTitle = mpSet->CreateWidgetLabel(cVector3f(10, 8, 1), cVector2f(kRightW - 20, 18), _W("CLIP INSPECTOR"), mpRightPanel);
+	mpInspTitleAccent = mpSet->CreateWidgetFrame(cVector3f(10, 9, 1), cVector2f(3, 15), false, mpRightPanel);
+	mpInspTitleAccent->SetDrawBackground(true);
+
+	mpLblInspTitle = mpSet->CreateWidgetLabel(cVector3f(18, 8, 1), cVector2f(kRightW - 28, 18), _W("CLIP INSPECTOR"), mpRightPanel);
 	mpLblInspTitle->SetDefaultFontSize(cVector2f(12.0f, 12.0f));
+
+	mpInspTitleLine = mpSet->CreateWidgetFrame(cVector3f(10, 28, 1), cVector2f(kRightW - 20, 1), false, mpRightPanel);
+	mpInspTitleLine->SetDrawBackground(true);
+
+	mpInspSecBar1 = mpSet->CreateWidgetFrame(cVector3f(10, 36, 1), cVector2f(3, 12), false, mpRightPanel);
+	mpInspSecBar1->SetDrawBackground(true);
+	mpInspSecBar1->SetBackGroundColor(cColor(0.36f, 0.68f, 0.98f, 1.0f));
+	mpInspSecLbl1 = mpSet->CreateWidgetLabel(cVector3f(17, 35, 1), cVector2f(kRightW - 28, 14), _W("CLIP TIMING"), mpRightPanel);
+	mpInspSecLbl1->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+	mpInspSecLbl1->SetDefaultFontColor(cColor(0.36f, 0.68f, 0.98f, 1.0f));
+	mpInspSecLine1 = mpSet->CreateWidgetFrame(cVector3f(10, 50, 1), cVector2f(kRightW - 20, 1), false, mpRightPanel);
+	mpInspSecLine1->SetDrawBackground(true);
+	mpInspSecLine1->SetBackGroundColor(cColor(0.36f, 0.68f, 0.98f, 0.28f));
+
+	mpInspSecBar2 = mpSet->CreateWidgetFrame(cVector3f(10, 120, 1), cVector2f(3, 12), false, mpRightPanel);
+	mpInspSecBar2->SetDrawBackground(true);
+	mpInspSecLbl2 = mpSet->CreateWidgetLabel(cVector3f(17, 119, 1), cVector2f(kRightW - 28, 14), _W("PARAMETERS"), mpRightPanel);
+	mpInspSecLbl2->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+	mpInspSecLine2 = mpSet->CreateWidgetFrame(cVector3f(10, 134, 1), cVector2f(kRightW - 20, 1), false, mpRightPanel);
+	mpInspSecLine2->SetDrawBackground(true);
 
 	mpLblInspEmpty = mpSet->CreateWidgetLabel(cVector3f(12, 42, 1), cVector2f(kRightW - 24, 90),
 		_W("Select a clip on the timeline to edit its timing & parameters, or click '+ Preset' above to load a horror template!"), mpRightPanel);
@@ -646,8 +736,8 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpTxtClipStart->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(Inspector_Changed));
 	mpTxtClipStart->AddCallback(eGuiMessage_LostFocus, this, kGuiCallback(Inspector_Changed));
 
-	mpLblClipDur = mpSet->CreateWidgetLabel(cVector3f(128, 0, 1), cVector2f(56, 16), _W("Dur (s):"), mpRightPanel);
-	mpTxtClipDur = mpSet->CreateWidgetTextBox(cVector3f(184, 0, 1), cVector2f(kRightW - 194, 22), _W("2"), mpRightPanel);
+	mpLblClipDur = mpSet->CreateWidgetLabel(cVector3f(124, 0, 1), cVector2f(64, 16), _W("Duration:"), mpRightPanel);
+	mpTxtClipDur = mpSet->CreateWidgetTextBox(cVector3f(188, 0, 1), cVector2f(kRightW - 198, 22), _W("2"), mpRightPanel);
 	mpTxtClipDur->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(Inspector_Changed));
 	mpTxtClipDur->AddCallback(eGuiMessage_LostFocus, this, kGuiCallback(Inspector_Changed));
 
@@ -686,13 +776,13 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 	mpBtnTestSound = mpSet->CreateWidgetButton(cVector3f(130, 0, 1), cVector2f(kRightW - 140, 22), _W("Test Sound"), mpRightPanel);
 	mpBtnTestSound->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(InspectorTestSound_Pressed));
 
-	mpLblTextCat = mpSet->CreateWidgetLabel(cVector3f(10, 0, 1), cVector2f(70, 16), _W("Lang Cat:"), mpRightPanel);
-	mpTxtTextCat = mpSet->CreateWidgetTextBox(cVector3f(82, 0, 1), cVector2f(kRightW - 92, 22), _W(""), mpRightPanel);
+	mpLblTextCat = mpSet->CreateWidgetLabel(cVector3f(10, 0, 1), cVector2f(76, 16), _W("Category:"), mpRightPanel);
+	mpTxtTextCat = mpSet->CreateWidgetTextBox(cVector3f(88, 0, 1), cVector2f(kRightW - 98, 22), _W(""), mpRightPanel);
 	mpTxtTextCat->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(Inspector_Changed));
 	mpTxtTextCat->AddCallback(eGuiMessage_LostFocus, this, kGuiCallback(Inspector_Changed));
 
-	mpLblTextEntry = mpSet->CreateWidgetLabel(cVector3f(10, 0, 1), cVector2f(70, 16), _W("Lang Entry:"), mpRightPanel);
-	mpTxtTextEntry = mpSet->CreateWidgetTextBox(cVector3f(82, 0, 1), cVector2f(kRightW - 92, 22), _W(""), mpRightPanel);
+	mpLblTextEntry = mpSet->CreateWidgetLabel(cVector3f(10, 0, 1), cVector2f(76, 16), _W("Entry ID:"), mpRightPanel);
+	mpTxtTextEntry = mpSet->CreateWidgetTextBox(cVector3f(88, 0, 1), cVector2f(kRightW - 98, 22), _W(""), mpRightPanel);
 	mpTxtTextEntry->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(Inspector_Changed));
 	mpTxtTextEntry->AddCallback(eGuiMessage_LostFocus, this, kGuiCallback(Inspector_Changed));
 
@@ -739,10 +829,12 @@ void cScriptEventWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont
 
 	mpBtnDupClip = mpSet->CreateWidgetButton(cVector3f(10, 0, 1), cVector2f(114, 24), _W("Duplicate"), mpRightPanel);
 	SetBtnIcon(mpBtnDupClip, "ui_copy");
+	mpBtnDupClip->SetAccentColor(colCyan);
 	mpBtnDupClip->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDupClip_Pressed));
 
 	mpBtnDelClip = mpSet->CreateWidgetButton(cVector3f(130, 0, 1), cVector2f(kRightW - 140, 24), _W("Delete"), mpRightPanel);
 	SetBtnIcon(mpBtnDelClip, "ui_trash");
+	mpBtnDelClip->SetAccentColor(colCrimson);
 	mpBtnDelClip->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDelClip_Pressed));
 
 	mpHpsPreviewFrame = mpSet->CreateWidgetFrame(cVector3f(10, 0, 1), cVector2f(kRightW - 20, 74), true, mpRightPanel);
@@ -776,14 +868,41 @@ void cScriptEventWorkspace::UpdateInnerLayout()
 	if(vTot.y < 320.0f) vTot.y = 320.0f;
 
 	mpTopBar->SetSize(cVector2f(vTot.x, kTopBarH));
+	if(mpTopBarRowDiv) mpTopBarRowDiv->SetSize(cVector2f(vTot.x, 1.0f));
 	mpTopBarDiv->SetSize(cVector2f(vTot.x, 1.0f));
 
-	float fCopyX = cMath::Max(vTot.x - 84.0f, (mpBtnStretch ? (mpBtnStretch->GetLocalPosition().x + mpBtnStretch->GetSize().x + 170.0f) : 0.0f));
-	float fSyncX = fCopyX - 86.0f;
-	float fVolX  = fSyncX - 84.0f;
-	if(mpPillPreviewVol) mpPillPreviewVol->SetPosition(cVector3f(fVolX, 6.0f, 1.0f));
-	mpBtnCopyCall->SetPosition(cVector3f(fCopyX, 6.0f, 1.0f));
-	mpBtnSyncLang->SetPosition(cVector3f(fSyncX, 6.0f, 1.0f));
+	// ---- Row 1 Dynamic Spacing: Left Sequence | Center Transport | Right Audio & Export ----
+	float y1 = 6.0f;
+	float fLeftEnd = mpBtnDelSeq ? (mpBtnDelSeq->GetLocalPosition().x + mpBtnDelSeq->GetSize().x) : 580.0f;
+	float fTransportW = 64.0f + 6.0f + 58.0f + 6.0f + 68.0f + 10.0f + 116.0f; // 328px
+	float fMinRightVolX = fLeftEnd + 18.0f + fTransportW + 12.0f;
+	float fCopyX = cMath::Max(vTot.x - 106.0f, fMinRightVolX + 198.0f);
+	float fSyncX = fCopyX - 102.0f;
+	float fVolX  = fSyncX - 96.0f;
+	if(mpPillPreviewVol) mpPillPreviewVol->SetPosition(cVector3f(fVolX, y1, 1.0f));
+	mpBtnCopyCall->SetPosition(cVector3f(fCopyX, y1, 1.0f));
+	mpBtnSyncLang->SetPosition(cVector3f(fSyncX, y1, 1.0f));
+
+	float fAvailMid = fVolX - fLeftEnd - 24.0f;
+	float fTransX = fLeftEnd + 18.0f;
+	if(fAvailMid > fTransportW)
+		fTransX = fLeftEnd + 12.0f + floorf((fAvailMid - fTransportW) * 0.5f);
+	if(mpTopBarSep1) mpTopBarSep1->SetPosition(cVector3f(fLeftEnd + 9.0f, y1 + 2.0f, 2.2f));
+	if(mpBtnPlayPause) mpBtnPlayPause->SetPosition(cVector3f(fTransX, y1, 1.0f));
+	if(mpBtnStop)      mpBtnStop->SetPosition(cVector3f(fTransX + 70.0f, y1, 1.0f));
+	if(mpPillLoop)     mpPillLoop->SetPosition(cVector3f(fTransX + 134.0f, y1, 1.0f));
+	if(mpLblTimecode)  mpLblTimecode->SetPosition(cVector3f(fTransX + 212.0f, y1 + 5.0f, 1.0f));
+
+	// ---- Row 2 Dynamic Spacing: Left Edit Actions | Right-Aligned Unified Toggle Pills ----
+	float y2 = 41.0f;
+	float fMinRightStart = mpBtnStretch ? (mpBtnStretch->GetLocalPosition().x + mpBtnStretch->GetSize().x + 14.0f) : 600.0f;
+	float fPillsW = 80.0f + 82.0f + 96.0f + 92.0f + 96.0f + 4.0f * 8.0f; // 478px
+	float fPillX = cMath::Max(fMinRightStart, vTot.x - fPillsW - 10.0f);
+	if(mpPillLive3D)   { mpPillLive3D->SetPosition(cVector3f(fPillX, y2, 1.0f));   fPillX += 88.0f; }
+	if(mpPillLantern)  { mpPillLantern->SetPosition(cVector3f(fPillX, y2, 1.0f));  fPillX += 90.0f; }
+	if(mpPillShowAuto) { mpPillShowAuto->SetPosition(cVector3f(fPillX, y2, 1.0f)); fPillX += 104.0f; }
+	if(mpPillEnvSnap)  { mpPillEnvSnap->SetPosition(cVector3f(fPillX, y2, 1.0f));  fPillX += 100.0f; }
+	if(mpPillRipple)   { mpPillRipple->SetPosition(cVector3f(fPillX, y2, 1.0f)); }
 
 	float fBodyH = vTot.y - kTopBarH;
 	float fCenterW = cMath::Max(200.0f, vTot.x - kLeftW - kRightW);
@@ -793,10 +912,17 @@ void cScriptEventWorkspace::UpdateInnerLayout()
 	mpLeftDiv->SetSize(cVector2f(1.0f, fBodyH));
 
 	float fSeqSetH = 166.0f;
-	float fPalListH = cMath::Max(80.0f, fBodyH - 54.0f - 34.0f - fSeqSetH - 14.0f);
-	mpLstPalette->SetSize(cVector2f(kLeftW - 20.0f, fPalListH));
-	mpBtnAddClip->SetPosition(cVector3f(10.0f, 54.0f + fPalListH + 6.0f, 1.0f));
-	if(mpBtnSaveSnippet) mpBtnSaveSnippet->SetPosition(cVector3f(136.0f, 54.0f + fPalListH + 6.0f, 1.0f));
+	float fPalListH = cMath::Max(80.0f, fBodyH - 81.0f - 36.0f - fSeqSetH - 14.0f);
+	if(mpPalListCanvas)
+		mpPalListCanvas->SetSize(cVector2f(kLeftW - 36.0f, fPalListH));
+	if(mpPalListScroll)
+	{
+		mpPalListScroll->SetPosition(cVector3f(kLeftW - 24.0f, 81.0f, 1.5f));
+		mpPalListScroll->SetSize(cVector2f(14.0f, fPalListH));
+	}
+	UpdatePalListScrollbar();
+	mpBtnAddClip->SetPosition(cVector3f(10.0f, 81.0f + fPalListH + 6.0f, 1.0f));
+	if(mpBtnSaveSnippet) mpBtnSaveSnippet->SetPosition(cVector3f(132.0f, 81.0f + fPalListH + 6.0f, 1.0f));
 	mpSeqSettingsFrame->SetPosition(cVector3f(8.0f, fBodyH - fSeqSetH - 8.0f, 1.0f));
 	mpSeqSettingsFrame->SetSize(cVector2f(kLeftW - 16.0f, fSeqSetH));
 
@@ -866,12 +992,19 @@ void cScriptEventWorkspace::ApplyTheme()
 	mpRoot->SetBackGroundColor(pal.mBackdrop);
 	mpTopBar->SetBackGroundColor(pal.mHeaderBar);
 	mpTopBarDiv->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpTopBarRowDiv) mpTopBarRowDiv->SetBackGroundColor(cColor(pal.mBorderSubtle.r, pal.mBorderSubtle.g, pal.mBorderSubtle.b, 0.55f));
+	if(mpTopBarSep1)   mpTopBarSep1->SetBackGroundColor(pal.mBorderStrong);
+	if(mpTopBarSep2)   mpTopBarSep2->SetBackGroundColor(pal.mBorderStrong);
+	if(mpTopBarSep3)   mpTopBarSep3->SetBackGroundColor(pal.mBorderStrong);
+	if(mpInspTitleAccent) mpInspTitleAccent->SetBackGroundColor(pal.mAccent);
+	if(mpInspTitleLine)   mpInspTitleLine->SetBackGroundColor(cColor(pal.mAccent.r, pal.mAccent.g, pal.mAccent.b, 0.30f));
 	mpLblSeq->SetDefaultFontColor(pal.mTextPrimary);
 	mpLblTimecode->SetDefaultFontColor(pal.mAccent);
 
 	mpLeftPanel->SetBackGroundColor(pal.mPanelSurface);
 	mpLeftDiv->SetBackGroundColor(pal.mBorderSubtle);
 	mpLblPaletteTitle->SetDefaultFontColor(pal.mAccent);
+	if(mpPalListCanvas) mpPalListCanvas->SetBackGroundColor(pal.mInputWell);
 	mpSeqSettingsFrame->SetBackGroundColor(pal.mInputWell);
 	mpLblSeqSetTitle->SetDefaultFontColor(pal.mAccent);
 
@@ -1111,38 +1244,58 @@ void cScriptEventWorkspace::RebuildSequenceCombo()
 
 void cScriptEventWorkspace::RebuildPaletteList()
 {
-	if(mpLstPalette == NULL) return;
-	mpLstPalette->ClearItems();
 	mvFilteredPaletteTypes.clear();
 
 	if(mlPaletteTrackFilter == 5)
 	{
-		for(size_t i = 0; i < mvSnippets.size(); ++i)
-		{
-			tString sTag = mvSnippets[i].mbBuiltIn ? "[Preset] " : "[Saved] ";
-			tString sCnt = " (" + cString::ToString((int)mvSnippets[i].mvClips.size()) + ")";
-			mpLstPalette->AddItem(cString::To16Char(sTag + mvSnippets[i].msName + sCnt));
-		}
-		if(mpBtnAddClip) mpBtnAddClip->SetText(_W("+ Insert Snip"));
-		if(mpLstPalette->GetItemNum() > 0)
-			mpLstPalette->SetSelectedItem(0, false, false);
+		if(mpBtnAddClip) mpBtnAddClip->SetText(_W("Insert Snippet"));
+		mlSelectedPalIdx = mvSnippets.empty() ? -1 : cMath::Clamp(mlSelectedPalIdx, 0, (int)mvSnippets.size() - 1);
+		mfPalListScrollY = 0.0f;
+		UpdatePalListScrollbar();
 		return;
 	}
 
-	if(mpBtnAddClip) mpBtnAddClip->SetText(_W("+ Add Clip"));
-	static const wchar_t* kTrackTags[5] = { L"[Cam] ", L"[Sfx] ", L"[Txt] ", L"[Wld] ", L"[Ovl] " };
+	if(mpBtnAddClip) mpBtnAddClip->SetText(_W("Add Clip"));
 	for(int i = 0; i < (int)eEventClip_LastEnum; ++i)
 	{
 		const cEventClipTypeMeta& meta = cScriptEventProject::GetClipMeta((eEventClipType)i);
 		if(mlPaletteTrackFilter >= 0 && (int)meta.mTrack != mlPaletteTrackFilter)
 			continue;
-		int lTr = cMath::Clamp((int)meta.mTrack, 0, 4);
-		tWString sRow = tWString(kTrackTags[lTr]) + cString::To16Char(meta.mpLabel);
-		mpLstPalette->AddItem(sRow);
 		mvFilteredPaletteTypes.push_back((eEventClipType)i);
 	}
-	if(!mvFilteredPaletteTypes.empty())
-		mpLstPalette->SetSelectedItem(0, false, false);
+	mlSelectedPalIdx = mvFilteredPaletteTypes.empty() ? -1 : cMath::Clamp(mlSelectedPalIdx, 0, (int)mvFilteredPaletteTypes.size() - 1);
+	mfPalListScrollY = 0.0f;
+	UpdatePalListScrollbar();
+}
+
+void cScriptEventWorkspace::UpdatePalListScrollbar()
+{
+	if(mpPalListScroll == NULL || mpPalListCanvas == NULL) return;
+	int lCount = (mlPaletteTrackFilter == 5) ? (int)mvSnippets.size() : (int)mvFilteredPaletteTypes.size();
+	float fViewH = mpPalListCanvas->GetSize().y;
+	float fTotalH = 6.0f + (float)lCount * (kPalCardH + kPalCardGap);
+	float fMaxScroll = cMath::Max(0.0f, fTotalH - fViewH);
+	mfPalListScrollY = cMath::Clamp(mfPalListScrollY, 0.0f, fMaxScroll);
+
+	mbUpdatingPalListScroll = true;
+	int lMax = (int)ceilf(fMaxScroll);
+	mpPalListScroll->SetMaxValue(lMax);
+	mpPalListScroll->SetBarValueSize(cMath::Max(20, (int)fViewH));
+	mpPalListScroll->SetValue((int)mfPalListScrollY, false);
+	mpPalListScroll->SetEnabled(lMax > 0);
+	mbUpdatingPalListScroll = false;
+}
+
+int cScriptEventWorkspace::HitTestPalCardList(float afGlobalY) const
+{
+	if(mpPalListCanvas == NULL) return -1;
+	int lCount = (mlPaletteTrackFilter == 5) ? (int)mvSnippets.size() : (int)mvFilteredPaletteTypes.size();
+	if(lCount <= 0) return -1;
+	float fLocalY = afGlobalY - mpPalListCanvas->GetGlobalPosition().y + mfPalListScrollY - 4.0f;
+	if(fLocalY < 0.0f) return -1;
+	int lIdx = (int)(fLocalY / (kPalCardH + kPalCardGap));
+	if(lIdx < 0 || lIdx >= lCount) return -1;
+	return lIdx;
 }
 
 void cScriptEventWorkspace::PopulateMapTargetCombo(cWidgetComboBox* apCombo, const tString& asCurrentVal, const tString& asPreferCategory)
@@ -1268,6 +1421,8 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 
 	// Hide all dynamic widgets first
 	iWidget* vAll[] = {
+		mpInspSecBar1, mpInspSecLbl1, mpInspSecLine1,
+		mpInspSecBar2, mpInspSecLbl2, mpInspSecLine2,
 		mpLblClipLabel, mpTxtClipLabel, mpLblClipStart, mpTxtClipStart, mpLblClipDur, mpTxtClipDur,
 		mpLblTarget, mpCmbTarget, mpLblFromArea, mpCmbFromArea, mpLblLookTarget, mpCmbLookTarget,
 		mpLblFile, mpTxtFile, mpBtnBrowseFile, mpBtnTestSound,
@@ -1290,7 +1445,11 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 	}
 
 	const cEventClipTypeMeta& meta = cScriptEventProject::GetClipMeta(pClip->mType);
+	cColor trCol = cScriptEventProject::GetTrackColor(meta.mTrack);
 	mpLblInspTitle->SetText(_W("CLIP: ") + cString::To16Char(meta.mpLabel));
+	mpLblInspTitle->SetDefaultFontColor(trCol);
+	if(mpInspTitleAccent) mpInspTitleAccent->SetBackGroundColor(trCol);
+	if(mpInspTitleLine)   mpInspTitleLine->SetBackGroundColor(cColor(trCol.r, trCol.g, trCol.b, 0.34f));
 
 	auto ShowW = [](iWidget* apW, float ax, float ay)
 	{
@@ -1300,7 +1459,11 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		apW->SetEnabled(true);
 	};
 
-	float y = 32.0f;
+	float y = 36.0f;
+	ShowW(mpInspSecBar1, 10.0f, y + 1.0f);
+	ShowW(mpInspSecLbl1, 17.0f, y);
+	ShowW(mpInspSecLine1, 10.0f, y + 15.0f);
+	y += 20.0f;
 
 	// Label
 	ShowW(mpLblClipLabel, 10.0f, y + 3.0f);
@@ -1317,11 +1480,24 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 	if(meta.mbHasDuration)
 	{
 		ShowW(mpLblClipDur, 126.0f, y + 3.0f);
-		ShowW(mpTxtClipDur, 180.0f, y);
-		mpTxtClipDur->SetSize(cVector2f(kRightW - 190.0f, 22.0f));
+		ShowW(mpTxtClipDur, 184.0f, y);
+		mpTxtClipDur->SetSize(cVector2f(kRightW - 194.0f, 22.0f));
 		mpTxtClipDur->SetText(FormatFloatCompactW(pClip->mfDuration));
 	}
-	y += 30.0f;
+	y += 32.0f;
+
+	// Track-colored Parameters Section Header!
+	if(mpInspSecBar2)  mpInspSecBar2->SetBackGroundColor(trCol);
+	if(mpInspSecLbl2)
+	{
+		mpInspSecLbl2->SetText(cString::To16Char(cString::ToUpperCase(tString(cScriptEventProject::GetTrackName(meta.mTrack))) + " PARAMETERS"));
+		mpInspSecLbl2->SetDefaultFontColor(trCol);
+	}
+	if(mpInspSecLine2) mpInspSecLine2->SetBackGroundColor(cColor(trCol.r, trCol.g, trCol.b, 0.30f));
+	ShowW(mpInspSecBar2, 10.0f, y + 1.0f);
+	ShowW(mpInspSecLbl2, 17.0f, y);
+	ShowW(mpInspSecLine2, 10.0f, y + 15.0f);
+	y += 21.0f;
 
 	auto ShowTarget = [&](const wchar_t* asLbl, const tString& asPrefCat)
 	{
@@ -1397,6 +1573,7 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 
 	auto ShowLangFields = [&]()
 	{
+		mpLblTextCat->SetText(_W("Category:"));
 		ShowW(mpLblTextCat, 10.0f, y + 3.0f);
 		ShowW(mpTxtTextCat, 86.0f, y);
 		mpTxtTextCat->SetSize(cVector2f(kRightW - 96.0f, 22.0f));
@@ -1409,8 +1586,10 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		mpTxtTextEntry->SetText(cString::To16Char(pClip->msTextEntry));
 		y += 26.0f;
 
+		mpLblTextBody->SetText(_W("Subtitle Text:"));
 		ShowW(mpLblTextBody, 10.0f, y);
 		y += 16.0f;
+		mpTxtTextBody->SetSize(cVector2f(kRightW - 20.0f, 24.0f));
 		ShowW(mpTxtTextBody, 10.0f, y);
 		mpTxtTextBody->SetText(cString::To16Char(pClip->msTextBody));
 		y += 28.0f;
@@ -1516,6 +1695,32 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		ShowFlag1(L"Auto-clear FX at clip end", pClip->mbFlag1);
 		break;
 
+	case eEventClip_MapFog:
+		mpLblColor->SetText(_W("Fog Color:"));
+		ShowW(mpLblColor, 10.0f, y + 4.0f);
+		ShowW(mpFrmColorBorder, 84.0f, y);
+		mpFrmColorSwatch->SetBackGroundColor(cColor(pClip->mColor.r, pClip->mColor.g, pClip->mColor.b, 1.0f));
+		ShowW(mpBtnPickColor, 132.0f, y);
+		y += 30.0f;
+		ShowVal1(L"Start Dist:", pClip->mfVal1);
+		ShowVal2(L"End Dist:", pClip->mfVal2);
+		ShowVal3(L"Falloff Exp:", pClip->mfVal3);
+		ShowFlag1(L"Enable map fog", pClip->mbFlag1);
+		ShowFlag2(L"Disable fog at clip end", pClip->mbFlag2);
+		break;
+
+	case eEventClip_LanternControl:
+		ShowFlag1(L"Lantern Lit (unchecked = snuff out)", pClip->mbFlag1);
+		ShowFlag2(L"Lock lantern disabled during clip", pClip->mbFlag2);
+		break;
+
+	case eEventClip_AudioSlowMo:
+		ShowVal1(L"Sound Speed (0.2-2):", pClip->mfVal1);
+		ShowVal2(L"Master Vol (0-1):", pClip->mfVal2);
+		ShowVal3(L"Fade Time (s):", pClip->mfVal3);
+		ShowFlag1(L"Auto-restore 1.0 speed/vol at end", pClip->mbFlag1);
+		break;
+
 	case eEventClip_TeleportPlayer:
 		ShowTarget(L"StartArea:", "PlayerStart");
 		break;
@@ -1592,6 +1797,42 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		ShowVal3(L"Impulse Z:", pClip->mfVal3);
 		break;
 
+	case eEventClip_PropFade:
+		ShowTarget(L"Prop Entity:", "Entity");
+		ShowFlag1(L"Fade In (unchecked = Fade Out)", pClip->mbFlag1);
+		ShowFlag2(L"Reverse fade at clip end", pClip->mbFlag2);
+		break;
+
+	case eEventClip_PropAnim:
+		ShowTarget(L"Prop Entity:", "Entity");
+		ShowFile(L"Animation Name:", false, false);
+		ShowVal1(L"Blend Fade (s):", pClip->mfVal1);
+		ShowFlag1(L"Loop animation", pClip->mbFlag1);
+		break;
+
+	case eEventClip_PropRotate:
+	{
+		ShowTarget(L"Prop Entity:", "Entity");
+		mpLblLookTarget->SetText(_W("Spin Axis:"));
+		ShowW(mpLblLookTarget, 10.0f, y + 3.0f);
+		ShowW(mpCmbLookTarget, 82.0f, y);
+		mpCmbLookTarget->SetSize(cVector2f(kRightW - 92.0f, 22.0f));
+		mpCmbLookTarget->ClearItems();
+		static const char* kAxes[3] = { "X", "Y", "Z" };
+		int lSel = 1;
+		for(int ai = 0; ai < 3; ++ai)
+		{
+			mpCmbLookTarget->AddItem(cString::To16Char(kAxes[ai]));
+			if(pClip->msTextEntry == kAxes[ai]) lSel = ai;
+		}
+		mpCmbLookTarget->SetSelectedItem(lSel, false, false);
+		y += 28.0f;
+		ShowVal1(L"Acceleration:", pClip->mfVal1);
+		ShowVal2(L"Goal Speed:", pClip->mfVal2);
+		ShowFlag1(L"Stop rotation at clip end", pClip->mbFlag1);
+		break;
+	}
+
 	case eEventClip_MoveObject:
 		ShowTarget(L"MoveObject:", "Entity");
 		ShowVal1(L"State (0=Close, 1=Open):", pClip->mfVal1);
@@ -1604,6 +1845,35 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		ShowFlag1(L"Clear existing patrol first", pClip->mbFlag1);
 		ShowFlag2(L"Alert enemy to player pos", pClip->mbFlag2);
 		break;
+
+	case eEventClip_EnemyCue:
+	{
+		ShowTarget(L"Enemy:", "Entity");
+		mpLblLookTarget->SetText(_W("Cue Action:"));
+		ShowW(mpLblLookTarget, 10.0f, y + 3.0f);
+		ShowW(mpCmbLookTarget, 82.0f, y);
+		mpCmbLookTarget->SetSize(cVector2f(kRightW - 92.0f, 22.0f));
+		mpCmbLookTarget->ClearItems();
+		static const char* kECues[5] = { "TeleportToNode", "FadeToSmoke", "HuntPlayer", "AlertInvestigate", "DisableTriggers" };
+		int lSel = 0;
+		for(int ei = 0; ei < 5; ++ei)
+		{
+			mpCmbLookTarget->AddItem(cString::To16Char(kECues[ei]));
+			if(pClip->msTextEntry == kECues[ei]) lSel = ei;
+		}
+		mpCmbLookTarget->SetSelectedItem(lSel, false, false);
+		y += 28.0f;
+		if(pClip->msTextEntry.empty() || pClip->msTextEntry == "TeleportToNode")
+		{
+			ShowFile(L"PathNode Name:", false, false);
+			ShowFlag1(L"Activate enemy first", pClip->mbFlag1);
+		}
+		else if(pClip->msTextEntry == "FadeToSmoke")
+			ShowFlag1(L"Play dissolve sound", pClip->mbFlag1);
+		else if(pClip->msTextEntry == "DisableTriggers")
+			ShowFlag1(L"Disable enemy triggers", pClip->mbFlag1);
+		break;
+	}
 
 	case eEventClip_FadeLight:
 		ShowTarget(L"Light:", "Light");
@@ -1631,6 +1901,47 @@ void cScriptEventWorkspace::SyncClipInspectorUI()
 		ShowVal1(L"Sanity Damage:", pClip->mfVal1);
 		ShowFlag1(L"Show distortion effect", pClip->mbFlag1);
 		break;
+
+	case eEventClip_MapFinale:
+	{
+		mpLblLookTarget->SetText(_W("Finale Mode:"));
+		ShowW(mpLblLookTarget, 10.0f, y + 3.0f);
+		ShowW(mpCmbLookTarget, 82.0f, y);
+		mpCmbLookTarget->SetSize(cVector2f(kRightW - 92.0f, 22.0f));
+		mpCmbLookTarget->ClearItems();
+		static const char* kModes[3] = { "ChangeMap", "AutoSave", "StartCredits" };
+		int lSel = 0;
+		for(int mi = 0; mi < 3; ++mi)
+		{
+			mpCmbLookTarget->AddItem(cString::To16Char(kModes[mi]));
+			if(pClip->msTextEntry == kModes[mi]) lSel = mi;
+		}
+		mpCmbLookTarget->SetSelectedItem(lSel, false, false);
+		y += 28.0f;
+		if(pClip->msTextEntry.empty() || pClip->msTextEntry == "ChangeMap")
+		{
+			ShowFile(L"Map (.map):", false, false);
+			ShowTarget(L"StartArea:", "PlayerStart");
+		}
+		else if(pClip->msTextEntry == "StartCredits")
+		{
+			ShowFile(L"Music (.ogg):", true, true);
+			mpLblTextCat->SetText(_W("Lang Cat:"));
+			ShowW(mpLblTextCat, 10.0f, y + 3.0f);
+			mpTxtTextCat->SetSize(cVector2f(kRightW - 92.0f, 22.0f));
+			mpTxtTextCat->SetText(cString::To16Char(pClip->msTextCat));
+			ShowW(mpTxtTextCat, 82.0f, y);
+			y += 28.0f;
+			mpLblTextBody->SetText(_W("Lang Entry:"));
+			ShowW(mpLblTextBody, 10.0f, y + 3.0f);
+			mpTxtTextBody->SetSize(cVector2f(kRightW - 92.0f, 22.0f));
+			mpTxtTextBody->SetText(cString::To16Char(pClip->msTextBody));
+			ShowW(mpTxtTextBody, 82.0f, y);
+			y += 28.0f;
+			ShowFlag1(L"Loop credits music", pClip->mbFlag1);
+		}
+		break;
+	}
 
 	case eEventClip_CustomHps:
 		ShowFile(L"AngelScript Call:", false, false);
@@ -2809,10 +3120,9 @@ void cScriptEventWorkspace::SaveSelectionAsSnippet()
 	mvSnippets.push_back(sn);
 	SaveSnippetsLibrary();
 
-	// Switch palette to Snip tab so user sees it right away!
+	// Switch palette to Snippets category so user sees it right away!
 	mlPaletteTrackFilter = 5;
-	for(int i = 0; i < 7; ++i)
-		if(mpBtnPalFilter[i]) mpBtnPalFilter[i]->SetPressed(mpBtnPalFilter[i]->GetUserValue() == 5, false);
+	if(mpCmbPalFilter) mpCmbPalFilter->SetSelectedItem(6, false, false);
 	RebuildPaletteList();
 	ShowToast("Saved Snippet '" + sn.msName + "' (" + cString::ToString((int)vRel.size()) + " clips)");
 }
@@ -4132,6 +4442,31 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 				}
 				break;
 
+			case eEventClip_MapFog:
+				if(bActive && cl.mbFlag1)
+				{
+					float u = cMath::Clamp((t - cl.mfStartTime) / cMath::Max(0.1f, cl.mfDuration), 0.0f, 1.0f);
+					float fEnv = (cl.mvEnvPoints.size() >= 2) ? cl.EvaluateEnvelope(u, true) : 1.0f;
+					colLightPulse = cl.mColor;
+					colLightPulse.a = 0.28f * fEnv;
+					vActiveCues.push_back("MAP FOG");
+				}
+				break;
+
+			case eEventClip_LanternControl:
+				if(bActive)
+					vActiveCues.push_back(cl.mbFlag1 ? "LANTERN ON" : (cl.mbFlag2 ? "LANTERN LOCKED OFF" : "LANTERN OFF"));
+				break;
+
+			case eEventClip_AudioSlowMo:
+				if(bActive)
+				{
+					char smbuf[48];
+					snprintf(smbuf, sizeof(smbuf), "AUDIO %.0f%% SPD", cl.mfVal1 * 100.0f);
+					vActiveCues.push_back(smbuf);
+				}
+				break;
+
 			case eEventClip_ScreenFade:
 				if(t >= cl.mfStartTime)
 				{
@@ -4232,6 +4567,26 @@ void cScriptEventWorkspace::DrawPreviewMonitor()
 
 			case eEventClip_EnemyPatrol:
 				if(bPulse) vActiveCues.push_back("PATROL: " + cl.msTarget);
+				break;
+
+			case eEventClip_PropFade:
+				if(bActive) vActiveCues.push_back((cl.mbFlag1 ? "FADE IN: " : "FADE OUT: ") + cl.msTarget);
+				break;
+
+			case eEventClip_PropAnim:
+				if(bActive) vActiveCues.push_back("ANIM: " + cl.msTarget + " (" + cl.msFile + ")");
+				break;
+
+			case eEventClip_PropRotate:
+				if(bActive) vActiveCues.push_back("SPIN: " + cl.msTarget);
+				break;
+
+			case eEventClip_EnemyCue:
+				if(bPulse) vActiveCues.push_back((cl.msTextEntry.empty() ? "ENEMY CUE: " : (cl.msTextEntry + ": ")) + cl.msTarget);
+				break;
+
+			case eEventClip_MapFinale:
+				if(bPulse) vActiveCues.push_back(cl.msTextEntry.empty() ? "CHANGE MAP" : cl.msTextEntry);
 				break;
 
 			case eEventClip_FadeLight:
@@ -7200,11 +7555,11 @@ bool cScriptEventWorkspace::BtnSnap_Pressed(iWidget* apWidget, const cGuiMessage
 	mlSnapPresetIdx = (mlSnapPresetIdx + 1) % 5;
 	switch(mlSnapPresetIdx)
 	{
-	case 0: mbSnapEnabled = true;  mfSnapStep = 0.25f; mpBtnSnap->SetText(_W("Snap 0.25")); break;
-	case 1: mbSnapEnabled = true;  mfSnapStep = 0.50f; mpBtnSnap->SetText(_W("Snap 0.50")); break;
-	case 2: mbSnapEnabled = true;  mfSnapStep = 1.00f; mpBtnSnap->SetText(_W("Snap 1.00")); break;
-	case 3: mbSnapEnabled = true;  mfSnapStep = 0.10f; mpBtnSnap->SetText(_W("Snap 0.10")); break;
-	default: mbSnapEnabled = false; mfSnapStep = 0.0f; mpBtnSnap->SetText(_W("Snap Off"));  break;
+	case 0: mbSnapEnabled = true;  mfSnapStep = 0.25f; mpBtnSnap->SetText(_W("Snap: 0.25s")); break;
+	case 1: mbSnapEnabled = true;  mfSnapStep = 0.50f; mpBtnSnap->SetText(_W("Snap: 0.50s")); break;
+	case 2: mbSnapEnabled = true;  mfSnapStep = 1.00f; mpBtnSnap->SetText(_W("Snap: 1.00s")); break;
+	case 3: mbSnapEnabled = true;  mfSnapStep = 0.10f; mpBtnSnap->SetText(_W("Snap: 0.10s")); break;
+	default: mbSnapEnabled = false; mfSnapStep = 0.0f; mpBtnSnap->SetText(_W("Snap: Off"));   break;
 	}
 	return true;
 }
@@ -7253,7 +7608,8 @@ bool cScriptEventWorkspace::BtnLantern_Pressed(iWidget* apWidget, const cGuiMess
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, BtnLantern_Pressed);
 
 static void DrawToolbarPillSwitch(cGuiSet* apSet, cGuiGfxElement* apRect, iFontData* apFont,
-								  cWidgetFrame* apFrame, const tWString& asLabel, bool abOn)
+								  cWidgetFrame* apFrame, const tWString& asLabel, bool abOn,
+								  const cColor& aOnAccent = cColor(0.24f, 0.88f, 0.56f, 1.0f))
 {
 	if(apSet == NULL || apRect == NULL || apFrame == NULL) return;
 	cVector3f vPos = apFrame->GetGlobalPosition();
@@ -7265,10 +7621,18 @@ static void DrawToolbarPillSwitch(cGuiSet* apSet, cGuiGfxElement* apRect, iFontD
 	float fW = vSz.x;
 	float fH = vSz.y - 4.0f;
 
-	cColor colTrack  = abOn ? cColor(0.11f, 0.48f, 0.30f, 0.96f) : cColor(0.14f, 0.16f, 0.21f, 0.96f);
-	cColor colBorder = abOn ? cColor(0.28f, 0.92f, 0.56f, 0.98f) : cColor(0.32f, 0.36f, 0.44f, 0.85f);
-	cColor colKnob   = abOn ? cColor(0.88f, 1.0f, 0.94f, 1.0f)   : cColor(0.56f, 0.60f, 0.68f, 0.95f);
-	cColor colText   = abOn ? cColor(0.92f, 1.0f, 0.95f, 1.0f)   : cColor(0.62f, 0.66f, 0.74f, 0.95f);
+	cColor colTrack  = abOn
+		? cColor(aOnAccent.r * 0.44f, aOnAccent.g * 0.44f, aOnAccent.b * 0.44f, 0.96f)
+		: cColor(0.13f, 0.15f, 0.20f, 0.96f);
+	cColor colBorder = abOn
+		? cColor(aOnAccent.r, aOnAccent.g, aOnAccent.b, 0.96f)
+		: cColor(0.30f, 0.34f, 0.42f, 0.85f);
+	cColor colKnob   = abOn
+		? cColor(0.95f, 0.98f, 1.0f, 1.0f)
+		: cColor(0.54f, 0.58f, 0.66f, 0.95f);
+	cColor colText   = abOn
+		? cColor(0.96f, 0.99f, 1.0f, 1.0f)
+		: cColor(0.64f, 0.68f, 0.76f, 0.95f);
 
 	apSet->DrawGfx(apRect, cVector3f(fX + 2.0f, fY, fZ), cVector2f(fW - 4.0f, fH), colTrack);
 	apSet->DrawGfx(apRect, cVector3f(fX, fY + 2.0f, fZ), cVector2f(fW, fH - 4.0f), colTrack);
@@ -7289,13 +7653,83 @@ static void DrawToolbarPillSwitch(cGuiSet* apSet, cGuiGfxElement* apRect, iFontD
 		float fTextCenterX = abOn ? (fX + (fW - fKnobSz - 3.5f) * 0.5f + 1.0f)
 								  : (fX + fKnobSz + 3.5f + (fW - fKnobSz - 3.5f) * 0.5f - 1.0f);
 		apSet->DrawFont(asLabel, apFont, cVector3f(fTextCenterX, fY + 4.5f, fZ + 0.08f),
-			cVector2f(9.2f, 9.2f), colText, eFontAlign_Center);
+			cVector2f(9.6f, 9.6f), colText, eFontAlign_Center);
 	}
 }
 
+bool cScriptEventWorkspace::PillLoop_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillLoop, _W("Loop"), mbLoopPlayback, cColor(0.18f, 0.80f, 0.94f, 1.0f));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillLoop_OnDraw);
+
+bool cScriptEventWorkspace::PillLoop_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return true;
+	mbLoopPlayback = !mbLoopPlayback;
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillLoop_OnMouseDown);
+
+bool cScriptEventWorkspace::PillLoop_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillLoop_OnMouseMove);
+
+bool cScriptEventWorkspace::PillLive3D_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillLive3D, _W("Live 3D"), mbLive3DEnabled, cColor(0.18f, 0.86f, 0.56f, 1.0f));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillLive3D_OnDraw);
+
+bool cScriptEventWorkspace::PillLive3D_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return true;
+	mbLive3DEnabled = !mbLive3DEnabled;
+	if(!mbLive3DEnabled) DeactivateLive3DPreview();
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillLive3D_OnMouseDown);
+
+bool cScriptEventWorkspace::PillLive3D_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillLive3D_OnMouseMove);
+
+bool cScriptEventWorkspace::PillLantern_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillLantern, _W("Lantern"), mbLive3DLanternOn, cColor(0.98f, 0.72f, 0.22f, 1.0f));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillLantern_OnDraw);
+
+bool cScriptEventWorkspace::PillLantern_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return true;
+	mbLive3DLanternOn = !mbLive3DLanternOn;
+	FocusTimeline();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillLantern_OnMouseDown);
+
+bool cScriptEventWorkspace::PillLantern_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet) mpSet->SetSystemCursorOverride((int)iLowLevelGraphics::eSystemCursor_Hand);
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillLantern_OnMouseMove);
+
 bool cScriptEventWorkspace::PillAuto_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillShowAuto, _W("AUTO"), mbShowAutomation);
+	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillShowAuto, _W("Automation"), mbShowAutomation, cColor(0.24f, 0.88f, 0.56f, 1.0f));
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillAuto_OnDraw);
@@ -7325,7 +7759,7 @@ kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillAuto_OnMouseMove);
 
 bool cScriptEventWorkspace::PillEnvSnap_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillEnvSnap, _W("A-SNP"), mbEnvSnapEnabled);
+	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillEnvSnap, _W("Auto Snap"), mbEnvSnapEnabled);
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillEnvSnap_OnDraw);
@@ -7348,23 +7782,7 @@ kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillEnvSnap_OnMouseMove);
 
 bool cScriptEventWorkspace::PillRipple_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(apWidget == NULL || mpWhiteGfx == NULL) return true;
-	iFontData* pFont = mpUiFont ? mpUiFont : mpCodeFont;
-	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
-	cVector3f vP = apWidget->GetGlobalPosition();
-	cVector2f vS = apWidget->GetSize();
-	float fZ = vP.z + 0.3f;
-
-	cColor colBg = mbRippleEdit ? cColor(0.95f, 0.54f, 0.14f, 0.28f) : pal.mInputWell;
-	cColor colBrd = mbRippleEdit ? cColor(1.00f, 0.62f, 0.18f, 0.95f) : pal.mBorderStrong;
-	cColor colKnob = mbRippleEdit ? cColor(1.00f, 0.72f, 0.26f, 1.0f) : pal.mTextMuted;
-
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vP.x, vP.y + 2.0f, fZ), cVector2f(vS.x, vS.y - 4.0f), colBg);
-	DrawRectBorder(cVector3f(vP.x, vP.y + 2.0f, fZ + 0.04f), cVector2f(vS.x, vS.y - 4.0f), colBrd);
-	mpSet->DrawGfx(mpWhiteGfx, cVector3f(vP.x + (mbRippleEdit ? 5.0f : 4.0f), vP.y + 7.0f, fZ + 0.08f), cVector2f(6.0f, 10.0f), colKnob);
-	if(pFont)
-		mpSet->DrawFont(_W("RIPPLE"), pFont, cVector3f(vP.x + 15.0f, vP.y + 6.5f, fZ + 0.08f),
-			cVector2f(9.5f, 9.5f), mbRippleEdit ? cColor(1.0f, 0.92f, 0.75f, 1.0f) : pal.mTextMuted, eFontAlign_Left);
+	DrawToolbarPillSwitch(mpSet, mpWhiteGfx, mpUiFont ? mpUiFont : mpCodeFont, mpPillRipple, _W("Ripple Edit"), mbRippleEdit, cColor(0.98f, 0.58f, 0.18f, 1.0f));
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PillRipple_OnDraw);
@@ -7640,12 +8058,264 @@ bool cScriptEventWorkspace::PaletteFilter_Pressed(iWidget* apWidget, const cGuiM
 {
 	if(apWidget == NULL) return true;
 	mlPaletteTrackFilter = apWidget->GetUserValue();
-	for(int i = 0; i < 7; ++i)
-		if(mpBtnPalFilter[i]) mpBtnPalFilter[i]->SetPressed(mpBtnPalFilter[i]->GetUserValue() == mlPaletteTrackFilter, false);
+	if(mpCmbPalFilter) mpCmbPalFilter->SetSelectedItem(mlPaletteTrackFilter + 1, false, false);
 	RebuildPaletteList();
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PaletteFilter_Pressed);
+
+bool cScriptEventWorkspace::PaletteCatCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpCmbPalFilter == NULL) return true;
+	int lSel = mpCmbPalFilter->GetSelectedItem();
+	mlPaletteTrackFilter = lSel - 1; // 0->-1 (All), 1..5->0..4 (tracks), 6->5 (Snippets)
+	RebuildPaletteList();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PaletteCatCombo_Changed);
+
+bool cScriptEventWorkspace::PalTagPill_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpPillPalTagMode == NULL || mpWhiteGfx == NULL) return true;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	iFontData* pFont = mpUiFont ? mpUiFont : mpCodeFont;
+	cVector3f vP = mpPillPalTagMode->GetGlobalPosition();
+	cVector2f vS = mpPillPalTagMode->GetSize();
+	float fZ = vP.z + 0.3f;
+
+	if(pFont)
+		mpSet->DrawFont(_W("Tag Style:"), pFont, cVector3f(vP.x + 2.0f, vP.y + 4.0f, fZ),
+						cVector2f(10.5f, 10.5f), pal.mTextMuted, eFontAlign_Left);
+
+	float fPillW = cMath::Min(146.0f, vS.x - 66.0f);
+	float fPillH = 20.0f;
+	float fPillX = vP.x + vS.x - fPillW;
+	float fPillY = vP.y + 1.0f;
+
+	cColor trackCol = mbShowFullPalTags ? cColor(0.14f, 0.56f, 0.42f, 0.95f) : cColor(0.16f, 0.21f, 0.30f, 0.95f);
+	cColor rimCol   = mbShowFullPalTags ? cColor(0.24f, 0.88f, 0.62f, 0.95f) : pal.mBorderStrong;
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fPillX + 2.0f, fPillY, fZ), cVector2f(fPillW - 4.0f, fPillH), trackCol);
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fPillX, fPillY + 2.0f, fZ), cVector2f(fPillW, fPillH - 4.0f), trackCol);
+	DrawRectBorder(cVector3f(fPillX, fPillY, fZ + 0.04f), cVector2f(fPillW, fPillH), rimCol);
+
+	float fKnobSz = 14.0f;
+	float fKnobX = mbShowFullPalTags ? (fPillX + fPillW - fKnobSz - 3.0f) : (fPillX + 3.0f);
+	float fKnobY = fPillY + 3.0f;
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fKnobX + 1.0f, fKnobY, fZ + 0.06f), cVector2f(fKnobSz - 2.0f, fKnobSz), cColor(0.95f, 0.97f, 1.0f, 1.0f));
+	mpSet->DrawGfx(mpWhiteGfx, cVector3f(fKnobX, fKnobY + 1.0f, fZ + 0.06f), cVector2f(fKnobSz, fKnobSz - 2.0f), cColor(0.95f, 0.97f, 1.0f, 1.0f));
+
+	if(pFont)
+	{
+		tWString sTxt = mbShowFullPalTags ? _W("Full Category") : _W("Short [CAM]");
+		float fTxtX = mbShowFullPalTags ? (fPillX + 9.0f) : (fPillX + 22.0f);
+		mpSet->DrawFont(sTxt, pFont, cVector3f(fTxtX, fPillY + 4.0f, fZ + 0.08f),
+						cVector2f(10.0f, 10.0f), cColor(0.95f, 0.97f, 1.0f, 1.0f), eFontAlign_Left);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PalTagPill_OnDraw);
+
+bool cScriptEventWorkspace::PalTagPill_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
+	mbShowFullPalTags = !mbShowFullPalTags;
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PalTagPill_MouseDown);
+
+bool cScriptEventWorkspace::PalCardList_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpPalListCanvas == NULL || mpWhiteGfx == NULL) return true;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	iFontData* pFont = mpUiFont ? mpUiFont : mpCodeFont;
+	cVector3f vP = mpPalListCanvas->GetGlobalPosition();
+	cVector2f vS = mpPalListCanvas->GetSize();
+	float fZ = vP.z + 0.2f;
+
+	int lCount = (mlPaletteTrackFilter == 5) ? (int)mvSnippets.size() : (int)mvFilteredPaletteTypes.size();
+	float fStep = kPalCardH + kPalCardGap;
+	int lFirst = cMath::Max(0, (int)((mfPalListScrollY - 6.0f) / fStep));
+	int lLast  = cMath::Min(lCount - 1, (int)((mfPalListScrollY + vS.y + 8.0f) / fStep));
+
+	static const wchar_t* kShortTrackTags[5] = { L"[CAM] ", L"[AUD] ", L"[SUB] ", L"[WLD] ", L"[OVL] " };
+	static const wchar_t* kFullTrackTags[5]  = { L"[Camera] ", L"[Audio] ", L"[Subtitles] ", L"[World] ", L"[Overlays] " };
+
+	for(int i = lFirst; i <= lLast; ++i)
+	{
+		float fY = vP.y + 4.0f + (float)i * fStep - mfPalListScrollY;
+		if(fY + kPalCardH < vP.y || fY > vP.y + vS.y) continue;
+
+		float fX = vP.x + 4.0f;
+		float fW = vS.x - 8.0f;
+		bool bSel = (i == mlSelectedPalIdx);
+		bool bHov = (i == mlHoveredPalIdx);
+
+		cColor trCol;
+		cGuiGfxElement* pIcon = NULL;
+		tWString sTag;
+		tWString sTitle;
+
+		if(mlPaletteTrackFilter == 5)
+		{
+			const cEventSnippet& sn = mvSnippets[i];
+			trCol = sn.mbBuiltIn ? cColor(0.95f, 0.72f, 0.20f, 1.0f) : cColor(0.24f, 0.84f, 0.62f, 1.0f);
+			pIcon = mpPalTrackIcons[5];
+			sTag = mbShowFullPalTags
+				? (sn.mbBuiltIn ? _W("[Preset] ") : _W("[Snippet] "))
+				: (sn.mbBuiltIn ? _W("[PRE] ") : _W("[SNP] "));
+			sTitle = cString::To16Char(sn.msName + " (" + cString::ToString((int)sn.mvClips.size()) + ")");
+		}
+		else
+		{
+			const cEventClipTypeMeta& meta = cScriptEventProject::GetClipMeta(mvFilteredPaletteTypes[i]);
+			int lTr = cMath::Clamp((int)meta.mTrack, 0, 4);
+			trCol = cScriptEventProject::GetTrackColor(meta.mTrack);
+			pIcon = mpPalTrackIcons[lTr];
+			sTag = mbShowFullPalTags ? kFullTrackTags[lTr] : kShortTrackTags[lTr];
+			sTitle = cString::To16Char(meta.mpLabel);
+		}
+
+		// Miniature Timeline Clip Top-Bar Card!
+		float fTint = bSel ? 0.42f : (bHov ? 0.29f : 0.18f);
+		cColor bgCol(
+			pal.mCardSurface.r * (1.0f - fTint) + trCol.r * fTint,
+			pal.mCardSurface.g * (1.0f - fTint) + trCol.g * fTint,
+			pal.mCardSurface.b * (1.0f - fTint) + trCol.b * fTint,
+			1.0f);
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fX, fY, fZ), cVector2f(fW, kPalCardH), bgCol);
+
+		// Top specular sheen
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fX + 4.0f, fY + 1.0f, fZ + 0.03f),
+			cVector2f(fW - 6.0f, 1.0f), cColor(1.0f, 1.0f, 1.0f, bSel ? 0.24f : 0.10f));
+
+		// Vibrant 4px left category accent bar
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fX, fY, fZ + 0.04f), cVector2f(4.0f, kPalCardH), trCol);
+
+		// Crisp border
+		cColor rimCol = bSel
+			? cColor(trCol.r, trCol.g, trCol.b, 0.96f)
+			: (bHov ? cColor(trCol.r, trCol.g, trCol.b, 0.62f)
+					: cColor(trCol.r, trCol.g, trCol.b, 0.24f));
+		DrawRectBorder(cVector3f(fX, fY, fZ + 0.05f), cVector2f(fW, kPalCardH), rimCol);
+
+		// Tiny track icon
+		float fCurX = fX + 8.0f;
+		if(pIcon)
+		{
+			mpSet->DrawGfx(pIcon, cVector3f(fCurX, fY + (kPalCardH - 13.0f) * 0.5f, fZ + 0.08f),
+				cVector2f(13.0f, 13.0f), cColor(1.0f, 1.0f, 1.0f, bSel ? 1.0f : 0.92f));
+			fCurX += 17.0f;
+		}
+
+		// Category Tag + Clip Title
+		if(pFont)
+		{
+			cVector2f vTagFont(9.5f, 9.5f);
+			cVector2f vTitleFont(10.6f, 10.6f);
+			float fTagW = pFont->GetLength(vTagFont, sTag.c_str());
+
+			cColor tagCol(
+				cMath::Min(1.0f, trCol.r * 0.55f + 0.45f),
+				cMath::Min(1.0f, trCol.g * 0.55f + 0.45f),
+				cMath::Min(1.0f, trCol.b * 0.55f + 0.45f),
+				1.0f);
+			mpSet->DrawFont(sTag, pFont, cVector3f(fCurX, fY + (kPalCardH - vTagFont.y) * 0.5f, fZ + 0.10f),
+				vTagFont, tagCol, eFontAlign_Left);
+			fCurX += fTagW + 1.0f;
+
+			float fAvailW = (fX + fW - 5.0f) - fCurX;
+			tWString sFit = FitTextToWidth(pFont, sTitle, vTitleFont, fAvailW);
+			cColor titleCol = bSel ? cColor(1.0f, 1.0f, 1.0f, 1.0f) : pal.mTextPrimary;
+			mpSet->DrawFont(sFit, pFont, cVector3f(fCurX, fY + (kPalCardH - vTitleFont.y) * 0.5f, fZ + 0.10f),
+				vTitleFont, titleCol, eFontAlign_Left);
+		}
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PalCardList_OnDraw);
+
+bool cScriptEventWorkspace::PalCardList_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(aData.mlVal & eGuiMouseButton_WheelUp)
+	{
+		mfPalListScrollY -= 42.0f;
+		UpdatePalListScrollbar();
+		return true;
+	}
+	if(aData.mlVal & eGuiMouseButton_WheelDown)
+	{
+		mfPalListScrollY += 42.0f;
+		UpdatePalListScrollbar();
+		return true;
+	}
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
+
+	int lHit = HitTestPalCardList(aData.mvPos.y);
+	if(lHit >= 0)
+	{
+		mlSelectedPalIdx = lHit;
+		if(mlPaletteTrackFilter != 5 && lHit < (int)mvFilteredPaletteTypes.size())
+		{
+			mPaletteDragType = mvFilteredPaletteTypes[lHit];
+			mvPaletteDragStart = cVector2f(aData.mvPos.x, aData.mvPos.y);
+			mvPaletteDragCur = mvPaletteDragStart;
+			mbPaletteDragPending = true;
+			mbPaletteDragging = false;
+			if(mpSet && mpPalListCanvas) mpSet->SetAttentionWidget(mpPalListCanvas);
+		}
+		return true;
+	}
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PalCardList_MouseDown);
+
+bool cScriptEventWorkspace::PalCardList_MouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mlHoveredPalIdx = HitTestPalCardList(aData.mvPos.y);
+	if(mbPaletteDragPending || mbPaletteDragging)
+		return PaletteList_MouseMove(apWidget, aData);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PalCardList_MouseMove);
+
+bool cScriptEventWorkspace::PalCardList_MouseUp(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet && mpPalListCanvas && mpSet->GetAttentionWidget() == mpPalListCanvas)
+		mpSet->SetAttentionWidget(NULL);
+	if(mbPaletteDragPending || mbPaletteDragging)
+		return PaletteList_MouseUp(apWidget, aData);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PalCardList_MouseUp);
+
+bool cScriptEventWorkspace::PalCardList_MouseDoubleClick(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mbPaletteDragPending = false;
+	mbPaletteDragging = false;
+	int lHit = HitTestPalCardList(aData.mvPos.y);
+	if(lHit >= 0)
+	{
+		mlSelectedPalIdx = lHit;
+		return BtnAddClip_Pressed(apWidget, aData);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PalCardList_MouseDoubleClick);
+
+bool cScriptEventWorkspace::PalCardList_MouseLeave(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mlHoveredPalIdx = -1;
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PalCardList_MouseLeave);
+
+bool cScriptEventWorkspace::PalCardScroll_Move(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbUpdatingPalListScroll || mpPalListScroll == NULL) return true;
+	mfPalListScrollY = (float)mpPalListScroll->GetValue();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, PalCardScroll_Move);
 
 bool cScriptEventWorkspace::PaletteList_DoubleClick(iWidget* apWidget, const cGuiMessageData& aData)
 {
@@ -7766,7 +8436,7 @@ kGuiCallbackDeclaredFuncEnd(cScriptEventWorkspace, Root_OnDraw);
 
 bool cScriptEventWorkspace::BtnAddClip_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	int lSel = mpLstPalette ? mpLstPalette->GetSelectedItem() : -1;
+	int lSel = mlSelectedPalIdx;
 	if(mlPaletteTrackFilter == 5)
 	{
 		InsertSnippetAtPlayhead(lSel);
@@ -9177,9 +9847,9 @@ bool cScriptEventWorkspace::InspectorBrowse_Pressed(iWidget* apWidget, const cGu
 		sCat = _W("Sound Entities (*.snt)");
 		sFilter = _W("*.snt");
 	}
-	else if(pClip->mType == eEventClip_PlayMusic || pClip->mType == eEventClip_VoiceLine)
+	else if(pClip->mType == eEventClip_PlayMusic || pClip->mType == eEventClip_VoiceLine || pClip->mType == eEventClip_MapFinale)
 	{
-		sStart = (pClip->mType == eEventClip_PlayMusic) ? (sWorkDir + _W("music/")) : (sWorkDir + _W("sounds/"));
+		sStart = (pClip->mType == eEventClip_VoiceLine) ? (sWorkDir + _W("sounds/")) : (sWorkDir + _W("music/"));
 		sCat = _W("Audio (*.ogg;*.wav)");
 		sFilter = _W("*.ogg;*.wav");
 	}
@@ -9208,7 +9878,7 @@ bool cScriptEventWorkspace::InspectorBrowse_Pressed(iWidget* apWidget, const cGu
 			pPicker->AddCategory(_W("Sound Entities"), _W("*.snt"));
 			pPicker->AddCategory(_W("All Files"), _W("*.*"));
 		}
-		else if(pClip->mType == eEventClip_PlayMusic || pClip->mType == eEventClip_VoiceLine)
+		else if(pClip->mType == eEventClip_PlayMusic || pClip->mType == eEventClip_VoiceLine || pClip->mType == eEventClip_MapFinale)
 		{
 			int lAud = pPicker->AddCategory(_W("Audio"), _W("*.ogg"));
 			pPicker->AddFilter(lAud, _W("*.wav"));

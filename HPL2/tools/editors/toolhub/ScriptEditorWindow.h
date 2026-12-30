@@ -76,7 +76,18 @@ public:
 
 	void NewFromTemplate(const tWString& asTargetPath = _W(""), const tWString& asMapPath = _W(""));
 	bool LoadFromFile(const tWString& asFilename, const tWString& asLinkedMapPath = _W(""));
+	bool RestoreRecoveredFile(const tWString& asBackupPath, const tWString& asOriginalPath)
+	{
+		if(!LoadFromFile(asBackupPath)) return false;
+		msFilePath = asOriginalPath;
+		mbModified = true;
+		UpdateHeaderAndStatus();
+		return true;
+	}
 	bool SaveToFile(const tWString& asFilename);
+	bool SaveAutosaveSnapshot(const tWString& asTargetPath) const;
+	unsigned int GetAutosaveRevision() const;
+	bool IsSafeForAutosave() const;
 	bool TriggerSave();
 	void SyncWithMapFile(const tWString& asMapPath, bool abForcePrompt = false);
 	void RefreshMapObjects();

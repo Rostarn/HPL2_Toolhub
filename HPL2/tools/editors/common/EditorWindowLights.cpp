@@ -61,18 +61,26 @@ bool cEditorWindowLights::WindowSpecificInputCallback(iEditorInput* apInput)
 
 void cEditorWindowLights::OnInitLayout()
 {	
-	mpBGFrame->SetSize(cVector2f(200,70));
+	mpBGFrame->SetSize(cVector2f(204, 240));
 	mpBGFrame->SetClipActive(false);
 
-	mpSelectionGroup = mpSet->CreateWidgetGroup(cVector3f(5,8,0.1f), cVector2f(190,50), _W("Light Type"), mpBGFrame);
+	const cColor colAmber(0.96f, 0.68f, 0.20f, 1.0f);
+	mpSelectionGroup = mpSet->CreateWidgetGroup(cVector3f(8, 12, 0.1f), cVector2f(188, 152), _W("Light Source Type"), mpBGFrame);
+	mpSelectionGroup->SetAccentColor(colAmber);
 
 	cEditorEditModeLights* pEditMode = (cEditorEditModeLights*)mpEditMode;
-	mpInpLightType = CreateInputEnum(cVector3f(10,10,0.1f), _W("Light Type"), "", tWStringList(), mpSelectionGroup);
+	mpInpLightType = CreateInputEnum(cVector3f(10, 18, 0.1f), _W("Type"), "", tWStringList(), mpSelectionGroup, 168.0f);
 	for(int i=0;i<pEditMode->GetTypeNum();++i)
 	{
 		iEntityWrapperTypeLight* pType = (iEntityWrapperTypeLight*)pEditMode->GetType(i);
 		mpInpLightType->AddValue(cString::To16Char(pType->GetXmlElementName()));
 	}
+
+	cWidgetLabel* pHint = mpSet->CreateWidgetLabel(cVector3f(10, 68, 0.1f), cVector2f(168, 72),
+		_W("Point: Omnidirectional lamp\nSpot: Directional cone + shadows\nBox: Ambient room fill light"), mpSelectionGroup);
+	pHint->SetWordWrap(true);
+	pHint->SetDefaultFontSize(cVector2f(10.2f, 10.2f));
+	pHint->SetDefaultFontColor(cColor(0.64f, 0.72f, 0.84f, 1.0f));
 
 	mpInpLightType->SetValue(0);
 }

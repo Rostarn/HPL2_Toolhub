@@ -44,7 +44,17 @@ public:
 								 const tString& asIconFile,
 								 const tWString& asTooltip,
 								 void* apCallbackObject,
-								 tGuiCallbackFunc apCallback);
+								 tGuiCallbackFunc apCallback,
+								 bool abToggleable=false);
+
+	cWidgetButton* AddBottomHeroButton(const tWString& asLabel,
+									   const tString& asIconFile,
+									   const tWString& asTooltip,
+									   const cColor& aAccentColor,
+									   void* apCallbackObject,
+									   tGuiCallbackFunc apCallback);
+
+	void OnChangeSize();
     
 protected:
 	///////////////////////////
@@ -58,6 +68,8 @@ protected:
 	std::vector<cWidgetButton*> mvToolButtons;
 	std::vector<cWidgetFrame*> mvSectionDividers;
 	std::vector<cWidgetLabel*> mvSectionLabels;
+	cWidgetButton* mpBottomHeroButton;
+	cWidgetFrame* mpBottomHeroDivider;
 	float mfNextButtonY;
 };
 

@@ -105,7 +105,9 @@ public:
 
 	bool IsModified() { return mlNumModifications!=mlLastSavedModification; }
 	unsigned int GetNumModifications() { return mlNumModifications; }
+	unsigned int GetEditCounter() const { return mlEditCounter; }
 	unsigned int GetLastSavedModification() { return mlLastSavedModification; }
+	void SetLastSavedModification(unsigned int alX) { mlLastSavedModification = alX; }
 	void UpdateSavedModifications() { mlLastSavedModification = mlNumModifications; }
 	void IncModifications();
 	void DecModifications();
@@ -261,6 +263,7 @@ protected:
 
 	unsigned int mlNumModifications;
 	unsigned int mlLastSavedModification;
+	unsigned int mlEditCounter;
 
 	tEntityWrapperMap mmapEntities;
 

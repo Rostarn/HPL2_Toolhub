@@ -42,6 +42,7 @@ public:
 	void Close();
 	void RefreshFromApp();
 	void CenterOnScreen();
+	void Update(float afTimeStep);
 
 protected:
 	void BuildUI();
@@ -50,6 +51,8 @@ protected:
 	void UpdateThemeVisuals();
 	void UpdateFontPreview();
 	void UpdateAssetPackStatusUI();
+	void UpdateAutosaveStatusUI();
+	void UpdateUiSoundsUI();
 	void RebuildKeybindList();
 	void UpdateSelectedKeybindUI();
 	void StartKeyCapture();
@@ -94,6 +97,44 @@ protected:
 
 	bool DevResCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(DevResCombo_Changed);
+
+	bool AutosaveEnable_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveEnable_Changed);
+	bool AutosaveInterval_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveInterval_Changed);
+	bool AutosaveMode_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveMode_Changed);
+	bool AutosaveMaxBackups_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveMaxBackups_Changed);
+	bool AutosaveLocation_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveLocation_Changed);
+	bool AutosaveCustomDir_Commit(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveCustomDir_Commit);
+	bool AutosaveCustomBrowse_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveCustomBrowse_Pressed);
+	bool AutosaveCustomBrowse_Callback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveCustomBrowse_Callback);
+	bool AutosaveNotify_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveNotify_Changed);
+	bool AutosaveNow_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveNow_Pressed);
+	bool AutosaveOpenDir_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(AutosaveOpenDir_Pressed);
+
+	bool UiSoundEnable_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UiSoundEnable_Changed);
+	bool UiSoundVol_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UiSoundVol_Changed);
+	bool UiSoundPath_Commit(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UiSoundPath_Commit);
+	bool UiSoundBrowse_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UiSoundBrowse_Pressed);
+	bool UiSoundBrowse_Callback(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UiSoundBrowse_Callback);
+	bool UiSoundPlay_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UiSoundPlay_Pressed);
+	bool UiSoundReset_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UiSoundReset_Pressed);
 
 	bool AmfpEnable_Changed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(AmfpEnable_Changed);
@@ -202,8 +243,8 @@ protected:
 
 	cWidgetWindow* mpWindow;
 	cWidgetFrame* mpTabBarFrame;
-	cWidgetButton* mpTabBtns[4];
-	cWidgetFrame* mpTabPages[4];
+	cWidgetButton* mpTabBtns[6];
+	cWidgetFrame* mpTabPages[6];
 	int mlActiveTab;
 
 	cWidgetLabel* mpLblSecDisplay;
@@ -291,6 +332,42 @@ protected:
 	std::vector<int> mvFilteredKeyActions;
 	bool mbCapturingKey;
 	int mlCaptureAction;
+
+	// Tab 4: Autosave & Crash Recovery
+	cWidgetLabel* mpLblSecAutosave;
+	cWidgetFrame* mpDivAutosave;
+	cWidgetCheckBox* mpChkAutosaveEnable;
+	cWidgetComboBox* mpCmbAutosaveInterval;
+	cWidgetComboBox* mpCmbAutosaveMode;
+	cWidgetLabel* mpLblAutosaveModeHint;
+	cWidgetComboBox* mpCmbAutosaveMaxBackups;
+	cWidgetComboBox* mpCmbAutosaveLocation;
+	cWidgetTextBox* mpTxtAutosaveCustomDir;
+	cWidgetButton* mpBtnAutosaveCustomBrowse;
+	tWStringVec mvPickerAutosaveDir;
+	cWidgetCheckBox* mpChkAutosaveNotify;
+	cWidgetLabel* mpLblSecRecovery;
+	cWidgetFrame* mpDivRecovery;
+	cWidgetFrame* mpAutosaveStatusFrame;
+	cWidgetLabel* mpLblAutosaveStatus;
+	cWidgetLabel* mpLblAutosaveDir;
+	cWidgetButton* mpBtnAutosaveNow;
+	cWidgetButton* mpBtnAutosaveOpenDir;
+
+	// Tab 5: UI Feedback Sounds
+	cWidgetLabel* mpLblSecUiSounds;
+	cWidgetFrame* mpDivUiSounds;
+	cWidgetCheckBox* mpChkUiSoundsEnable;
+	cWidgetTextBox* mpTxtUiSoundsVol;
+	cWidgetLabel* mpLblUiSoundsHint;
+	cWidgetLabel* mpLblSecUiSoundEvents;
+	cWidgetFrame* mpDivUiSoundEvents;
+	cWidgetTextBox* mvTxtUiSoundFile[eGuiUiSound_LastEnum];
+	cWidgetButton* mvBtnUiSoundBrowse[eGuiUiSound_LastEnum];
+	cWidgetButton* mvBtnUiSoundPlay[eGuiUiSound_LastEnum];
+	cWidgetButton* mvBtnUiSoundReset[eGuiUiSound_LastEnum];
+	int mlBrowsingUiSoundIdx;
+	tWStringVec mvPickerUiSoundFiles;
 
 	cWidgetFrame* mpDivFooter;
 	cWidgetButton* mpBtnReset;

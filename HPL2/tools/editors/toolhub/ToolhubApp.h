@@ -147,6 +147,26 @@ public:
 	int GetDevModeHeight() const { return mlDevModeHeight; }
 	void SetDevModeResolution(int alWidth, int alHeight);
 
+	// Configurable Autosave & Crash Recovery
+	bool GetAutosaveEnabled() const { return mbAutosaveEnabled; }
+	void SetAutosaveEnabled(bool abX);
+	int GetAutosaveIntervalMin() const { return mlAutosaveIntervalMin; }
+	void SetAutosaveIntervalMin(int alMinutes);
+	int GetAutosaveMode() const { return mlAutosaveMode; }
+	void SetAutosaveMode(int alMode);
+	int GetAutosaveMaxBackups() const { return mlAutosaveMaxBackups; }
+	void SetAutosaveMaxBackups(int alMax);
+	int GetAutosaveLocationMode() const { return mlAutosaveLocationMode; }
+	void SetAutosaveLocationMode(int alLocMode);
+	const tWString& GetAutosaveCustomDir() const { return msAutosaveCustomDir; }
+	void SetAutosaveCustomDir(const tWString& asDir);
+	bool GetAutosaveNotify() const { return mbAutosaveNotify; }
+	void SetAutosaveNotify(bool abX);
+	const tWString& GetAutosaveDir() const { return msAutosaveDir; }
+	tWString GetAutosaveStatusSummary() const;
+	int TriggerAutosaveNow(bool abForceAllDirty = true);
+	void OpenAutosavesFolder();
+
 	// Asset Packs (AMFP / Custom)
 	void ApplyAssetPacksLive();
 	void SavePreferencesNow() { SaveConfig(); }
@@ -171,6 +191,7 @@ public:
 	void OnEditorRequestExit(iEditorBase* apEditor);
 	void OnEditorFileChanged(iEditorBase* apEditor, const tWString& asFilename);
 	iEditorBase* GetToolhubEditor(int alTabIdx);
+	void SwitchToToolhubTab(int alTabIdx) { RequestSwitchTab((eToolhubTab)alTabIdx); }
 	void OpenFileInToolhub(const tWString& asFilename);
 	void FocusEntityInLevelEditor(const tString& asEntityName);
 	tString GetToolhubVersion() const;
@@ -224,11 +245,39 @@ protected:
 	bool ExitConfirm_Callback(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ExitConfirm_Callback);
 
+	// Autosave & Crash Recovery internals
+	struct sAutosaveRecoveryEntry
+	{
+		int mlTabIdx;
+		tWString msSourcePath;
+		tWString msBackupPath;
+		tWString msTimestamp;
+	};
+
+	void UpdateAutosave(float afTimeStep);
+	void PruneOldAutosaves(const tWString& asDir, const tWString& asBaseName, const tWString& asExt);
+	void WriteAutosaveSessionManifest(bool abCleanExit);
+	void MarkAutosaveSessionClean();
+	void CheckCrashRecoveryOnStartup();
+	void ShowRecoveryDialog();
+	void CloseRecoveryWindowNow();
+	void RecoverAutosaveEntry(int alEntryIdx);
+
+	bool RecoveryWindow_Close(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(RecoveryWindow_Close);
+	bool RecoveryRecover_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(RecoveryRecover_Pressed);
+	bool RecoveryOpenDir_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(RecoveryOpenDir_Pressed);
+	bool RecoveryDismiss_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(RecoveryDismiss_Pressed);
+
 	cEngine* mpEngine;
 	cConfigFile* mpConfig;
 
 	tWString msHomeDir;
 	tWString msThemesDir;
+	tWString msAutosaveDir;
 	tWString msUserResourceDir;
 	tString msGameDir;
 	tString msInitialFile;
@@ -277,6 +326,29 @@ protected:
 	float mfTabGlowTime;
 	bool mvTabWasDirty[eToolhubTab_LastEnum];
 	float mvTabSaveFlash[eToolhubTab_LastEnum];
+
+	// Configurable Autosave & Crash Recovery state
+	bool mbAutosaveEnabled;
+	int mlAutosaveIntervalMin;     // 1, 2, 3, 5, 10, 15, 30
+	int mlAutosaveMode;            // 0 = Safe Backups Only, 1 = Save Active File + Backups
+	int mlAutosaveMaxBackups;      // 3, 5, 10, 20
+	int mlAutosaveLocationMode;    // 0 = Next to file (_autosave/), 1 = Central Toolhub folder, 2 = Custom folder
+	tWString msAutosaveCustomDir;
+	bool mbAutosaveNotify;
+	float mfAutosaveTimer;
+	float mfAutosaveIdleDelay;
+	float mfAutosaveNoticeTimer;
+	tWString msAutosaveNotice;
+	tWString msLastAutosaveSummary;
+	unsigned int mvLastAutosaveRev[eToolhubTab_LastEnum];
+	bool mvLastAutosaveHadDirty[eToolhubTab_LastEnum];
+	std::vector<sAutosaveRecoveryEntry> mvSessionAutosaves;
+	std::vector<sAutosaveRecoveryEntry> mvPendingRecovery;
+
+	cWidgetWindow* mpRecoveryWindow;
+	cGuiSet* mpRecoverySet;
+	cWidgetListBox* mpRecoveryList;
+	bool mbPendingCloseRecovery;
 };
 
 #endif // HPL2_TOOLHUB_APP_H

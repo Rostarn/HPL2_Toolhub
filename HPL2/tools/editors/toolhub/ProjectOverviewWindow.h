@@ -38,7 +38,20 @@ struct cProjectStoryInfo
 	tWString msExtraLangPrefix;
 	tWString msDescription;
 	bool mbHasConfig;
+
+	// Full Conversion metadata (when mbIsFullConversion == true)
+	bool mbIsFullConversion;
+	tWString msMainInitPath;
+	tWString msGameCfgPath;
+	tWString msMenuCfgPath;
+	tWString msResourcesCfgPath;
+	tWString msLangDir;
+	tWString msPersonalSaveFolder;
+
+	cProjectStoryInfo() : mbHasConfig(false), mbIsFullConversion(false) {}
 };
+
+class cProjectFullConversionPanel;
 
 struct cProjectMapEntry
 {
@@ -84,6 +97,12 @@ public:
 	tWString GetActiveStoryFolder() const;
 	bool LaunchMapByFullPath(const tWString& asMapFullPath, tWString* apOutError = NULL);
 
+	// Full Conversion Studio integration helpers
+	void NotifyExternalStatus(const tWString& asMsg, bool abIsError = false, bool abIsSuccess = false);
+	void OpenNewProjectDialog(bool abDefaultFullConversion = false);
+	bool UpgradeSelectedStoryToFullConversion();
+	bool LaunchActiveFullConversion(bool abDevSkipMenu);
+
 protected:
 	void OnInit();
 	void OnInitLayout();
@@ -118,9 +137,19 @@ protected:
 	void RunDeepStoryValidation();
 	bool ExportStoryToZip(const cProjectStoryInfo& aStory, const tWString& asZipOutPath, int& alOutFileCount, unsigned long long& alOutBytes);
 
-	// New Story modal dialog
+	// New Story / Full Conversion modal dialog & scaffolding
 	void OpenNewStoryDialog();
 	void CloseNewStoryDialog();
+	void SwitchSubTab(int alTabIdx);
+	bool ScaffoldFullConversion(const tWString& asFolderName, const tWString& asTitle, const tWString& asAuthor,
+								const tString& asFirstMapStem, const cProjectStoryInfo* apUpgradeFromStory = NULL);
+	bool LaunchAmnesiaWithInitCfg(const tString& asInitCfgRelPath, const tWString& asStatusLabel);
+
+	// Callbacks - Sub-Tab Bar
+	bool SubTab_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(SubTab_Pressed);
+	bool NewProjectType_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(NewProjectType_Changed);
 
 	// Callbacks - Top Bar
 	bool StoryCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
@@ -256,6 +285,17 @@ protected:
 	cWidgetButton* mpBtnBundlePacks;
 	cWidgetLabel* mpLblStoryPath;
 
+	// Widgets - Sub-Tab Bar (Overview | Full Conversion Settings)
+	cWidgetFrame* mpSubTabBar;
+	cWidgetFrame* mpSubTabDivider;
+	cWidgetButton* mpBtnSubTabOverview;
+	cWidgetButton* mpBtnSubTabFC;
+	cWidgetFrame* mpSubTabAccentOverview;
+	cWidgetFrame* mpSubTabAccentFC;
+	cWidgetLabel* mpLblProjectTypeBadge;
+	int mlActiveSubTab;
+	cProjectFullConversionPanel* mpFcPanel;
+
 	// Widgets - Left Column (Maps & Scripts)
 	cWidgetFrame* mpLeftPanel;
 	cWidgetLabel* mpLblMapsHeader;
@@ -319,14 +359,18 @@ protected:
 	cWidgetFrame* mpStatusDivider;
 	cWidgetLabel* mpLblStatus;
 
-	// Widgets - New Story Modal
+	// Widgets - New Project Modal
 	cWidgetWindow* mpNewStoryWin;
+	cWidgetButton* mpBtnTypeCS;
+	cWidgetButton* mpBtnTypeFC;
+	cWidgetLabel* mpLblNewProjectHint;
 	cWidgetTextBox* mpTxtNewStoryFolder;
 	cWidgetTextBox* mpTxtNewStoryTitle;
 	cWidgetTextBox* mpTxtNewStoryAuthor;
 	cWidgetTextBox* mpTxtNewStoryFirstMap;
 	cWidgetButton* mpBtnNewStoryOk;
 	cWidgetButton* mpBtnNewStoryCancel;
+	bool mbNewProjectIsFC;
 	bool mbPendingCloseNewStory;
 };
 

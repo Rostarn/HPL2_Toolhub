@@ -1757,6 +1757,57 @@ bool cLangEditorWindow::SaveCurrentFile()
 	return SaveLangFile(msCurrentFile);
 }
 
+bool cLangEditorWindow::SaveAutosaveSnapshot(const tWString& asTargetPath)
+{
+	if(asTargetPath.empty()) return false;
+	tString sXml;
+	if(mbRawXmlMode)
+	{
+		sXml = GetEditorPlainText();
+		if(!sXml.empty() && sXml[sXml.size() - 1] != '\n')
+			sXml.push_back('\n');
+	}
+	else
+	{
+		CommitEditorToModel();
+		sXml = SerializeModelToXml();
+	}
+
+	tWString sTmp = asTargetPath + _W(".tmp");
+	FILE* pF = cPlatform::OpenFile(sTmp, _W("wb"));
+	if(pF == NULL) return false;
+	if(!sXml.empty())
+		fwrite(sXml.data(), 1, sXml.size(), pF);
+	fclose(pF);
+
+	bool bOk = iEditorBase::ReplaceFileAtomically(sTmp, asTargetPath);
+	if(!bOk) cPlatform::RemoveFile(sTmp);
+	return bOk;
+}
+
+unsigned int cLangEditorWindow::GetAutosaveRevision()
+{
+	tString sXml;
+	if(mbRawXmlMode)
+	{
+		sXml = GetEditorPlainText();
+	}
+	else
+	{
+		// Read-only revision hash (never mutate mvCategories / mbModified during autosave check!)
+		sXml = SerializeModelToXml();
+		if(mpTxtTitleField) sXml += "\n#T:" + cString::S16BitToUTF8(mpTxtTitleField->GetText());
+		sXml += "\n#B:" + GetEditorPlainText();
+	}
+	unsigned int lHash = 2166136261u;
+	for(size_t i = 0; i < sXml.size(); ++i)
+	{
+		lHash ^= (unsigned char)sXml[i];
+		lHash *= 16777619u;
+	}
+	return lHash;
+}
+
 void cLangEditorWindow::SyncWithMapFile(const tWString& asMapPath)
 {
 	msLastSyncedMap = asMapPath;

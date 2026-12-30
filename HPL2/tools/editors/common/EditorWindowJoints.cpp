@@ -66,30 +66,27 @@ void cEditorWindowJoints::OnInitLayout()
 {
 	//////////////////////
 	// Set up layout
-    mpBGFrame->SetSize(cVector2f(200,600));
+	mpBGFrame->SetSize(cVector2f(204, 600));
+	mpBGFrame->SetClipActive(false);
 
-	cVector3f vPos = cVector3f(5,5,1);
-	cVector2f vSize;
-
-	///////////////////////////////////////////////////
-	// Joint Selection
-	/*
-	mpJointSelection = mpSet->CreateWidgetComboBox(vPos,cVector2f(190,13),_W(""), mpBGFrame);
-	for(int i=0; i< eEditorBodyShape_LastEnum; ++i)
-	{
-		mpJointSelection->AddItem(gsEditorJointName[i]);
-	}
-	mpJointSelection->SetSelectedItem(0);
-	*/
+	const cColor colViolet(0.68f, 0.50f, 0.98f, 1.0f);
+	cWidgetGroup* pGroup = mpSet->CreateWidgetGroup(cVector3f(8, 12, 0.1f), cVector2f(188, 178), _W("Physics Joint Type"), mpBGFrame);
+	pGroup->SetAccentColor(colViolet);
 
 	cEditorEditModeJoints* pEditMode = (cEditorEditModeJoints*)mpEditMode;
-	mpInpJointType = CreateInputEnum(vPos, _W("Joint Type"), "", tWStringList(), mpBGFrame);
+	mpInpJointType = CreateInputEnum(cVector3f(10, 18, 0.1f), _W("Joint Type"), "", tWStringList(), pGroup, 168.0f);
 	for(int i=0;i<pEditMode->GetTypeNum();++i)
 	{
 		iEntityWrapperType* pType = pEditMode->GetType(i);
 		mpInpJointType->AddValue(cString::To16Char(pType->GetXmlElementName()));
 	}
 	mpInpJointType->SetValue(0);
+
+	cWidgetLabel* pHint = mpSet->CreateWidgetLabel(cVector3f(10, 70, 0.1f), cVector2f(168, 96),
+		_W("Hinge: Swing doors & levers\nSlider: Drawers & gates\nScrew: Valves & cranks\nBall: Hanging chains & lamps"), pGroup);
+	pHint->SetWordWrap(true);
+	pHint->SetDefaultFontSize(cVector2f(10.2f, 10.2f));
+	pHint->SetDefaultFontColor(cColor(0.64f, 0.72f, 0.84f, 1.0f));
 }
 
 //-------------------------------------------------------------------

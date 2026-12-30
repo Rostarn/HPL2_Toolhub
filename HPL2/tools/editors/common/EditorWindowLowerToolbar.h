@@ -43,6 +43,9 @@ public:
 	iWidget* AddClipPlaneControls();
 	iWidget* AddDevPlayControls();
 
+	void BuildSidePanelLayout();
+	bool IsSidePanelMode() const { return mbSidePanelMode; }
+
 	void SetFocusedClipPlane(int alX);
 	int GetFocusedClipPlane();
 
@@ -105,6 +108,9 @@ protected:
 	cWidgetButton* mpBClipNormalSwitch;
 	cEditorInputNumber* mpInpClipPlaneHeight;
 	cWidgetButton* mpBClipPlaneCullSide;
+
+	cWidgetButton* mpBCloseSidePanel;
+	bool mbSidePanelMode;
 };
 
 //--------------------------------------------------------------------

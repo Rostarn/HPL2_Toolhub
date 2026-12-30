@@ -107,7 +107,7 @@ static bool IsEnemyEntity(iEntityWrapper* apEnt)
 //--------------------------------------------------------------------
 
 cLevelEditorWindowPatrolDesigner::cLevelEditorWindowPatrolDesigner(iEditorBase* apEditor)
-	: iEditorWindowPopUp(apEditor, "Patrol Path Designer", false, false, false, cVector2f(456.0f, 594.0f))
+	: iEditorWindowPopUp(apEditor, "Patrol Path Designer", false, false, false, cVector2f(456.0f, 610.0f))
 {
 	mpCmbEnemy = NULL;
 	mpChkShowAll = NULL;
@@ -248,26 +248,27 @@ void cLevelEditorWindowPatrolDesigner::OnInitLayout()
 	mpLstWaypoints->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(WaypointList_DoubleClick));
 	fY += fListH + 10.0f;
 
-	// Selected Waypoint Inspector Card
-	mpWpCardFrame = mpSet->CreateWidgetFrame(cVector3f(fPad, fY, 0.2f), cVector2f(fW, 74.0f), true, mpWindow);
+	// Selected Waypoint Inspector Card (extra height for taller knurled scrub wheel!)
+	mpWpCardFrame = mpSet->CreateWidgetFrame(cVector3f(fPad, fY, 0.2f), cVector2f(fW, 88.0f), true, mpWindow);
 	mpWpCardFrame->SetDrawBackground(true);
 	mpWpCardFrame->SetBackGroundColor(colCard);
 
 	const float fCardPad = 10.0f;
 	const float fCardInnerW = fW - fCardPad * 2.0f;
 
-	cWidgetLabel* pLblWait = mpSet->CreateWidgetLabel(cVector3f(fCardPad, 12.0f, 0.2f), cVector2f(54.0f, 16.0f), _W("Wait (s):"), mpWpCardFrame);
+	cWidgetLabel* pLblWait = mpSet->CreateWidgetLabel(cVector3f(fCardPad, 14.0f, 0.2f), cVector2f(54.0f, 16.0f), _W("Wait (s):"), mpWpCardFrame);
 	pLblWait->SetDefaultFontSize(cVector2f(11.0f));
 
-	mpTxtWaitTime = mpSet->CreateWidgetTextBox(cVector3f(fCardPad + 56.0f, 8.0f, 0.2f), cVector2f(66.0f, 23.0f), _W("0.0"), mpWpCardFrame, eWidgetTextBoxInputType_Numeric);
+	mpTxtWaitTime = mpSet->CreateWidgetTextBox(cVector3f(fCardPad + 56.0f, 8.0f, 0.2f), cVector2f(72.0f, 23.0f), _W("0.0"), mpWpCardFrame, eWidgetTextBoxInputType_Numeric);
 	mpTxtWaitTime->SetNumericAdd(0.5f);
+	mpTxtWaitTime->SetLowerBound(true, 0.0f);
 	mpTxtWaitTime->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(WaitTime_Commit));
 	mpTxtWaitTime->AddCallback(eGuiMessage_LostFocus, this, kGuiCallback(WaitTime_Commit));
 
-	cWidgetLabel* pLblAnim = mpSet->CreateWidgetLabel(cVector3f(fCardPad + 136.0f, 12.0f, 0.2f), cVector2f(42.0f, 16.0f), _W("Anim:"), mpWpCardFrame);
+	cWidgetLabel* pLblAnim = mpSet->CreateWidgetLabel(cVector3f(fCardPad + 140.0f, 14.0f, 0.2f), cVector2f(42.0f, 16.0f), _W("Anim:"), mpWpCardFrame);
 	pLblAnim->SetDefaultFontSize(cVector2f(11.0f));
 
-	mpCmbAnim = mpSet->CreateWidgetComboBox(cVector3f(fCardPad + 180.0f, 8.0f, 0.2f), cVector2f(fCardInnerW - 180.0f, 23.0f), _W(""), mpWpCardFrame);
+	mpCmbAnim = mpSet->CreateWidgetComboBox(cVector3f(fCardPad + 184.0f, 10.0f, 0.2f), cVector2f(fCardInnerW - 184.0f, 25.0f), _W(""), mpWpCardFrame);
 	mpCmbAnim->SetCanEdit(true);
 	mpCmbAnim->AddItem(_W("(Default)"));
 	mpCmbAnim->AddItem(_W("Idle"));
@@ -279,20 +280,22 @@ void cLevelEditorWindowPatrolDesigner::OnInitLayout()
 	mpCmbAnim->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(AnimCombo_Changed));
 	mpCmbAnim->AddCallback(eGuiMessage_LostFocus, this, kGuiCallback(AnimCombo_Changed));
 
-	// Reorder & remove buttons cleanly grouped inside the card
-	float fCardBtnY = 40.0f;
-	mpBtnMoveUp = mpSet->CreateWidgetButton(cVector3f(fCardPad, fCardBtnY, 0.2f), cVector2f(76.0f, 24.0f), _W("Move Up"), mpWpCardFrame);
+	// Reorder & remove buttons cleanly grouped below the Wait scrub wheel
+	float fCardBtnY = 52.0f;
+	mpBtnMoveUp = mpSet->CreateWidgetButton(cVector3f(fCardPad, fCardBtnY, 0.2f), cVector2f(76.0f, 25.0f), _W("Move Up"), mpWpCardFrame);
 	mpBtnMoveUp->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnMoveUp_Pressed));
 
-	mpBtnMoveDown = mpSet->CreateWidgetButton(cVector3f(fCardPad + 82.0f, fCardBtnY, 0.2f), cVector2f(84.0f, 24.0f), _W("Move Down"), mpWpCardFrame);
+	mpBtnMoveDown = mpSet->CreateWidgetButton(cVector3f(fCardPad + 82.0f, fCardBtnY, 0.2f), cVector2f(84.0f, 25.0f), _W("Move Down"), mpWpCardFrame);
 	mpBtnMoveDown->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnMoveDown_Pressed));
 
-	mpBtnRemoveWp = mpSet->CreateWidgetButton(cVector3f(fCardPad + 172.0f, fCardBtnY, 0.2f), cVector2f(76.0f, 24.0f), _W("Remove"), mpWpCardFrame);
+	mpBtnRemoveWp = mpSet->CreateWidgetButton(cVector3f(fCardPad + 172.0f, fCardBtnY, 0.2f), cVector2f(76.0f, 25.0f), _W("Remove"), mpWpCardFrame);
+	mpBtnRemoveWp->SetAccentColor(cColor(0.90f, 0.28f, 0.34f, 1.0f));
 	mpBtnRemoveWp->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnRemoveWp_Pressed));
 
-	mpBtnClearPath = mpSet->CreateWidgetButton(cVector3f(fCardPad + fCardInnerW - 86.0f, fCardBtnY, 0.2f), cVector2f(86.0f, 24.0f), _W("Clear All"), mpWpCardFrame);
+	mpBtnClearPath = mpSet->CreateWidgetButton(cVector3f(fCardPad + fCardInnerW - 86.0f, fCardBtnY, 0.2f), cVector2f(86.0f, 25.0f), _W("Clear All"), mpWpCardFrame);
+	mpBtnClearPath->SetAccentColor(cColor(0.90f, 0.28f, 0.34f, 1.0f));
 	mpBtnClearPath->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnClearPath_Pressed));
-	fY += 86.0f;
+	fY += 98.0f;
 
 	// ================================================================
 	// 3. SCRIPT EXPORT & DISPLAY

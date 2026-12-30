@@ -79,6 +79,7 @@ public:
 	void OpenModelDoctorWindow();
 	bool ConfirmSaveFilename(const tWString& asFilename, bool abQuitAfter=false);
 	bool IsVanillaAssetPath(const tWString& asFilename, tWString* apOutRelPath=NULL);
+	bool CanDirectAutosave(const tWString& asFilename) { return !IsVanillaAssetPath(asFilename); }
 	void HandleVanillaOverwriteChoice(int alChoice);
 	const tWString& GetSaveFilename() const { return msSaveFilename; }
 

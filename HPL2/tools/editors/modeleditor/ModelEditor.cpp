@@ -638,7 +638,7 @@ void cModelEditor::OnInitLayout()
 
     ///////////////////////////////////
 	// Lower Toolbar
-	float fToolbarH = (mpSkin && mpSkin->IsModernDarkTheme()) ? 62.0f : 50.0f;
+	float fToolbarH = (mpSkin && mpSkin->IsModernDarkTheme()) ? 76.0f : 50.0f;
 	mpLowerToolbar->SetPosition(cVector3f(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, mvScreenSize.y - fToolbarH, 1));
 	
 	SetCurrentEditMode(GetEditMode("Select"));

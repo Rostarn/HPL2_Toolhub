@@ -32,6 +32,7 @@ class cEditorInputVec3;
 class cEditorInputColorFrame;
 
 class cEntityWrapperParticleEmitter;
+class cParticleEditorWindowEmitters;
 
 //-------------------------------------------------------------
 
@@ -42,6 +43,7 @@ public:
 	~cParticleEditorWindowEmitterParams();
 
 	void SetCurrentEmitter(cEntityWrapperParticleEmitter* apEmitter);
+	void SetEmittersWindow(cParticleEditorWindowEmitters* apWin) { mpWEmitters = apWin; }
 	void UpdateLayoutForScreenSize();
 
 protected:
@@ -56,6 +58,10 @@ protected:
 	bool ColorGrad_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ColorGrad_OnDraw);
 
+	bool PresetButton_OnPressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PresetButton_OnPressed);
+
+	cParticleEditorWindowEmitters* mpWEmitters;
 	cWidgetTabFrame* mpTFCategories;
 	cWidgetFrame* mpSizeCurveFrame;
 	cWidgetFrame* mpColorGradFrame;

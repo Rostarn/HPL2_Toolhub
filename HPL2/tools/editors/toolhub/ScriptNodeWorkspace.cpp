@@ -32,9 +32,11 @@
 
 namespace
 {
-	static const float kLeftW      = 244.0f;
+	static const float kLeftW      = 264.0f;
 	static const float kRightW     = 272.0f;
-	static const float kCenterBarH = 30.0f;
+	static const float kCenterBarH = 40.0f;
+	static const float kNodeCardH  = 27.0f;
+	static const float kNodeCardGap = 3.0f;
 	static const float kNodeW      = 222.0f;
 	static const float kNodeHdrH   = 28.0f;
 	static const float kPinRowH    = 19.0f;
@@ -146,6 +148,7 @@ namespace
 		switch(aCat)
 		{
 		case eScriptNodeCat_Events:          return "[EVT] ";
+		case eScriptNodeCat_Player:          return "[PLR] ";
 		case eScriptNodeCat_DoorsEntities:   return "[ENT] ";
 		case eScriptNodeCat_AudioAtmosphere: return "[SFX] ";
 		case eScriptNodeCat_MessagesQuests:  return "[MSG] ";
@@ -154,6 +157,34 @@ namespace
 		case eScriptNodeCat_Overlays:        return "[OVL] ";
 		default:                             return "";
 		}
+	}
+
+	static const char* GetCategoryFullTag(eScriptNodeCategory aCat)
+	{
+		switch(aCat)
+		{
+		case eScriptNodeCat_Events:          return "[Events] ";
+		case eScriptNodeCat_Player:          return "[Player] ";
+		case eScriptNodeCat_DoorsEntities:   return "[Entities] ";
+		case eScriptNodeCat_AudioAtmosphere: return "[Audio] ";
+		case eScriptNodeCat_MessagesQuests:  return "[Messages] ";
+		case eScriptNodeCat_FlowLogic:       return "[Flow] ";
+		case eScriptNodeCat_Enemies:         return "[Enemies] ";
+		case eScriptNodeCat_Overlays:        return "[Overlays] ";
+		default:                             return "";
+		}
+	}
+
+	static tWString FitNodeCardText(iFontData* apFont, const tWString& asText, const cVector2f& avSz, float afMaxW)
+	{
+		if(apFont == NULL || afMaxW <= 10.0f) return _W("");
+		if(apFont->GetLength(avSz, asText.c_str()) <= afMaxW) return asText;
+		const tWString sEl = _W("..");
+		float fElW = apFont->GetLength(avSz, sEl.c_str());
+		tWString sOut = asText;
+		while(!sOut.empty() && apFont->GetLength(avSz, sOut.c_str()) + fElW > afMaxW)
+			sOut.erase(sOut.size() - 1);
+		return sOut.empty() ? _W("") : (sOut + sEl);
 	}
 
 	static float DistPointToSegmentSq(const cVector2f& p, const cVector2f& a, const cVector2f& b)
@@ -278,6 +309,11 @@ cScriptNodeWorkspace::cScriptNodeWorkspace(cScriptEditorWindow* apOwner, iEditor
 	mlPaletteDragTemplateIdx = -1;
 
 	mlLeftTab = 0;
+	mbShowFullCategoryTags = false;
+	mlSelectedNodeListIdx = 0;
+	mlHoveredNodeListIdx = -1;
+	mfNodeListScrollY = 0.0f;
+	mbUpdatingNodeListScroll = false;
 
 	mpRootFrame = NULL;
 	mpLeftFrame = NULL;
@@ -289,6 +325,9 @@ cScriptNodeWorkspace::cScriptNodeWorkspace(cScriptEditorWindow* apOwner, iEditor
 	mpPanelNodes = NULL;
 	mpCmbNodeCat = NULL;
 	mpTxtNodeSearch = NULL;
+	mpPillNodeTagMode = NULL;
+	mpNodeListCanvas = NULL;
+	mpNodeListScroll = NULL;
 	mpLstNodes = NULL;
 	mpLblNodeDesc = NULL;
 	mpBtnAddNode = NULL;
@@ -308,6 +347,9 @@ cScriptNodeWorkspace::cScriptNodeWorkspace(cScriptEditorWindow* apOwner, iEditor
 	mpBtnSpawnTemplate = NULL;
 
 	mpCenterBar = NULL;
+	mpCenterBarDiv = NULL;
+	mpCenterSep1 = NULL;
+	mpCenterSep2 = NULL;
 	mpBtnFitView = NULL;
 	mpBtnResetZoom = NULL;
 	mpBtnGroupNodes = NULL;
@@ -319,6 +361,8 @@ cScriptNodeWorkspace::cScriptNodeWorkspace(cScriptEditorWindow* apOwner, iEditor
 	mpBtnAddNote = NULL;
 	mpBtnMinimap = NULL;
 	mpBtnDebugTrace = NULL;
+	mpPillMinimap = NULL;
+	mpPillDebugTrace = NULL;
 	mpBtnIssues = NULL;
 	mpLblCanvasHint = NULL;
 	mpCanvasFrame = NULL;
@@ -534,7 +578,8 @@ void cScriptNodeWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont,
 	mpBtnLeftNodes->SetPressed(true, false);
 	mpBtnLeftNodes->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(LeftTab_Pressed));
 
-	mpBtnLeftMap = mpSet->CreateWidgetButton(cVector3f(6.0f + fTabW + 4.0f, 6.0f, 1.0f), cVector2f(fTabW, 24.0f), _W("Map"), mpLeftFrame, true);
+	mpBtnLeftMap = mpSet->CreateWidgetButton(cVector3f(6.0f + fTabW + 4.0f, 6.0f, 1.0f), cVector2f(fTabW, 24.0f), _W("Map Objects"), mpLeftFrame, true);
+	mpBtnLeftMap->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
 	mpBtnLeftMap->SetUserValue(1);
 	mpBtnLeftMap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(LeftTab_Pressed));
 
@@ -559,14 +604,29 @@ void cScriptNodeWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont,
 	mpTxtNodeSearch->SetToolTipEnabled(true);
 	mpTxtNodeSearch->AddCallback(eGuiMessage_TextChange, this, kGuiCallback(NodeSearch_Changed));
 
-	mpLstNodes = mpSet->CreateWidgetListBox(cVector3f(8.0f, 58.0f, 1.0f), cVector2f(kLeftW - 18.0f, 300.0f), mpPanelNodes);
-	mpLstNodes->SetBackgroundZ(0.001f);
-	mpLstNodes->SetUserValue(0);
-	mpLstNodes->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(NodeList_Changed));
-	mpLstNodes->AddCallback(eGuiMessage_SelectionDoubleClick, this, kGuiCallback(NodeList_DoubleClick));
-	mpLstNodes->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PaletteList_MouseDown));
-	mpLstNodes->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(PaletteList_MouseMove));
-	mpLstNodes->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(PaletteList_MouseUp));
+	// Pill Switch: Toggle [EVT] Short Tag vs [Events] Full Category Title
+	mpPillNodeTagMode = mpSet->CreateWidgetFrame(cVector3f(8.0f, 57.0f, 1.0f), cVector2f(kLeftW - 18.0f, 22.0f), false, mpPanelNodes);
+	mpPillNodeTagMode->SetDrawBackground(false);
+	mpPillNodeTagMode->SetToolTip(_W("Toggle between shortened tags [EVT] and full category titles [Events]"));
+	mpPillNodeTagMode->SetToolTipEnabled(true);
+	mpPillNodeTagMode->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(NodeTagPill_OnDraw));
+	mpPillNodeTagMode->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(NodeTagPill_MouseDown));
+
+	// Eye-Candy Custom Node Top-Bar Card List + Scrollbar
+	mpNodeListCanvas = mpSet->CreateWidgetFrame(cVector3f(8.0f, 83.0f, 1.0f), cVector2f(kLeftW - 32.0f, 280.0f), true, mpPanelNodes);
+	mpNodeListCanvas->SetDrawBackground(true);
+	mpNodeListCanvas->SetClipActive(true);
+	mpNodeListCanvas->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(NodeCardList_OnDraw));
+	mpNodeListCanvas->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(NodeCardList_MouseDown));
+	mpNodeListCanvas->AddCallback(eGuiMessage_MouseMove, this, kGuiCallback(NodeCardList_MouseMove));
+	mpNodeListCanvas->AddCallback(eGuiMessage_MouseUp, this, kGuiCallback(NodeCardList_MouseUp));
+	mpNodeListCanvas->AddCallback(eGuiMessage_MouseDoubleClick, this, kGuiCallback(NodeCardList_MouseDoubleClick));
+	mpNodeListCanvas->AddCallback(eGuiMessage_MouseLeave, this, kGuiCallback(NodeCardList_MouseLeave));
+
+	mpNodeListScroll = mpSet->CreateWidgetSlider(eWidgetSliderOrientation_Vertical, cVector3f(kLeftW - 22.0f, 83.0f, 1.5f), cVector2f(14.0f, 280.0f), 100, mpPanelNodes);
+	mpNodeListScroll->SetButtonValueAdd(30);
+	mpNodeListScroll->SetBarClickValueAdd(120);
+	mpNodeListScroll->AddCallback(eGuiMessage_SliderMove, this, kGuiCallback(NodeCardScroll_Move));
 
 	mpLblNodeDesc = mpSet->CreateWidgetLabel(cVector3f(8.0f, 0, 1.0f), cVector2f(kLeftW - 18.0f, 36.0f), _W("Drag a node onto the canvas or double-click to add"), mpPanelNodes);
 	mpLblNodeDesc->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
@@ -574,6 +634,7 @@ void cScriptNodeWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont,
 
 	mpBtnAddNode = mpSet->CreateWidgetButton(cVector3f(8.0f, 0, 1.0f), cVector2f(kLeftW - 18.0f, 26.0f), _W("Add Node to Canvas"), mpPanelNodes);
 	SetIcon(mpBtnAddNode, "ui_insert");
+	mpBtnAddNode->SetAccentColor(cColor(0.18f, 0.82f, 0.54f, 1.0f));
 	mpBtnAddNode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddNode_Pressed));
 
 	// --- Left Tab 1: Live Map Objects ---
@@ -591,8 +652,9 @@ void cScriptNodeWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont,
 	mpCmbMapCat->SetSelectedItem(0, false, false);
 	mpCmbMapCat->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(MapFilter_Changed));
 
-	mpBtnMapRefresh = mpSet->CreateWidgetButton(cVector3f(kLeftW - 78.0f, 2.0f, 1.0f), cVector2f(70.0f, 22.0f), _W("Scan"), mpPanelMap);
+	mpBtnMapRefresh = mpSet->CreateWidgetButton(cVector3f(kLeftW - 86.0f, 2.0f, 1.0f), cVector2f(78.0f, 22.0f), _W("Refresh"), mpPanelMap);
 	SetIcon(mpBtnMapRefresh, "ui_reload");
+	mpBtnMapRefresh->SetAccentColor(cColor(0.18f, 0.78f, 0.90f, 1.0f));
 	mpBtnMapRefresh->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnMapRefresh_Pressed));
 
 	mpTxtMapSearch = mpSet->CreateWidgetTextBox(cVector3f(8.0f, 30.0f, 1.0f), cVector2f(kLeftW - 18.0f, 22.0f), _W(""), mpPanelMap);
@@ -648,92 +710,101 @@ void cScriptNodeWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont,
 	mpBtnSpawnTemplate->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnSpawnTemplate_Pressed));
 
 	// ================================================================
-	// CENTER CANVAS BAR + INTERACTIVE NODE CANVAS
+	// CENTER CANVAS BAR (Clean Airy Studio Bar: Action Buttons vs Toggle Pills)
 	// ================================================================
 	mpCenterBar = mpSet->CreateWidgetFrame(cVector3f(kLeftW, 0, 2.0f), cVector2f(400, kCenterBarH), false, mpRootFrame);
 	mpCenterBar->SetDrawBackground(true);
 
-	float fBX = 6.0f;
-	mpBtnFitView = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(54.0f, 24.0f), _W("Fit"), mpCenterBar);
+	mpCenterBarDiv = mpSet->CreateWidgetFrame(cVector3f(0, kCenterBarH - 1.0f, 2.5f), cVector2f(400, 1.0f), false, mpCenterBar);
+	mpCenterBarDiv->SetDrawBackground(true);
+
+	mpCenterSep1 = mpSet->CreateWidgetFrame(cVector3f(0, 8.0f, 1.5f), cVector2f(1.0f, 24.0f), false, mpCenterBar);
+	mpCenterSep1->SetDrawBackground(true);
+
+	mpCenterSep2 = mpSet->CreateWidgetFrame(cVector3f(0, 8.0f, 1.5f), cVector2f(1.0f, 24.0f), false, mpCenterBar);
+	mpCenterSep2->SetDrawBackground(true);
+
+	const cColor colCrimson(0.90f, 0.28f, 0.34f, 1.0f);
+	const cColor colEmerald(0.18f, 0.82f, 0.50f, 1.0f);
+
+	// Cluster 1: View & Auto-Layout (clean neutral action buttons — no rainbow clutter!)
+	mpBtnFitView = mpSet->CreateWidgetButton(cVector3f(10.0f, 7.0f, 1.0f), cVector2f(78.0f, 26.0f), _W("Fit View"), mpCenterBar);
 	SetIcon(mpBtnFitView, "ui_node_fit");
 	mpBtnFitView->SetToolTip(_W("Fit entire graph in view (F)"));
 	mpBtnFitView->SetToolTipEnabled(true);
 	mpBtnFitView->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnFitView_Pressed));
-	fBX += 57.0f;
 
-	mpBtnResetZoom = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(42.0f, 24.0f), _W("100%"), mpCenterBar);
+	mpBtnResetZoom = mpSet->CreateWidgetButton(cVector3f(94.0f, 7.0f, 1.0f), cVector2f(84.0f, 26.0f), _W("Reset Zoom"), mpCenterBar);
+	mpBtnResetZoom->SetToolTip(_W("Reset canvas zoom to 100%"));
+	mpBtnResetZoom->SetToolTipEnabled(true);
 	mpBtnResetZoom->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnResetZoom_Pressed));
-	fBX += 46.0f;
 
-	mpBtnAutoLayout = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(64.0f, 24.0f), _W("Arrange"), mpCenterBar);
+	mpBtnAutoLayout = mpSet->CreateWidgetButton(cVector3f(184.0f, 7.0f, 1.0f), cVector2f(94.0f, 26.0f), _W("Auto Arrange"), mpCenterBar);
 	mpBtnAutoLayout->SetToolTip(_W("Auto-arrange graph into clean left-to-right columns (Ctrl+Shift+L)"));
 	mpBtnAutoLayout->SetToolTipEnabled(true);
 	mpBtnAutoLayout->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAutoLayout_Pressed));
-	fBX += 67.0f;
 
-	mpBtnGroupNodes = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(62.0f, 24.0f), _W("Group"), mpCenterBar);
+	// Cluster 2: Selection & Edit Actions
+	mpBtnGroupNodes = mpSet->CreateWidgetButton(cVector3f(0, 7.0f, 1.0f), cVector2f(76.0f, 26.0f), _W("Group"), mpCenterBar);
 	SetIcon(mpBtnGroupNodes, "ui_node_group");
 	mpBtnGroupNodes->SetToolTip(_W("Wrap selected nodes in a renameable Frame (Ctrl+G)"));
 	mpBtnGroupNodes->SetToolTipEnabled(true);
 	mpBtnGroupNodes->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnGroupNodes_Pressed));
-	fBX += 65.0f;
 
-	mpBtnUngroup = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(68.0f, 24.0f), _W("Ungrp"), mpCenterBar);
+	mpBtnUngroup = mpSet->CreateWidgetButton(cVector3f(0, 7.0f, 1.0f), cVector2f(88.0f, 26.0f), _W("Ungroup"), mpCenterBar);
 	SetIcon(mpBtnUngroup, "ui_node_ungroup");
 	mpBtnUngroup->SetToolTip(_W("Remove group frame while keeping nodes (Ctrl+Shift+G)"));
 	mpBtnUngroup->SetToolTipEnabled(true);
 	mpBtnUngroup->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnUngroup_Pressed));
-	fBX += 71.0f;
 
-	mpBtnAddNote = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(54.0f, 24.0f), _W("+Note"), mpCenterBar);
+	mpBtnAddNote = mpSet->CreateWidgetButton(cVector3f(0, 7.0f, 1.0f), cVector2f(86.0f, 26.0f), _W("Sticky Note"), mpCenterBar);
 	mpBtnAddNote->SetToolTip(_W("Add a resizable Sticky Comment Note (N)"));
 	mpBtnAddNote->SetToolTipEnabled(true);
 	mpBtnAddNote->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnAddNote_Pressed));
-	fBX += 57.0f;
 
-	mpBtnDupNode = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(52.0f, 24.0f), _W("Dup"), mpCenterBar);
+	mpBtnDupNode = mpSet->CreateWidgetButton(cVector3f(0, 7.0f, 1.0f), cVector2f(88.0f, 26.0f), _W("Duplicate"), mpCenterBar);
 	SetIcon(mpBtnDupNode, "ui_copy");
 	mpBtnDupNode->SetToolTip(_W("Duplicate selection (Ctrl+D)"));
 	mpBtnDupNode->SetToolTipEnabled(true);
 	mpBtnDupNode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDupNode_Pressed));
-	fBX += 55.0f;
 
-	mpBtnDelNode = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(48.0f, 24.0f), _W("Del"), mpCenterBar);
+	// Semantic Crimson accent ONLY on destructive actions
+	mpBtnDelNode = mpSet->CreateWidgetButton(cVector3f(0, 7.0f, 1.0f), cVector2f(76.0f, 26.0f), _W("Delete"), mpCenterBar);
 	SetIcon(mpBtnDelNode, "ui_trash");
+	mpBtnDelNode->SetAccentColor(colCrimson);
 	mpBtnDelNode->SetToolTip(_W("Delete selection (Del)"));
 	mpBtnDelNode->SetToolTipEnabled(true);
 	mpBtnDelNode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDelNode_Pressed));
-	fBX += 51.0f;
 
-	mpBtnClearCanvas = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(48.0f, 24.0f), _W("Clear"), mpCenterBar);
+	mpBtnClearCanvas = mpSet->CreateWidgetButton(cVector3f(0, 7.0f, 1.0f), cVector2f(90.0f, 26.0f), _W("Clear Canvas"), mpCenterBar);
+	mpBtnClearCanvas->SetAccentColor(colCrimson);
 	mpBtnClearCanvas->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnClearCanvas_Pressed));
-	fBX += 53.0f;
 
-	mpBtnMinimap = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(46.0f, 24.0f), _W("Map"), mpCenterBar);
-	mpBtnMinimap->SetToggleable(true);
-	mpBtnMinimap->SetPressed(mbShowMinimap, false);
-	mpBtnMinimap->SetToolTip(_W("Toggle Corner Minimap (M)"));
-	mpBtnMinimap->SetToolTipEnabled(true);
-	mpBtnMinimap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnMinimap_Pressed));
-	fBX += 49.0f;
+	// Cluster 3 (Right-Aligned): Distinct Glowing Toggle Pill Switches + Validator Status!
+	mpPillMinimap = mpSet->CreateWidgetFrame(cVector3f(0, 7.0f, 1.0f), cVector2f(88.0f, 26.0f), false, mpCenterBar);
+	mpPillMinimap->SetDrawBackground(false);
+	mpPillMinimap->SetToolTip(_W("Toggle Corner Minimap (M)"));
+	mpPillMinimap->SetToolTipEnabled(true);
+	mpPillMinimap->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillMinimap_OnDraw));
+	mpPillMinimap->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillMinimap_MouseDown));
 
-	mpBtnDebugTrace = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(54.0f, 24.0f), _W("Debug"), mpCenterBar);
-	mpBtnDebugTrace->SetToggleable(true);
-	mpBtnDebugTrace->SetPressed(false, false);
-	mpBtnDebugTrace->SetToolTip(_W("Debug Trace Mode: auto-inject AddDebugMessage() at every node for live Dev Mode tracing (Alt+D)"));
-	mpBtnDebugTrace->SetToolTipEnabled(true);
-	mpBtnDebugTrace->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnDebugTrace_Pressed));
-	fBX += 57.0f;
+	mpPillDebugTrace = mpSet->CreateWidgetFrame(cVector3f(0, 7.0f, 1.0f), cVector2f(108.0f, 26.0f), false, mpCenterBar);
+	mpPillDebugTrace->SetDrawBackground(false);
+	mpPillDebugTrace->SetToolTip(_W("Debug Trace Mode: auto-inject AddDebugMessage() at every node for live Dev Mode tracing (Alt+D)"));
+	mpPillDebugTrace->SetToolTipEnabled(true);
+	mpPillDebugTrace->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(PillDebugTrace_OnDraw));
+	mpPillDebugTrace->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(PillDebugTrace_MouseDown));
 
-	mpBtnIssues = mpSet->CreateWidgetButton(cVector3f(fBX, 3.0f, 1.0f), cVector2f(84.0f, 24.0f), _W("OK: 0"), mpCenterBar);
+	mpBtnIssues = mpSet->CreateWidgetButton(cVector3f(0, 7.0f, 1.0f), cVector2f(96.0f, 26.0f), _W("Issues: 0"), mpCenterBar);
+	mpBtnIssues->SetAccentColor(colEmerald);
 	mpBtnIssues->SetToolTip(_W("Graph Validator: click or press F8 to jump to next Error/Warning"));
 	mpBtnIssues->SetToolTipEnabled(true);
 	mpBtnIssues->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnIssues_Pressed));
-	fBX += 90.0f;
 
-	mpLblCanvasHint = mpSet->CreateWidgetLabel(cVector3f(fBX, 7.0f, 1.0f), cVector2f(220.0f, 16.0f),
-		_W("RMB / Space: Quick Add | Dbl-Click Wire: Reroute | MMB: Pan"), mpCenterBar);
-	mpLblCanvasHint->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
+	mpLblCanvasHint = mpSet->CreateWidgetLabel(cVector3f(0, 0, 1.0f), cVector2f(220.0f, 16.0f),
+		_W("Right-Click / Space: Quick Add  |  Middle-Drag: Pan"), mpCenterBar);
+	mpLblCanvasHint->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
+	mpLblCanvasHint->SetVisible(false);
 
 	mpCanvasFrame = mpSet->CreateWidgetFrame(cVector3f(kLeftW, kCenterBarH, 1.0f), cVector2f(400, 500), false, mpRootFrame);
 	mpCanvasFrame->SetDrawBackground(true);
@@ -776,7 +847,8 @@ void cScriptNodeWorkspace::Init(cGuiGfxElement* apWhiteGfx, iFontData* apUiFont,
 	mpLblInspPreviewHdr = mpSet->CreateWidgetLabel(cVector3f(6.0f, 4.0f, 1.0f), cVector2f(130.0f, 16.0f), _W("GENERATED HPS"), mpInspPreviewFrame);
 	mpLblInspPreviewHdr->SetDefaultFontSize(cVector2f(10.0f, 10.0f));
 
-	mpBtnViewRawCode = mpSet->CreateWidgetButton(cVector3f(kRightW - 114.0f, 2.0f, 1.0f), cVector2f(88.0f, 19.0f), _W("View in Raw"), mpInspPreviewFrame);
+	mpBtnViewRawCode = mpSet->CreateWidgetButton(cVector3f(kRightW - 124.0f, 2.0f, 1.0f), cVector2f(98.0f, 19.0f), _W("View Raw Code"), mpInspPreviewFrame);
+	mpBtnViewRawCode->SetAccentColor(cColor(0.28f, 0.58f, 0.98f, 1.0f));
 	mpBtnViewRawCode->SetToolTip(_W("Switch to Raw HPS tab and highlight this node's generated AngelScript"));
 	mpBtnViewRawCode->SetToolTipEnabled(true);
 	mpBtnViewRawCode->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnViewRawCode_Pressed));
@@ -852,17 +924,33 @@ void cScriptNodeWorkspace::SetBounds(const cVector3f& avPos, const cVector2f& av
 	mpPanelNodes->SetSize(cVector2f(fLeftW - 1.0f, fPanelH));
 	mpCmbNodeCat->SetSize(cVector2f(fInnerW, 22.0f));
 	mpTxtNodeSearch->SetSize(cVector2f(fInnerW, 22.0f));
-	float fNodeListH = cMath::Max(60.0f, fPanelH - 58.0f - 76.0f);
-	mpLstNodes->SetSize(cVector2f(fInnerW, fNodeListH));
-	mpLblNodeDesc->SetPosition(cVector3f(8.0f, 58.0f + fNodeListH + 4.0f, 1.0f));
+	if(mpPillNodeTagMode)
+	{
+		mpPillNodeTagMode->SetPosition(cVector3f(8.0f, 57.0f, 1.0f));
+		mpPillNodeTagMode->SetSize(cVector2f(fInnerW, 22.0f));
+	}
+	float fNodeListH = cMath::Max(60.0f, fPanelH - 83.0f - 76.0f);
+	float fScrollW = 14.0f;
+	if(mpNodeListCanvas)
+	{
+		mpNodeListCanvas->SetPosition(cVector3f(8.0f, 83.0f, 1.0f));
+		mpNodeListCanvas->SetSize(cVector2f(cMath::Max(40.0f, fInnerW - fScrollW - 2.0f), fNodeListH));
+	}
+	if(mpNodeListScroll)
+	{
+		mpNodeListScroll->SetPosition(cVector3f(8.0f + fInnerW - fScrollW, 83.0f, 1.5f));
+		mpNodeListScroll->SetSize(cVector2f(fScrollW, fNodeListH));
+	}
+	UpdateNodeListScrollbar();
+	mpLblNodeDesc->SetPosition(cVector3f(8.0f, 83.0f + fNodeListH + 4.0f, 1.0f));
 	mpLblNodeDesc->SetSize(cVector2f(fInnerW, 34.0f));
 	mpBtnAddNode->SetPosition(cVector3f(8.0f, fPanelH - 34.0f, 1.0f));
 	mpBtnAddNode->SetSize(cVector2f(fInnerW, 26.0f));
 
 	// Map Objects sub-panel
 	mpPanelMap->SetSize(cVector2f(fLeftW - 1.0f, fPanelH));
-	mpCmbMapCat->SetSize(cVector2f(cMath::Max(60.0f, fInnerW - 74.0f), 22.0f));
-	mpBtnMapRefresh->SetPosition(cVector3f(8.0f + cMath::Max(60.0f, fInnerW - 74.0f) + 4.0f, 2.0f, 1.0f));
+	mpCmbMapCat->SetSize(cVector2f(cMath::Max(60.0f, fInnerW - 82.0f), 22.0f));
+	mpBtnMapRefresh->SetPosition(cVector3f(8.0f + cMath::Max(60.0f, fInnerW - 82.0f) + 4.0f, 2.0f, 1.0f));
 	mpTxtMapSearch->SetSize(cVector2f(fInnerW, 22.0f));
 	float fMapListH = cMath::Max(60.0f, fPanelH - 58.0f - 66.0f);
 	mpLstMapObjs->SetSize(cVector2f(fInnerW, fMapListH));
@@ -886,23 +974,71 @@ void cScriptNodeWorkspace::SetBounds(const cVector3f& avPos, const cVector2f& av
 	mpBtnSpawnTemplate->SetPosition(cVector3f(8.0f, fTplListH + 84.0f, 1.0f));
 	mpBtnSpawnTemplate->SetSize(cVector2f(fInnerW, 28.0f));
 
-	// Center canvas
+	// Center canvas: Responsive 1-row bar on wide screens (>= 1190px), airy 2-row wrap on narrower screens!
+	bool bSingleRow = (fCenterW >= 1190.0f);
+	float fBarH = bSingleRow ? 40.0f : 70.0f;
 	mpCenterBar->SetPosition(cVector3f(fLeftW, 0, 2.0f));
-	mpCenterBar->SetSize(cVector2f(fCenterW, kCenterBarH));
-	float fHintX = mpBtnIssues ? (mpBtnIssues->GetLocalPosition().x + mpBtnIssues->GetSize().x + 8.0f) : 600.0f;
-	if(fCenterW - fHintX > 100.0f)
+	mpCenterBar->SetSize(cVector2f(fCenterW, fBarH));
+	if(mpCenterBarDiv)
+	{
+		mpCenterBarDiv->SetPosition(cVector3f(0, fBarH - 1.0f, 2.5f));
+		mpCenterBarDiv->SetSize(cVector2f(fCenterW, 1.0f));
+	}
+
+	float fY1 = bSingleRow ? 7.0f : 5.0f;
+	float fY2 = bSingleRow ? 7.0f : 38.0f;
+
+	// Left Cluster: View & Layout
+	float fX = 10.0f;
+	mpBtnFitView->SetPosition(cVector3f(fX, fY1, 1.0f));     fX += 84.0f;
+	mpBtnResetZoom->SetPosition(cVector3f(fX, fY1, 1.0f));   fX += 90.0f;
+	mpBtnAutoLayout->SetPosition(cVector3f(fX, fY1, 1.0f));  fX += 102.0f;
+
+	if(mpCenterSep1)
+	{
+		mpCenterSep1->SetVisible(bSingleRow);
+		mpCenterSep1->SetPosition(cVector3f(fX + 4.0f, fY1 + 2.0f, 1.5f));
+		mpCenterSep1->SetSize(cVector2f(1.0f, 22.0f));
+	}
+
+	// Middle Cluster: Edit Actions (continues Row 1 on wide screens, starts Row 2 on narrow screens)
+	float fEX = bSingleRow ? (fX + 16.0f) : 10.0f;
+	mpBtnGroupNodes->SetPosition(cVector3f(fEX, fY2, 1.0f));  fEX += 82.0f;
+	mpBtnUngroup->SetPosition(cVector3f(fEX, fY2, 1.0f));     fEX += 94.0f;
+	mpBtnAddNote->SetPosition(cVector3f(fEX, fY2, 1.0f));     fEX += 94.0f;
+
+	if(mpCenterSep2)
+	{
+		mpCenterSep2->SetVisible(true);
+		mpCenterSep2->SetPosition(cVector3f(fEX + 2.0f, fY2 + 2.0f, 1.5f));
+		mpCenterSep2->SetSize(cVector2f(1.0f, 22.0f));
+	}
+	fEX += 12.0f;
+
+	mpBtnDupNode->SetPosition(cVector3f(fEX, fY2, 1.0f));     fEX += 94.0f;
+	mpBtnDelNode->SetPosition(cVector3f(fEX, fY2, 1.0f));     fEX += 82.0f;
+	mpBtnClearCanvas->SetPosition(cVector3f(fEX, fY2, 1.0f)); fEX += 96.0f;
+
+	// Right Cluster (always cleanly right-aligned on Row 1, clamped past Left Cluster so it never overlaps!)
+	float fMinRightStart = bSingleRow ? (fEX + 8.0f) : (fX + 8.0f);
+	float fRightGroupX = cMath::Max(fMinRightStart, fCenterW - 10.0f - 96.0f - 116.0f - 96.0f);
+	if(mpPillMinimap)    mpPillMinimap->SetPosition(cVector3f(fRightGroupX, fY1, 1.0f));
+	if(mpPillDebugTrace) mpPillDebugTrace->SetPosition(cVector3f(fRightGroupX + 96.0f, fY1, 1.0f));
+	mpBtnIssues->SetPosition(cVector3f(fRightGroupX + 212.0f, fY1, 1.0f));
+
+	if(!bSingleRow && (fCenterW - fEX > 220.0f))
 	{
 		mpLblCanvasHint->SetVisible(true);
-		mpLblCanvasHint->SetPosition(cVector3f(fHintX, 7.0f, 1.0f));
-		mpLblCanvasHint->SetSize(cVector2f(fCenterW - fHintX - 8.0f, 16.0f));
+		mpLblCanvasHint->SetPosition(cVector3f(fEX + 12.0f, fY2 + 5.0f, 1.0f));
+		mpLblCanvasHint->SetSize(cVector2f(fCenterW - fEX - 20.0f, 16.0f));
 	}
 	else
 	{
 		mpLblCanvasHint->SetVisible(false);
 	}
 
-	mpCanvasFrame->SetPosition(cVector3f(fLeftW, kCenterBarH, 1.0f));
-	mpCanvasFrame->SetSize(cVector2f(fCenterW, cMath::Max(100.0f, fH - kCenterBarH)));
+	mpCanvasFrame->SetPosition(cVector3f(fLeftW, fBarH, 1.0f));
+	mpCanvasFrame->SetSize(cVector2f(fCenterW, cMath::Max(100.0f, fH - fBarH)));
 
 	// Right inspector
 	mpRightFrame->SetPosition(cVector3f(fLeftW + fCenterW, 0, 1.0f));
@@ -966,7 +1102,11 @@ void cScriptNodeWorkspace::ApplyTheme()
 	if(mpRootFrame)        mpRootFrame->SetBackGroundColor(pal.mBackdrop);
 	if(mpLeftFrame)        mpLeftFrame->SetBackGroundColor(pal.mPanelSurface);
 	if(mpLeftDiv)          mpLeftDiv->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpNodeListCanvas)   mpNodeListCanvas->SetBackGroundColor(pal.mInputWell);
 	if(mpCenterBar)        mpCenterBar->SetBackGroundColor(pal.mHeaderBar);
+	if(mpCenterBarDiv)     mpCenterBarDiv->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpCenterSep1)       mpCenterSep1->SetBackGroundColor(pal.mBorderStrong);
+	if(mpCenterSep2)       mpCenterSep2->SetBackGroundColor(pal.mBorderStrong);
 	if(mpCanvasFrame)      mpCanvasFrame->SetBackGroundColor(pal.mCodeBG);
 	if(mpRightFrame)       mpRightFrame->SetBackGroundColor(pal.mPanelSurface);
 	if(mpRightDiv)         mpRightDiv->SetBackGroundColor(pal.mBorderSubtle);
@@ -1670,13 +1810,25 @@ void cScriptNodeWorkspace::SyncToolbarBadges()
 	if(mpBtnIssues)
 	{
 		if(mlErrorCount == 0 && mlWarningCount == 0)
-			mpBtnIssues->SetText(_W("OK: 0"));
+		{
+			mpBtnIssues->SetText(_W("Issues: 0"));
+			mpBtnIssues->SetAccentColor(cColor(0.18f, 0.82f, 0.50f, 1.0f));
+		}
 		else if(mlErrorCount > 0 && mlWarningCount > 0)
-			mpBtnIssues->SetText(_W("!") + cString::ToStringW(mlErrorCount) + _W("E ") + cString::ToStringW(mlWarningCount) + _W("W"));
+		{
+			mpBtnIssues->SetText(cString::ToStringW(mlErrorCount) + _W(" Err, ") + cString::ToStringW(mlWarningCount) + _W(" Warn"));
+			mpBtnIssues->SetAccentColor(cColor(0.92f, 0.28f, 0.34f, 1.0f));
+		}
 		else if(mlErrorCount > 0)
-			mpBtnIssues->SetText(_W("ERR: ") + cString::ToStringW(mlErrorCount));
+		{
+			mpBtnIssues->SetText(_W("Errors: ") + cString::ToStringW(mlErrorCount));
+			mpBtnIssues->SetAccentColor(cColor(0.92f, 0.28f, 0.34f, 1.0f));
+		}
 		else
-			mpBtnIssues->SetText(_W("WARN: ") + cString::ToStringW(mlWarningCount));
+		{
+			mpBtnIssues->SetText(_W("Warnings: ") + cString::ToStringW(mlWarningCount));
+			mpBtnIssues->SetAccentColor(cColor(0.96f, 0.68f, 0.18f, 1.0f));
+		}
 	}
 }
 
@@ -2925,8 +3077,6 @@ void cScriptNodeWorkspace::SetLeftTab(int alTab)
 
 void cScriptNodeWorkspace::RebuildNodeCatalogList()
 {
-	if(mpLstNodes == NULL) return;
-	mpLstNodes->ClearItems();
 	mvFilteredNodeTypes.clear();
 
 	int lCatSel = mpCmbNodeCat ? mpCmbNodeCat->GetSelectedItem() : 0;
@@ -2946,9 +3096,49 @@ void cScriptNodeWorkspace::RebuildNodeCatalogList()
 				continue;
 		}
 
-		mpLstNodes->AddItem(cString::To16Char(tString(GetCategoryShortTag(d.mCategory)) + d.msTitle));
 		mvFilteredNodeTypes.push_back(d.msTypeId);
 	}
+
+	if(mvFilteredNodeTypes.empty())
+		mlSelectedNodeListIdx = -1;
+	else
+		mlSelectedNodeListIdx = cMath::Clamp(mlSelectedNodeListIdx, 0, (int)mvFilteredNodeTypes.size() - 1);
+
+	mfNodeListScrollY = 0.0f;
+	UpdateNodeListScrollbar();
+
+	if(mpLblNodeDesc && mlSelectedNodeListIdx >= 0 && mlSelectedNodeListIdx < (int)mvFilteredNodeTypes.size())
+	{
+		if(const cScriptNodeDef* pDef = cScriptNodeGraph::FindNodeDef(mvFilteredNodeTypes[mlSelectedNodeListIdx]))
+			mpLblNodeDesc->SetText(cString::To16Char(pDef->msDescription));
+	}
+}
+
+void cScriptNodeWorkspace::UpdateNodeListScrollbar()
+{
+	if(mpNodeListScroll == NULL || mpNodeListCanvas == NULL) return;
+	float fViewH = mpNodeListCanvas->GetSize().y;
+	float fTotalH = 6.0f + (float)mvFilteredNodeTypes.size() * (kNodeCardH + kNodeCardGap);
+	float fMaxScroll = cMath::Max(0.0f, fTotalH - fViewH);
+	mfNodeListScrollY = cMath::Clamp(mfNodeListScrollY, 0.0f, fMaxScroll);
+
+	mbUpdatingNodeListScroll = true;
+	int lMax = (int)ceilf(fMaxScroll);
+	mpNodeListScroll->SetMaxValue(lMax);
+	mpNodeListScroll->SetBarValueSize(cMath::Max(20, (int)fViewH));
+	mpNodeListScroll->SetValue((int)mfNodeListScrollY, false);
+	mpNodeListScroll->SetEnabled(lMax > 0);
+	mbUpdatingNodeListScroll = false;
+}
+
+int cScriptNodeWorkspace::HitTestNodeCardList(float afGlobalY) const
+{
+	if(mpNodeListCanvas == NULL || mvFilteredNodeTypes.empty()) return -1;
+	float fLocalY = afGlobalY - mpNodeListCanvas->GetGlobalPosition().y + mfNodeListScrollY - 4.0f;
+	if(fLocalY < 0.0f) return -1;
+	int lIdx = (int)(fLocalY / (kNodeCardH + kNodeCardGap));
+	if(lIdx < 0 || lIdx >= (int)mvFilteredNodeTypes.size()) return -1;
+	return lIdx;
 }
 
 void cScriptNodeWorkspace::SetMapObjects(const std::vector<cScriptMapObjectEntry>& avObjects)
@@ -3521,8 +3711,7 @@ void cScriptNodeWorkspace::ClearGraphWithUndo()
 
 void cScriptNodeWorkspace::AddSelectedCatalogNode()
 {
-	if(mpLstNodes == NULL) return;
-	int lSel = mpLstNodes->GetSelectedItem();
+	int lSel = mlSelectedNodeListIdx;
 	if(lSel < 0 || lSel >= (int)mvFilteredNodeTypes.size()) return;
 
 	const tString& sTypeId = mvFilteredNodeTypes[lSel];
@@ -3885,8 +4074,8 @@ kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeSearch_Changed);
 
 bool cScriptNodeWorkspace::NodeList_Changed(iWidget* apWidget, const cGuiMessageData& aData)
 {
-	if(mpLstNodes == NULL || mpLblNodeDesc == NULL) return true;
-	int lSel = mpLstNodes->GetSelectedItem();
+	if(mpLblNodeDesc == NULL) return true;
+	int lSel = mlSelectedNodeListIdx;
 	if(lSel >= 0 && lSel < (int)mvFilteredNodeTypes.size())
 	{
 		if(const cScriptNodeDef* pDef = cScriptNodeGraph::FindNodeDef(mvFilteredNodeTypes[lSel]))
@@ -3902,6 +4091,237 @@ bool cScriptNodeWorkspace::NodeList_DoubleClick(iWidget* apWidget, const cGuiMes
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeList_DoubleClick);
+
+bool cScriptNodeWorkspace::NodeTagPill_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpPillNodeTagMode == NULL || mpWhiteGfx == NULL) return true;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	cVector3f vP = mpPillNodeTagMode->GetGlobalPosition();
+	cVector2f vS = mpPillNodeTagMode->GetSize();
+	float fZ = vP.z + 0.3f;
+
+	if(mpUiFont)
+	{
+		mpSet->DrawFont(_W("Tag Style:"), mpUiFont, cVector3f(vP.x + 2.0f, vP.y + 4.0f, fZ),
+						cVector2f(10.5f, 10.5f), pal.mTextMuted, eFontAlign_Left);
+	}
+
+	float fPillW = cMath::Min(154.0f, vS.x - 66.0f);
+	float fPillH = 20.0f;
+	float fPillX = vP.x + vS.x - fPillW;
+	float fPillY = vP.y + 1.0f;
+
+	cColor trackCol = mbShowFullCategoryTags
+		? cColor(0.14f, 0.56f, 0.42f, 0.95f)
+		: cColor(0.16f, 0.21f, 0.30f, 0.95f);
+	cColor rimCol = mbShowFullCategoryTags
+		? cColor(0.24f, 0.88f, 0.62f, 0.95f)
+		: pal.mBorderStrong;
+	DrawRoundedRect(cVector2f(fPillX, fPillY), cVector2f(fPillW, fPillH), 9.0f, fZ, trackCol);
+	DrawRoundedBorder(cVector2f(fPillX, fPillY), cVector2f(fPillW, fPillH), 9.0f, fZ + 0.04f, rimCol);
+
+	float fKnobDiam = 14.0f;
+	float fKnobX = mbShowFullCategoryTags ? (fPillX + fPillW - fKnobDiam * 0.5f - 4.0f) : (fPillX + fKnobDiam * 0.5f + 4.0f);
+	DrawCircle(cVector2f(fKnobX, fPillY + fPillH * 0.5f), fKnobDiam, fZ + 0.06f, cColor(0.95f, 0.97f, 1.0f, 1.0f));
+
+	if(mpUiFont)
+	{
+		tWString sTxt = mbShowFullCategoryTags ? _W("Full Category") : _W("Short [EVT]");
+		float fTxtX = mbShowFullCategoryTags ? (fPillX + 10.0f) : (fPillX + 24.0f);
+		mpSet->DrawFont(sTxt, mpUiFont, cVector3f(fTxtX, fPillY + 4.0f, fZ + 0.08f),
+						cVector2f(10.0f, 10.0f), cColor(0.95f, 0.97f, 1.0f, 1.0f), eFontAlign_Left);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeTagPill_OnDraw);
+
+bool cScriptNodeWorkspace::NodeTagPill_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
+	mbShowFullCategoryTags = !mbShowFullCategoryTags;
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeTagPill_MouseDown);
+
+bool cScriptNodeWorkspace::NodeCardList_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpNodeListCanvas == NULL || mpWhiteGfx == NULL) return true;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	cVector3f vP = mpNodeListCanvas->GetGlobalPosition();
+	cVector2f vS = mpNodeListCanvas->GetSize();
+	float fZ = vP.z + 0.2f;
+
+	float fStep = kNodeCardH + kNodeCardGap;
+	int lFirst = cMath::Max(0, (int)((mfNodeListScrollY - 6.0f) / fStep));
+	int lLast = cMath::Min((int)mvFilteredNodeTypes.size() - 1, (int)((mfNodeListScrollY + vS.y + 8.0f) / fStep));
+
+	for(int i = lFirst; i <= lLast; ++i)
+	{
+		const cScriptNodeDef* pDef = cScriptNodeGraph::FindNodeDef(mvFilteredNodeTypes[i]);
+		if(pDef == NULL) continue;
+
+		float fY = vP.y + 4.0f + (float)i * fStep - mfNodeListScrollY;
+		if(fY + kNodeCardH < vP.y || fY > vP.y + vS.y) continue;
+
+		float fX = vP.x + 4.0f;
+		float fW = vS.x - 8.0f;
+		bool bSel = (i == mlSelectedNodeListIdx);
+		bool bHov = (i == mlHoveredNodeListIdx);
+
+		cColor catCol = cScriptNodeGraph::GetCategoryAccentColor(pDef->mCategory);
+
+		// Miniature Node Top-Bar Card!
+		float fTint = bSel ? 0.42f : (bHov ? 0.29f : 0.18f);
+		cColor bgCol(
+			pal.mCardSurface.r * (1.0f - fTint) + catCol.r * fTint,
+			pal.mCardSurface.g * (1.0f - fTint) + catCol.g * fTint,
+			pal.mCardSurface.b * (1.0f - fTint) + catCol.b * fTint,
+			1.0f);
+		DrawRoundedRect(cVector2f(fX, fY), cVector2f(fW, kNodeCardH), 4.0f, fZ, bgCol);
+
+		// Subtle top specular highlight (just like a Node card header!)
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fX + 4.0f, fY + 1.0f, fZ + 0.03f),
+			cVector2f(fW - 8.0f, 1.0f), cColor(1.0f, 1.0f, 1.0f, bSel ? 0.24f : 0.10f));
+
+		// Vibrant 4px left category accent bar
+		mpSet->DrawGfx(mpWhiteGfx, cVector3f(fX, fY + 1.0f, fZ + 0.04f),
+			cVector2f(4.0f, kNodeCardH - 2.0f), catCol);
+
+		// Border (glowing category rim on hover/selection)
+		cColor rimCol = bSel
+			? cColor(catCol.r, catCol.g, catCol.b, 0.96f)
+			: (bHov ? cColor(catCol.r, catCol.g, catCol.b, 0.62f)
+					: cColor(catCol.r, catCol.g, catCol.b, 0.24f));
+		DrawRoundedBorder(cVector2f(fX, fY), cVector2f(fW, kNodeCardH), 4.0f, fZ + 0.05f, rimCol);
+
+		// Tiny category icon
+		float fCurX = fX + 8.0f;
+		int lCatIdx = (int)pDef->mCategory;
+		if(lCatIdx >= 0 && lCatIdx < eScriptNodeCat_LastEnum && mpCatIcons[lCatIdx])
+		{
+			mpSet->DrawGfx(mpCatIcons[lCatIdx], cVector3f(fCurX, fY + (kNodeCardH - 13.0f) * 0.5f, fZ + 0.08f),
+				cVector2f(13.0f, 13.0f), cColor(1.0f, 1.0f, 1.0f, bSel ? 1.0f : 0.92f));
+			fCurX += 17.0f;
+		}
+
+		// Category Tag + Node Title
+		if(mpUiFont)
+		{
+			cVector2f vTagFont(9.6f, 9.6f);
+			cVector2f vTitleFont(10.8f, 10.8f);
+			tWString sTag = cString::To16Char(mbShowFullCategoryTags
+				? GetCategoryFullTag(pDef->mCategory)
+				: GetCategoryShortTag(pDef->mCategory));
+			float fTagW = mpUiFont->GetLength(vTagFont, sTag.c_str());
+
+			cColor tagCol(
+				cMath::Min(1.0f, catCol.r * 0.55f + 0.45f),
+				cMath::Min(1.0f, catCol.g * 0.55f + 0.45f),
+				cMath::Min(1.0f, catCol.b * 0.55f + 0.45f),
+				1.0f);
+			mpSet->DrawFont(sTag, mpUiFont, cVector3f(fCurX, fY + (kNodeCardH - vTagFont.y) * 0.5f, fZ + 0.10f),
+				vTagFont, tagCol, eFontAlign_Left);
+			fCurX += fTagW + 1.0f;
+
+			float fAvailW = (fX + fW - 6.0f) - fCurX;
+			tWString sTitle = FitNodeCardText(mpUiFont, cString::To16Char(pDef->msTitle), vTitleFont, fAvailW);
+			cColor titleCol = bSel ? cColor(1.0f, 1.0f, 1.0f, 1.0f) : pal.mTextPrimary;
+			mpSet->DrawFont(sTitle, mpUiFont, cVector3f(fCurX, fY + (kNodeCardH - vTitleFont.y) * 0.5f, fZ + 0.10f),
+				vTitleFont, titleCol, eFontAlign_Left);
+		}
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeCardList_OnDraw);
+
+bool cScriptNodeWorkspace::NodeCardList_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(aData.mlVal & eGuiMouseButton_WheelUp)
+	{
+		mfNodeListScrollY -= 42.0f;
+		UpdateNodeListScrollbar();
+		return true;
+	}
+	if(aData.mlVal & eGuiMouseButton_WheelDown)
+	{
+		mfNodeListScrollY += 42.0f;
+		UpdateNodeListScrollbar();
+		return true;
+	}
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
+
+	int lHit = HitTestNodeCardList(aData.mvPos.y);
+	if(lHit >= 0 && lHit < (int)mvFilteredNodeTypes.size())
+	{
+		mlSelectedNodeListIdx = lHit;
+		if(mpLblNodeDesc)
+		{
+			if(const cScriptNodeDef* pDef = cScriptNodeGraph::FindNodeDef(mvFilteredNodeTypes[lHit]))
+				mpLblNodeDesc->SetText(cString::To16Char(pDef->msDescription));
+		}
+
+		// Arm drag-and-drop onto canvas!
+		mbPaletteDragPending = true;
+		mbPaletteDragging = false;
+		mlPaletteDragSource = 0;
+		mvPaletteDragStart = cVector2f(aData.mvPos.x, aData.mvPos.y);
+		mvPaletteDragCur = mvPaletteDragStart;
+		msPaletteDragTypeId = mvFilteredNodeTypes[lHit];
+		mlPaletteDragTemplateIdx = -1;
+		if(mpSet && mpNodeListCanvas) mpSet->SetAttentionWidget(mpNodeListCanvas);
+		return true;
+	}
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeCardList_MouseDown);
+
+bool cScriptNodeWorkspace::NodeCardList_MouseMove(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mlHoveredNodeListIdx = HitTestNodeCardList(aData.mvPos.y);
+	if(mbPaletteDragPending || mbPaletteDragging)
+		return PaletteList_MouseMove(apWidget, aData);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeCardList_MouseMove);
+
+bool cScriptNodeWorkspace::NodeCardList_MouseUp(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet && mpNodeListCanvas && mpSet->GetAttentionWidget() == mpNodeListCanvas)
+		mpSet->SetAttentionWidget(NULL);
+	if(mbPaletteDragPending || mbPaletteDragging)
+		return PaletteList_MouseUp(apWidget, aData);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeCardList_MouseUp);
+
+bool cScriptNodeWorkspace::NodeCardList_MouseDoubleClick(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mbPaletteDragPending = false;
+	mbPaletteDragging = false;
+	int lHit = HitTestNodeCardList(aData.mvPos.y);
+	if(lHit >= 0 && lHit < (int)mvFilteredNodeTypes.size())
+	{
+		mlSelectedNodeListIdx = lHit;
+		AddSelectedCatalogNode();
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeCardList_MouseDoubleClick);
+
+bool cScriptNodeWorkspace::NodeCardList_MouseLeave(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mlHoveredNodeListIdx = -1;
+	return false;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeCardList_MouseLeave);
+
+bool cScriptNodeWorkspace::NodeCardScroll_Move(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbUpdatingNodeListScroll || mpNodeListScroll == NULL) return true;
+	mfNodeListScrollY = (float)mpNodeListScroll->GetValue();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, NodeCardScroll_Move);
 
 bool cScriptNodeWorkspace::BtnAddNode_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
@@ -4082,6 +4502,90 @@ bool cScriptNodeWorkspace::BtnDebugTrace_Pressed(iWidget* apWidget, const cGuiMe
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, BtnDebugTrace_Pressed);
+
+bool cScriptNodeWorkspace::PillMinimap_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpPillMinimap == NULL || mpWhiteGfx == NULL) return true;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	cVector3f vP = mpPillMinimap->GetGlobalPosition();
+	cVector2f vS = mpPillMinimap->GetSize();
+	float fZ = vP.z + 0.3f;
+	float fY = vP.y + 2.0f;
+	float fH = vS.y - 4.0f;
+
+	cColor trackCol = mbShowMinimap ? cColor(0.10f, 0.44f, 0.32f, 0.96f) : cColor(0.14f, 0.16f, 0.22f, 0.96f);
+	cColor rimCol   = mbShowMinimap ? cColor(0.24f, 0.88f, 0.62f, 0.96f) : pal.mBorderStrong;
+	cColor knobCol  = mbShowMinimap ? cColor(0.88f, 1.0f, 0.95f, 1.0f)   : cColor(0.55f, 0.60f, 0.68f, 0.95f);
+	cColor txtCol   = mbShowMinimap ? cColor(0.95f, 1.0f, 0.97f, 1.0f)   : pal.mTextMuted;
+
+	DrawRoundedRect(cVector2f(vP.x, fY), cVector2f(vS.x, fH), 10.0f, fZ, trackCol);
+	DrawRoundedBorder(cVector2f(vP.x, fY), cVector2f(vS.x, fH), 10.0f, fZ + 0.04f, rimCol);
+
+	float fKnobD = 14.0f;
+	float fKnobX = mbShowMinimap ? (vP.x + vS.x - fKnobD * 0.5f - 4.0f) : (vP.x + fKnobD * 0.5f + 4.0f);
+	DrawCircle(cVector2f(fKnobX, fY + fH * 0.5f), fKnobD, fZ + 0.06f, knobCol);
+
+	if(mpUiFont)
+	{
+		float fTxtX = mbShowMinimap ? (vP.x + 11.0f) : (vP.x + 24.0f);
+		mpSet->DrawFont(_W("Minimap"), mpUiFont, cVector3f(fTxtX, fY + 4.5f, fZ + 0.08f),
+						cVector2f(10.5f, 10.5f), txtCol, eFontAlign_Left);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, PillMinimap_OnDraw);
+
+bool cScriptNodeWorkspace::PillMinimap_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
+	mbShowMinimap = !mbShowMinimap;
+	SyncToolbarBadges();
+	FocusCanvas();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, PillMinimap_MouseDown);
+
+bool cScriptNodeWorkspace::PillDebugTrace_OnDraw(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpPillDebugTrace == NULL || mpWhiteGfx == NULL) return true;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	cVector3f vP = mpPillDebugTrace->GetGlobalPosition();
+	cVector2f vS = mpPillDebugTrace->GetSize();
+	float fZ = vP.z + 0.3f;
+	float fY = vP.y + 2.0f;
+	float fH = vS.y - 4.0f;
+	bool bOn = mGraph.IsDebugTraceEnabled();
+
+	cColor trackCol = bOn ? cColor(0.52f, 0.32f, 0.08f, 0.96f) : cColor(0.14f, 0.16f, 0.22f, 0.96f);
+	cColor rimCol   = bOn ? cColor(0.98f, 0.72f, 0.20f, 0.96f) : pal.mBorderStrong;
+	cColor knobCol  = bOn ? cColor(1.0f, 0.94f, 0.80f, 1.0f)   : cColor(0.55f, 0.60f, 0.68f, 0.95f);
+	cColor txtCol   = bOn ? cColor(1.0f, 0.96f, 0.86f, 1.0f)   : pal.mTextMuted;
+
+	DrawRoundedRect(cVector2f(vP.x, fY), cVector2f(vS.x, fH), 10.0f, fZ, trackCol);
+	DrawRoundedBorder(cVector2f(vP.x, fY), cVector2f(vS.x, fH), 10.0f, fZ + 0.04f, rimCol);
+
+	float fKnobD = 14.0f;
+	float fKnobX = bOn ? (vP.x + vS.x - fKnobD * 0.5f - 4.0f) : (vP.x + fKnobD * 0.5f + 4.0f);
+	DrawCircle(cVector2f(fKnobX, fY + fH * 0.5f), fKnobD, fZ + 0.06f, knobCol);
+
+	if(mpUiFont)
+	{
+		float fTxtX = bOn ? (vP.x + 11.0f) : (vP.x + 24.0f);
+		mpSet->DrawFont(_W("Debug Trace"), mpUiFont, cVector3f(fTxtX, fY + 4.5f, fZ + 0.08f),
+						cVector2f(10.5f, 10.5f), txtCol, eFontAlign_Left);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, PillDebugTrace_OnDraw);
+
+bool cScriptNodeWorkspace::PillDebugTrace_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
+	ToggleDebugTrace();
+	FocusCanvas();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptNodeWorkspace, PillDebugTrace_MouseDown);
 
 bool cScriptNodeWorkspace::BtnIssues_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {

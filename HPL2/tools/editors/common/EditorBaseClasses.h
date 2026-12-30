@@ -175,6 +175,7 @@ public:
 	virtual void OnEditorRequestExit(iEditorBase* apEditor) = 0;
 	virtual void OnEditorFileChanged(iEditorBase* apEditor, const tWString& asFilename) {}
 	virtual iEditorBase* GetToolhubEditor(int alTabIdx) { return NULL; }
+	virtual void SwitchToToolhubTab(int alTabIdx) {}
 	virtual void OpenFileInToolhub(const tWString& asFilename) {}
 	virtual void FocusEntityInLevelEditor(const tString& asEntityName) {}
 	virtual tString GetToolhubVersion() const { return "1.4"; }
@@ -259,6 +260,19 @@ public:
 	virtual void OnNew(){}
 	virtual void OnPostWorldLoad(){}
 	virtual bool ConfirmSaveFilename(const tWString& asFilename, bool abQuitAfter=false) { return true; }
+
+	///////////////////////////////////////////////
+	// Autosave & Recovery hooks
+	virtual bool SaveAutosaveSnapshot(const tWString& asTargetPath);
+	virtual bool SaveDirectAutosave();
+	virtual bool CanDirectAutosave(const tWString& asFilename);
+	virtual bool RestoreRecoveredAutosave(const tWString& asBackupPath, const tWString& asOriginalSourcePath);
+	virtual unsigned int GetAutosaveRevision() const;
+	virtual tWString GetAutosaveSourceFile() const { return msSaveFilename; }
+	virtual tWString GetAutosaveFileExt() const;
+	virtual bool IsSafeForAutosave() const;
+	static bool ReplaceFileAtomically(const tWString& asTempPath, const tWString& asDestPath);
+	static bool EnsureDirectoryTree(const tWString& asDirPath);
 	
 	void AddRecentFile(const tWString& asFilename);
 
@@ -296,6 +310,10 @@ public:
 	virtual bool SupportsReplaceAsset() const { return false; }
 	virtual void ShowReplaceAssetWindow() {}
 	virtual void OnAssetPacksChanged() {}
+
+	virtual bool UsesSidePanelLowerToolbar() const { return false; }
+	iEditorWindowLowerToolbar* GetLowerToolbar() const { return mpLowerToolbar; }
+	virtual void CloseSidePanelLowerToolbar() {}
 
 	virtual iEditorWindowLowerToolbar* CreateLowerToolbar();
 	virtual iEditorWindowLowerToolbar* CreateSpecificLowerToolbar();

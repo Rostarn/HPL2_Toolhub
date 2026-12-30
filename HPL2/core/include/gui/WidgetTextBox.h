@@ -66,8 +66,10 @@ namespace hpl {
 
 		void SetLowerBound(bool abX, float afValue=0);
 		float GetLowerBound() { return mfLowerBound; }
+		bool GetHasLowerBound() const { return mbHasLowerBound; }
 		void SetUpperBound(bool abX, float afValue=0);
 		float GetUpperBound() { return mfUpperBound; }
+		bool GetHasUpperBound() const { return mbHasUpperBound; }
 
 		void SetDecimals(int alX) { mlDecimals = alX; }
 		int GetDecimals();
@@ -110,6 +112,11 @@ namespace hpl {
 		bool WidgetConsiderSomeCharsIllegal();
 		bool IsIllegalChar(wchar_t alChar);
 		void SetTextUpdated();
+		bool UseScrubWheel() const;
+		bool IsPointOnScrubWheel(const cVector2f& avWorldPos);
+		bool IsShiftHeld() const;
+		float GetScrubStep(bool abFine) const;
+		bool ApplyScrubStep(float afNewValue);
 
 		/////////////////////////
 		// Implemented functions
@@ -198,6 +205,14 @@ namespace hpl {
 
 		bool mbUIKeyboardOpen;
 		float mfCaretBlinkTimer;
+
+		bool mbScrubDragging;
+		bool mbScrubHoverWheel;
+		bool mbScrubShiftMode;
+		float mfScrubStartX;
+		float mfScrubStartVal;
+		float mfScrubTickPhase;
+		float mfScrubLastAppliedVal;
 	};
 
 };

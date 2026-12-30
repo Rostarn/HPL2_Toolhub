@@ -108,7 +108,7 @@ void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 	cVector2f vSize = cVector2f(120, 22);
 
 	float fAddNear = 16;
-	float fAddFar = 23;
+	float fAddFar = 38;
 
 	mpLabelPreset = mpSet->CreateWidgetLabel(vPos, 0, _W("Quick Body Preset"), apParentTab);
 	vPos.y += fAddNear;
@@ -145,6 +145,7 @@ void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 
 	vPos.y += fAddNear;
 	mpInputMass = mpSet->CreateWidgetTextBox(vPos, cVector2f(120,25), _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMass->SetLowerBound(true, 0.0f);
 	mpInputMass->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
 	
@@ -154,6 +155,7 @@ void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 
 	vPos.y +=fAddNear;
 	mpInputAngularDamping = mpSet->CreateWidgetTextBox(vPos, vSize, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputAngularDamping->SetLowerBound(true, 0.0f);
 	mpInputAngularDamping->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
 	
@@ -163,6 +165,7 @@ void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 
 	vPos.y +=fAddNear;
 	mpInputLinearDamping = mpSet->CreateWidgetTextBox(vPos, vSize, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputLinearDamping->SetLowerBound(true, 0.0f);
 	mpInputLinearDamping->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
 
@@ -172,6 +175,7 @@ void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 
 	vPos.y +=fAddNear;
 	mpInputMaxAngularSpeed = mpSet->CreateWidgetTextBox(vPos, vSize, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMaxAngularSpeed->SetLowerBound(true, 0.0f);
 	mpInputMaxAngularSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
 
@@ -181,12 +185,14 @@ void cEditorWindowEntityEditBoxBody::AddPropertySetBody(cWidgetTab* apParentTab)
 
 	vPos.y +=fAddNear;
 	mpInputMaxLinearSpeed = mpSet->CreateWidgetTextBox(vPos, vSize, _W(""), apParentTab, eWidgetTextBoxInputType_Numeric, 0.5f);
+	mpInputMaxLinearSpeed->SetLowerBound(true, 0.0f);
 	mpInputMaxLinearSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
 
 	vPos.y += fAddFar;
 
 	mpInpBuoyancyDensityMul = CreateInputNumber(vPos, _W("Buoyancy density mul"), "", apParentTab, 50, 0.1f);
+	mpInpBuoyancyDensityMul->SetLowerBound(true, 0.0f);
 
 	vPos.y += mpInpBuoyancyDensityMul->GetSize().y+10;
 

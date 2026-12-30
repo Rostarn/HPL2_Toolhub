@@ -17,7 +17,7 @@
  * along with Amnesia: The Dark Descent.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef HPLEDITOR_EDITOR_WINDOW_SOUNDS_H
+#ifndef HPLEDITOR_EDITOR_WINDOW_FOGAREAS_H
 #define HPLEDITOR_EDITOR_WINDOW_FOGAREAS_H
 
 #include "EditorWindow.h"
@@ -35,8 +35,14 @@ class cEditorWindowFogAreas : public iEditModeObjectCreatorWindow
 {
 public:
 	cEditorWindowFogAreas(cEditorEditModeFogAreas* apEditMode);
+	~cEditorWindowFogAreas();
 
 	const cColor& GetFogAreaColor() { return mpInpColor->GetValue(); }
+	float GetStart() const { return mpInpStart ? mpInpStart->GetValue() : 0.0f; }
+	float GetEnd() const { return mpInpEnd ? mpInpEnd->GetValue() : 10.0f; }
+	float GetFalloffExp() const { return mpInpFalloffExp ? mpInpFalloffExp->GetValue() : 1.0f; }
+	bool GetShownBacksideWhenOutside() const { return mpInpBacksideOutside ? mpInpBacksideOutside->GetValue() : false; }
+	bool GetShownBacksideWhenInside() const { return mpInpBacksideInside ? mpInpBacksideInside->GetValue() : true; }
 
 protected:
 	void OnInit(){}
@@ -44,10 +50,29 @@ protected:
 
 	void OnLoadLevel(){}
 	void OnUpdate(float afTimeStep){}
-	
+
+	bool WindowSpecificInputCallback(iEditorInput* apInput);
+
+	bool PresetBtn_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PresetBtn_Pressed);
+
+	bool FogPreview_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(FogPreview_OnDraw);
+
 	////////////////////////////////////////////////////
 	// Data
+	cWidgetButton* mvPresetBtns[6];
 	cEditorInputColorFrame* mpInpColor;
+	cWidgetFrame* mpFogPreviewFrame;
+	cGuiGfxElement* mpWhiteGfx;
+
+	cEditorInputNumber* mpInpStart;
+	cEditorInputNumber* mpInpEnd;
+	cEditorInputNumber* mpInpFalloffExp;
+
+	cEditorInputBool* mpInpBacksideOutside;
+	cEditorInputBool* mpInpBacksideInside;
+	cWidgetLabel* mpLblFogHint;
 };
 
 //----------------------------------------------------------

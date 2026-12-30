@@ -18,6 +18,7 @@
  */
 
 #include "ProjectOverviewWindow.h"
+#include "ProjectFullConversionPanel.h"
 #include "ToolhubTheme.h"
 #include "../common/EditorAssetPacks.h"
 
@@ -43,7 +44,33 @@
 namespace
 {
 	static const float kTopBarH = 38.0f;
+	static const float kSubTabBarH = 34.0f;
 	static const float kStatusBarH = 26.0f;
+
+	static void CopyDirectoryRecursive(const tWString& asSrcDir, const tWString& asDstDir, int alDepth = 0)
+	{
+		if(alDepth > 10 || !cPlatform::FolderExists(asSrcDir)) return;
+		tWString sSrc = cString::AddSlashAtEndW(asSrcDir);
+		tWString sDst = cString::AddSlashAtEndW(asDstDir);
+		if(!cPlatform::FolderExists(sDst)) cPlatform::CreateFolder(sDst);
+
+		tWStringList lstFiles;
+		cPlatform::FindFilesInDir(lstFiles, sSrc, _W("*"), false);
+		for(tWStringListIt it = lstFiles.begin(); it != lstFiles.end(); ++it)
+		{
+			tString sLow = cString::ToLowerCase(cString::To8Char(*it));
+			if(sLow.find(".map_cache") != tString::npos || sLow.find(".msh_cache") != tString::npos) continue;
+			if(sLow == "custom_story_settings.cfg") continue;
+			cPlatform::CloneFile(sSrc + *it, sDst + *it, true);
+		}
+		tWStringList lstDirs;
+		cPlatform::FindFoldersInDir(lstDirs, sSrc, false, false);
+		for(tWStringListIt it = lstDirs.begin(); it != lstDirs.end(); ++it)
+		{
+			if(*it == _W(".") || *it == _W("..")) continue;
+			CopyDirectoryRecursive(sSrc + *it, sDst + *it, alDepth + 1);
+		}
+	}
 
 	static const tWString gsAssetCategories[] = {
 		_W("All Assets"),
@@ -231,6 +258,7 @@ namespace
 			if(sLow.size() > 4 && sLow.compare(sLow.size() - 4, 4, ".bak") == 0) continue;
 			if(!sLow.empty() && sLow[0] == '~') continue;
 			if(sLow.find("toolhub_dev_") == 0) continue;
+			if(sLow == "toolhub_inv_designer.cfg") continue;
 
 			sZipFileItem item;
 			item.msZipPath = asZipPrefix + sName;
@@ -243,7 +271,7 @@ namespace
 		for(tWStringListIt it = lstDirs.begin(); it != lstDirs.end(); ++it)
 		{
 			tString sSub = cString::S16BitToUTF8(*it);
-			if(sSub == "." || sSub == ".." || sSub == ".git") continue;
+			if(sSub == "." || sSub == ".." || sSub == ".git" || sSub == "_designer_src" || sSub == "_autosave") continue;
 			CollectStoryFilesForZip(sSlashDir + *it, asZipPrefix + sSub + "/", avOut, alDepth + 1);
 		}
 	}
@@ -273,6 +301,16 @@ cProjectOverviewWindow::cProjectOverviewWindow(iEditorBase* apEditor)
 	mpBtnExportZip = NULL;
 	mpBtnBundlePacks = NULL;
 	mpLblStoryPath = NULL;
+
+	mpSubTabBar = NULL;
+	mpSubTabDivider = NULL;
+	mpBtnSubTabOverview = NULL;
+	mpBtnSubTabFC = NULL;
+	mpSubTabAccentOverview = NULL;
+	mpSubTabAccentFC = NULL;
+	mpLblProjectTypeBadge = NULL;
+	mlActiveSubTab = 0;
+	mpFcPanel = NULL;
 
 	mpLeftPanel = NULL;
 	mpLblMapsHeader = NULL;
@@ -334,17 +372,26 @@ cProjectOverviewWindow::cProjectOverviewWindow(iEditorBase* apEditor)
 	mpLblStatus = NULL;
 
 	mpNewStoryWin = NULL;
+	mpBtnTypeCS = NULL;
+	mpBtnTypeFC = NULL;
+	mpLblNewProjectHint = NULL;
 	mpTxtNewStoryFolder = NULL;
 	mpTxtNewStoryTitle = NULL;
 	mpTxtNewStoryAuthor = NULL;
 	mpTxtNewStoryFirstMap = NULL;
 	mpBtnNewStoryOk = NULL;
 	mpBtnNewStoryCancel = NULL;
+	mbNewProjectIsFC = false;
 }
 
 cProjectOverviewWindow::~cProjectOverviewWindow()
 {
 	CloseNewStoryDialog();
+	if(mpFcPanel)
+	{
+		hplDelete(mpFcPanel);
+		mpFcPanel = NULL;
+	}
 }
 
 //--------------------------------------------------------------------
@@ -387,20 +434,20 @@ void cProjectOverviewWindow::OnInitLayout()
 	};
 
 	float fX = 12.0f;
-	mpLblStory = mpSet->CreateWidgetLabel(cVector3f(fX, 11.0f, 1.0f), cVector2f(96.0f, 18.0f), _W("Custom Story:"), mpTopBar);
-	fX += 100.0f;
+	mpLblStory = mpSet->CreateWidgetLabel(cVector3f(fX, 11.0f, 1.0f), cVector2f(64.0f, 18.0f), _W("Project:"), mpTopBar);
+	fX += 68.0f;
 
-	mpCmbStory = mpSet->CreateWidgetComboBox(cVector3f(fX, 7.0f, 1.0f), cVector2f(210.0f, 24.0f), _W(""), mpTopBar);
-	mpCmbStory->SetMaxShownItems(12);
+	mpCmbStory = mpSet->CreateWidgetComboBox(cVector3f(fX, 7.0f, 1.0f), cVector2f(242.0f, 24.0f), _W(""), mpTopBar);
+	mpCmbStory->SetMaxShownItems(14);
 	mpCmbStory->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(StoryCombo_Changed));
-	fX += 218.0f;
+	fX += 250.0f;
 
-	mpBtnNewStory = mpSet->CreateWidgetButton(cVector3f(fX, 7.0f, 1.0f), cVector2f(104.0f, 24.0f), _W("New Story"), mpTopBar);
+	mpBtnNewStory = mpSet->CreateWidgetButton(cVector3f(fX, 7.0f, 1.0f), cVector2f(108.0f, 24.0f), _W("New Project"), mpTopBar);
 	SetBtnIcon(mpBtnNewStory, "ui_folder_plus");
-	mpBtnNewStory->SetToolTip(_W("Create a brand-new Custom Story folder with starter map, script & config"));
+	mpBtnNewStory->SetToolTip(_W("Create a brand-new Custom Story or standalone Full Conversion project"));
 	mpBtnNewStory->SetToolTipEnabled(true);
 	mpBtnNewStory->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnNewStory_Pressed));
-	fX += 110.0f;
+	fX += 114.0f;
 
 	mpBtnRefresh = mpSet->CreateWidgetButton(cVector3f(fX, 7.0f, 1.0f), cVector2f(86.0f, 24.0f), _W("Refresh"), mpTopBar);
 	SetBtnIcon(mpBtnRefresh, "ui_reload");
@@ -443,6 +490,41 @@ void cProjectOverviewWindow::OnInitLayout()
 
 	mpLblStoryPath = mpSet->CreateWidgetLabel(cVector3f(0, 11.0f, 1.0f), cVector2f(220.0f, 18.0f), _W(""), mpTopBar);
 	mpLblStoryPath->SetTextAlign(eFontAlign_Right);
+
+	// ================================================================
+	// Sub-Tab Bar (Project Overview | Full Conversion Settings)
+	// ================================================================
+	mpSubTabBar = mpSet->CreateWidgetFrame(cVector3f(0, kTopBarH, 2.0f), cVector2f(100, kSubTabBarH), false, mpBGFrame);
+	mpSubTabBar->SetDrawBackground(true);
+
+	mpSubTabDivider = mpSet->CreateWidgetFrame(cVector3f(0, kSubTabBarH - 1.0f, 3.0f), cVector2f(100, 1.0f), false, mpSubTabBar);
+	mpSubTabDivider->SetDrawBackground(true);
+
+	mpBtnSubTabOverview = mpSet->CreateWidgetButton(cVector3f(12.0f, 4.0f, 1.0f), cVector2f(164.0f, 26.0f), _W("  Project Overview"), mpSubTabBar, true);
+	SetBtnIcon(mpBtnSubTabOverview, "ui_tab_project");
+	mpBtnSubTabOverview->SetUserValue(0);
+	mpBtnSubTabOverview->SetPressed(true, false);
+	mpBtnSubTabOverview->SetToolTip(_W("Maps, scripts, story settings, health check, and asset browser"));
+	mpBtnSubTabOverview->SetToolTipEnabled(true);
+	mpBtnSubTabOverview->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SubTab_Pressed));
+
+	mpSubTabAccentOverview = mpSet->CreateWidgetFrame(cVector3f(12.0f, kSubTabBarH - 3.0f, 3.2f), cVector2f(164.0f, 3.0f), false, mpSubTabBar);
+	mpSubTabAccentOverview->SetDrawBackground(true);
+
+	mpBtnSubTabFC = mpSet->CreateWidgetButton(cVector3f(184.0f, 4.0f, 1.0f), cVector2f(212.0f, 26.0f), _W("  Full Conversion Settings"), mpSubTabBar, true);
+	SetBtnIcon(mpBtnSubTabFC, "ui_settings");
+	mpBtnSubTabFC->SetUserValue(1);
+	mpBtnSubTabFC->SetPressed(false, false);
+	mpBtnSubTabFC->SetToolTip(_W("Configure Lantern, Player Physics, Character Sounds, Inventory, Main Menu & Resources for Full Conversions"));
+	mpBtnSubTabFC->SetToolTipEnabled(true);
+	mpBtnSubTabFC->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SubTab_Pressed));
+
+	mpSubTabAccentFC = mpSet->CreateWidgetFrame(cVector3f(184.0f, kSubTabBarH - 3.0f, 3.2f), cVector2f(212.0f, 3.0f), false, mpSubTabBar);
+	mpSubTabAccentFC->SetDrawBackground(true);
+	mpSubTabAccentFC->SetVisible(false);
+
+	mpLblProjectTypeBadge = mpSet->CreateWidgetLabel(cVector3f(412.0f, 9.0f, 1.0f), cVector2f(320.0f, 16.0f), _W("Mode: Custom Story"), mpSubTabBar);
+	mpLblProjectTypeBadge->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
 
 	// ================================================================
 	// Left Column: Maps & Scripts Browser
@@ -649,7 +731,12 @@ void cProjectOverviewWindow::OnInitLayout()
 
 	mpLblStatus = mpSet->CreateWidgetLabel(cVector3f(12.0f, 6.0f, 1.0f), cVector2f(600.0f, 16.0f), _W("Ready  |  Double-click any map to open in Level Editor & sync its .hps script"), mpStatusBar);
 
+	// Full Conversion Studio Sub-Tab Panel
+	mpFcPanel = hplNew(cProjectFullConversionPanel, (this, mpEditor, mpSet, mpBGFrame));
+	mpFcPanel->InitLayout();
+
 	ApplyTheme();
+	SwitchSubTab(0);
 	UpdateLayout();
 	RefreshAll();
 }
@@ -660,10 +747,19 @@ void cProjectOverviewWindow::OnUpdate(float afTimeStep)
 	{
 		CloseNewStoryDialog();
 	}
+	if(mpFcPanel && mpFcPanel->IsVisible())
+	{
+		mpFcPanel->Update(afTimeStep);
+	}
 }
 
 void cProjectOverviewWindow::OnSetActive(bool abX)
 {
+	if(!abX)
+	{
+		if(mpFcPanel) mpFcPanel->StopAllAudition();
+		return;
+	}
 	if(abX)
 	{
 		if(mlSelectedStory >= 0 && mlSelectedStory < (int)mvStories.size())
@@ -694,8 +790,14 @@ void cProjectOverviewWindow::ApplyTheme()
 	if(mpBGFrame)            mpBGFrame->SetBackGroundColor(pal.mBackdrop);
 	if(mpTopBar)             mpTopBar->SetBackGroundColor(pal.mPanelSurface);
 	if(mpTopBarDivider)      mpTopBarDivider->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpSubTabBar)          mpSubTabBar->SetBackGroundColor(pal.mHeaderBar);
+	if(mpSubTabDivider)      mpSubTabDivider->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpSubTabAccentOverview) mpSubTabAccentOverview->SetBackGroundColor(pal.mAccent);
+	if(mpSubTabAccentFC)     mpSubTabAccentFC->SetBackGroundColor(pal.mAccent);
+	if(mpLblProjectTypeBadge) mpLblProjectTypeBadge->SetDefaultFontColor(pal.mAccent);
 	if(mpLblStory)           mpLblStory->SetDefaultFontColor(pal.mTextPrimary);
 	if(mpLblStoryPath)       mpLblStoryPath->SetDefaultFontColor(pal.mTextMuted);
+	if(mpFcPanel)            mpFcPanel->ApplyTheme();
 
 	if(mpLeftPanel)          mpLeftPanel->SetBackGroundColor(pal.mPanelSurface);
 	if(mpLblMapsHeader)      mpLblMapsHeader->SetDefaultFontColor(pal.mAccent);
@@ -740,7 +842,15 @@ void cProjectOverviewWindow::UpdateLayout()
 	mpTopBar->SetSize(cVector2f(vTotal.x, kTopBarH));
 	mpTopBarDivider->SetSize(cVector2f(vTotal.x, 1.0f));
 
-	float fPathW = vTotal.x - 1140.0f;
+	if(mpSubTabBar)
+	{
+		mpSubTabBar->SetPosition(cVector3f(0, kTopBarH, 2.0f));
+		mpSubTabBar->SetSize(cVector2f(vTotal.x, kSubTabBarH));
+	}
+	if(mpSubTabDivider)
+		mpSubTabDivider->SetSize(cVector2f(vTotal.x, 1.0f));
+
+	float fPathW = vTotal.x - 1150.0f;
 	bool bShowPath = (fPathW >= 110.0f);
 	mpLblStoryPath->SetVisible(bShowPath);
 	if(bShowPath)
@@ -756,10 +866,15 @@ void cProjectOverviewWindow::UpdateLayout()
 	mpStatusDivider->SetSize(cVector2f(vTotal.x, 1.0f));
 	mpLblStatus->SetSize(cVector2f(vTotal.x - 24.0f, 16.0f));
 
-	// 3 Columns
+	// Full Conversion Studio Panel Bounds
+	float fContentTop = kTopBarH + kSubTabBarH;
+	if(mpFcPanel)
+		mpFcPanel->SetBounds(cVector3f(0.0f, fContentTop, 1.0f), cVector2f(vTotal.x, cMath::Max(200.0f, fStatusY - fContentTop)));
+
+	// 3 Columns (Overview Sub-Tab)
 	const float fPad = 10.0f;
 	const float fGap = 10.0f;
-	float fColY = kTopBarH + fPad;
+	float fColY = fContentTop + fPad;
 	float fColH = fStatusY - fColY - fPad;
 	if(fColH < 200.0f) fColH = 200.0f;
 
@@ -971,6 +1086,7 @@ void cProjectOverviewWindow::ScanCustomStories()
 {
 	mvStories.clear();
 
+	// 1. Scan Custom Stories in custom_stories/
 	tWStringList lstFolders;
 	if(cPlatform::FolderExists(msCustomStoriesRoot))
 		cPlatform::FindFoldersInDir(lstFolders, msCustomStoriesRoot, false, false);
@@ -982,6 +1098,7 @@ void cProjectOverviewWindow::ScanCustomStories()
 			continue;
 
 		cProjectStoryInfo info;
+		info.mbIsFullConversion = false;
 		info.msFolderName = sFolder;
 		info.msRootDir = msCustomStoriesRoot + sFolder + _W("/");
 		info.msDisplayName = sFolder;
@@ -1016,6 +1133,108 @@ void cProjectOverviewWindow::ScanCustomStories()
 		mvStories.push_back(info);
 	}
 
+	// 2. Scan Standalone Full Conversions in <GameDir>/<fc_folder>/config/main_init.cfg
+	tWString sGameDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(mpEditor->GetWorkingDir(), _W("\\"), _W("/")));
+	tWStringList lstRootDirs;
+	if(cPlatform::FolderExists(sGameDir))
+		cPlatform::FindFoldersInDir(lstRootDirs, sGameDir, false, false);
+
+	static const char* kStockDirs[] = {
+		"config", "maps", "entities", "static_objects", "textures", "sounds", "music",
+		"particles", "shaders", "fonts", "gui", "graphics", "lang", "custom_stories",
+		"redist", "libs", "libs64", "lib64", "assets", "build", "dist", "core", "billboards",
+		"commentary", "flashbacks", "lights", "misc", "models", "viewer"
+	};
+
+	for(tWStringListIt it = lstRootDirs.begin(); it != lstRootDirs.end(); ++it)
+	{
+		const tWString& sFolder = *it;
+		if(sFolder.empty() || sFolder == _W(".") || sFolder == _W("..")) continue;
+
+		tString sLow = ToLowerAscii(cString::To8Char(sFolder));
+		bool bIsStock = false;
+		for(size_t k = 0; k < sizeof(kStockDirs) / sizeof(kStockDirs[0]); ++k)
+		{
+			if(sLow == kStockDirs[k]) { bIsStock = true; break; }
+		}
+		if(bIsStock) continue;
+
+		tWString sFcRoot = sGameDir + sFolder + _W("/");
+		tWString sInitPath = sFcRoot + _W("config/main_init.cfg");
+		if(!cPlatform::FileExists(sInitPath)) continue;
+
+		cProjectStoryInfo info;
+		info.mbIsFullConversion = true;
+		info.mbHasConfig = true;
+		info.msFolderName = sFolder;
+		info.msRootDir = sFcRoot;
+		info.msDisplayName = sFolder;
+		info.msMainInitPath = sInitPath;
+		info.msGameCfgPath = sFcRoot + _W("config/game.cfg");
+		info.msMenuCfgPath = sFcRoot + _W("config/menu.cfg");
+		info.msResourcesCfgPath = sFcRoot + _W("resources.cfg");
+		info.msLangDir = sFcRoot + _W("config/lang_main/");
+		info.msMapsFolder = _W("maps/");
+		info.msStartPos = _W("PlayerStartArea_1");
+		info.msPersonalSaveFolder = sFolder;
+
+		TiXmlDocument docInit;
+		if(docInit.LoadFile(cString::To8Char(sInitPath).c_str()))
+		{
+			if(TiXmlElement* pVars = docInit.FirstChildElement("Variables"))
+			{
+				if(const char* szN = pVars->Attribute("GameName"))
+					if(szN[0]) info.msDisplayName = cString::To16Char(szN);
+			}
+			if(TiXmlElement* pDirs = docInit.FirstChildElement("Directories"))
+			{
+				if(const char* szS = pDirs->Attribute("MainSaveFolder"))
+					if(szS[0]) info.msPersonalSaveFolder = cString::To16Char(szS);
+				if(const char* szL = pDirs->Attribute("GameLanguageFolder"))
+				{
+					if(szL[0])
+					{
+						tWString sL = cString::AddSlashAtEndW(cString::ReplaceCharToW(cString::To16Char(szL), _W("\\"), _W("/")));
+						info.msLangDir = sGameDir + sL;
+					}
+				}
+			}
+			if(TiXmlElement* pCfg = docInit.FirstChildElement("ConfigFiles"))
+			{
+				auto ResolveCfg = [&](const char* szAttr, tWString& rOut)
+				{
+					if(const char* szP = pCfg->Attribute(szAttr))
+					{
+						if(szP[0])
+						{
+							tWString sRel = cString::ReplaceCharToW(cString::To16Char(szP), _W("\\"), _W("/"));
+							while(!sRel.empty() && sRel[0] == L'/') sRel.erase(0, 1);
+							rOut = sGameDir + sRel;
+						}
+					}
+				};
+				ResolveCfg("Game", info.msGameCfgPath);
+				ResolveCfg("Menu", info.msMenuCfgPath);
+				ResolveCfg("Resources", info.msResourcesCfgPath);
+			}
+			if(TiXmlElement* pStart = docInit.FirstChildElement("StartMap"))
+			{
+				if(const char* szF = pStart->Attribute("File")) info.msStartMap = cString::To16Char(szF);
+				if(const char* szP = pStart->Attribute("Pos"))  info.msStartPos = cString::To16Char(szP);
+				if(const char* szD = pStart->Attribute("Folder"))
+				{
+					tString sDir = cString::ReplaceCharTo(szD, "\\", "/");
+					tString sPrefix = cString::To8Char(sFolder) + "/";
+					if(ToLowerAscii(sDir).find(ToLowerAscii(sPrefix)) == 0)
+						sDir = sDir.substr(sPrefix.size());
+					if(!sDir.empty()) info.msMapsFolder = cString::AddSlashAtEndW(cString::To16Char(sDir));
+				}
+			}
+		}
+
+		mvStories.push_back(info);
+	}
+
 	std::sort(mvStories.begin(), mvStories.end(), CompareStoryInfo);
 
 	if(mpCmbStory)
@@ -1024,7 +1243,8 @@ void cProjectOverviewWindow::ScanCustomStories()
 		mpCmbStory->ClearItems();
 		for(size_t i = 0; i < mvStories.size(); ++i)
 		{
-			tWString sLabel = mvStories[i].msDisplayName;
+			tWString sLabel = mvStories[i].mbIsFullConversion ? _W("[FC] ") : _W("[CS] ");
+			sLabel += mvStories[i].msDisplayName;
 			if(mvStories[i].msDisplayName != mvStories[i].msFolderName)
 				sLabel += _W(" (") + mvStories[i].msFolderName + _W(")");
 			mpCmbStory->AddItem(sLabel);
@@ -1032,7 +1252,7 @@ void cProjectOverviewWindow::ScanCustomStories()
 		if(mvStories.empty())
 		{
 			mlSelectedStory = -1;
-			mpCmbStory->SetText(_W("(No custom stories found - click New Story)"));
+			mpCmbStory->SetText(_W("(No projects found - click New Project)"));
 		}
 		else
 		{
@@ -1069,7 +1289,9 @@ void cProjectOverviewWindow::LoadSelectedStoryDetails()
 		if(mpTxtSetStartPos) mpTxtSetStartPos->SetText(_W("PlayerStartArea_1"));
 		if(mpTxtSetImg) mpTxtSetImg->SetText(_W(""));
 		if(mpTxtSetDesc) mpTxtSetDesc->SetText(_W(""));
-		if(mpLblHealthBody) mpLblHealthBody->SetText(_W("Create or select a Custom Story to inspect maps, settings, and assets."));
+		if(mpLblHealthBody) mpLblHealthBody->SetText(_W("Create or select a Custom Story or Full Conversion to inspect maps, settings, and assets."));
+		if(mpLblProjectTypeBadge) mpLblProjectTypeBadge->SetText(_W("No project selected"));
+		if(mpFcPanel) mpFcPanel->BindProject(NULL);
 		return;
 	}
 
@@ -1078,7 +1300,12 @@ void cProjectOverviewWindow::LoadSelectedStoryDetails()
 	{
 		mpEditor->GetEngine()->GetResources()->AddResourceDir(st.msRootDir, true);
 	}
-	if(mpLblStoryPath)   mpLblStoryPath->SetText(_W("custom_stories/") + st.msFolderName + _W("/"));
+	if(mpLblStoryPath)
+		mpLblStoryPath->SetText(st.mbIsFullConversion ? (st.msFolderName + _W("/ (FC)")) : (_W("custom_stories/") + st.msFolderName + _W("/")));
+	if(mpLblProjectTypeBadge)
+		mpLblProjectTypeBadge->SetText(st.mbIsFullConversion ? _W("Active Mode: FULL CONVERSION  (game.cfg / menu.cfg / resources.cfg unlocked)") : _W("Active Mode: CUSTOM STORY"));
+	if(mpLblSettingsHeader)
+		mpLblSettingsHeader->SetText(st.mbIsFullConversion ? _W("FULL CONVERSION QUICK INFO") : _W("STORY SETTINGS"));
 	if(mpTxtSetName)     mpTxtSetName->SetText(st.msDisplayName);
 	if(mpTxtSetAuthor)   mpTxtSetAuthor->SetText(st.msAuthor);
 	if(mpTxtSetMapsDir)  mpTxtSetMapsDir->SetText(st.msMapsFolder);
@@ -1086,6 +1313,8 @@ void cProjectOverviewWindow::LoadSelectedStoryDetails()
 	if(mpTxtSetStartPos) mpTxtSetStartPos->SetText(st.msStartPos);
 	if(mpTxtSetImg)      mpTxtSetImg->SetText(st.msImgFile);
 	if(mpTxtSetDesc)     mpTxtSetDesc->SetText(st.msDescription);
+
+	if(mpFcPanel) mpFcPanel->BindProject(&st);
 
 	ScanStoryMaps();
 	ScanStoryAssets();
@@ -1221,10 +1450,27 @@ void cProjectOverviewWindow::UpdateStoryHealth()
 	const cProjectStoryInfo& st = mvStories[mlSelectedStory];
 	tWString sMapsDir = st.msRootDir + cString::AddSlashAtEndW(st.msMapsFolder);
 	tWString sStartMapPath = sMapsDir + st.msStartMap;
-	tWString sLangPath = st.msRootDir + _W("extra_english.lang");
+	tWString sLangPath = st.mbIsFullConversion
+		? (cString::AddSlashAtEndW(st.msLangDir) + _W("english.lang"))
+		: (st.msRootDir + _W("extra_english.lang"));
 
 	tString sReport;
-	sReport += st.mbHasConfig ? "[OK] custom_story_settings.cfg found\n" : "[ERR] Missing custom_story_settings.cfg\n";
+	if(st.mbIsFullConversion)
+	{
+		sReport += (!st.msMainInitPath.empty() && cPlatform::FileExists(st.msMainInitPath))
+			? "[OK] config/main_init.cfg found\n" : "[ERR] Missing config/main_init.cfg\n";
+		bool bGameOk = (!st.msGameCfgPath.empty() && cPlatform::FileExists(st.msGameCfgPath));
+		bool bMenuOk = (!st.msMenuCfgPath.empty() && cPlatform::FileExists(st.msMenuCfgPath));
+		bool bResOk  = (!st.msResourcesCfgPath.empty() && cPlatform::FileExists(st.msResourcesCfgPath));
+		if(bGameOk && bMenuOk && bResOk)
+			sReport += "[OK] game.cfg, menu.cfg & resources.cfg ready\n";
+		else
+			sReport += "[WARN] Missing FC config(s) - check Full Conversion Settings\n";
+	}
+	else
+	{
+		sReport += st.mbHasConfig ? "[OK] custom_story_settings.cfg found\n" : "[ERR] Missing custom_story_settings.cfg\n";
+	}
 
 	bool bStartMapOk = (!st.msStartMap.empty() && cPlatform::FileExists(sStartMapPath));
 	if(bStartMapOk)
@@ -1255,9 +1501,25 @@ void cProjectOverviewWindow::UpdateStoryHealth()
 			sReport += "[WARN] No PlayerStartArea found in StartMap!\n";
 	}
 
-	sReport += cPlatform::FileExists(sLangPath)
-		? "[OK] extra_english.lang found\n"
-		: "[WARN] extra_english.lang missing (click Save Settings)\n";
+	if(st.mbIsFullConversion)
+	{
+		sReport += cPlatform::FileExists(sLangPath)
+			? "[OK] lang_main/english.lang found\n"
+			: "[WARN] lang_main/english.lang missing\n";
+		tWString sGameDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(mpEditor->GetWorkingDir(), _W("\\"), _W("/")));
+		bool bBat = cPlatform::FileExists(sGameDir + _W("Launch_") + st.msFolderName + _W(".bat"));
+		bool bSh  = cPlatform::FileExists(sGameDir + _W("launch_") + st.msFolderName + _W(".sh"));
+		if(bBat && bSh)
+			sReport += "[OK] Standalone .bat & .sh launchers present\n";
+		else
+			sReport += "[INFO] Tip: Click 'Build Launchers' in Full Conversion Settings\n";
+	}
+	else
+	{
+		sReport += cPlatform::FileExists(sLangPath)
+			? "[OK] extra_english.lang found\n"
+			: "[WARN] extra_english.lang missing (click Save Settings)\n";
+	}
 
 	int lMissingHps = 0, lCaches = 0;
 	for(size_t i = 0; i < mvMaps.size(); ++i)
@@ -1427,6 +1689,27 @@ bool cProjectOverviewWindow::WriteStarterHpsFile(const tWString& asHpsPath, cons
 
 bool cProjectOverviewWindow::WriteStoryConfig(const cProjectStoryInfo& aInfo)
 {
+	if(aInfo.mbIsFullConversion && !aInfo.msMainInitPath.empty())
+	{
+		TiXmlDocument doc;
+		doc.LoadFile(cString::To8Char(aInfo.msMainInitPath).c_str());
+		auto Ensure = [&](const char* asTag) -> TiXmlElement*
+		{
+			TiXmlElement* p = doc.FirstChildElement(asTag);
+			if(p == NULL) { p = new TiXmlElement(asTag); doc.LinkEndChild(p); }
+			return p;
+		};
+		Ensure("Variables")->SetAttribute("GameName", cString::To8Char(aInfo.msDisplayName).c_str());
+		tString sMapsRel = cString::AddSlashAtEnd(cString::To8Char(aInfo.msMapsFolder));
+		if(sMapsRel.empty()) sMapsRel = "maps/";
+		tString sFullMapFolder = cString::To8Char(aInfo.msFolderName) + "/" + sMapsRel;
+		TiXmlElement* pStart = Ensure("StartMap");
+		pStart->SetAttribute("File", cString::To8Char(aInfo.msStartMap).c_str());
+		pStart->SetAttribute("Folder", sFullMapFolder.c_str());
+		pStart->SetAttribute("Pos", cString::To8Char(aInfo.msStartPos).c_str());
+		return doc.SaveFile(cString::To8Char(aInfo.msMainInitPath).c_str());
+	}
+
 	tWString sCfgPath = aInfo.msRootDir + _W("custom_story_settings.cfg");
 	FILE* pFile = cPlatform::OpenFile(sCfgPath, _W("wb"));
 	if(pFile == NULL) return false;
@@ -1668,12 +1951,47 @@ int cProjectOverviewWindow::CountFileLines(const tWString& asPath)
 // New Story Modal Dialog
 //--------------------------------------------------------------------
 
+void cProjectOverviewWindow::NotifyExternalStatus(const tWString& asMsg, bool abIsError, bool abIsSuccess)
+{
+	SetStatus(asMsg, abIsError, abIsSuccess);
+}
+
+void cProjectOverviewWindow::SwitchSubTab(int alTabIdx)
+{
+	mlActiveSubTab = (alTabIdx == 1) ? 1 : 0;
+	bool bOv = (mlActiveSubTab == 0);
+
+	if(mpBtnSubTabOverview)    mpBtnSubTabOverview->SetPressed(bOv, false);
+	if(mpBtnSubTabFC)          mpBtnSubTabFC->SetPressed(!bOv, false);
+	if(mpSubTabAccentOverview) mpSubTabAccentOverview->SetVisible(bOv);
+	if(mpSubTabAccentFC)       mpSubTabAccentFC->SetVisible(!bOv);
+
+	if(mpLeftPanel)  { mpLeftPanel->SetVisible(bOv);  mpLeftPanel->SetEnabled(bOv); }
+	if(mpMidPanel)   { mpMidPanel->SetVisible(bOv);   mpMidPanel->SetEnabled(bOv); }
+	if(mpRightPanel) { mpRightPanel->SetVisible(bOv); mpRightPanel->SetEnabled(bOv); }
+
+	if(mpFcPanel) mpFcPanel->SetVisible(!bOv);
+}
+
+bool cProjectOverviewWindow::SubTab_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(apWidget) SwitchSubTab(apWidget->GetUserValue());
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cProjectOverviewWindow, SubTab_Pressed);
+
+void cProjectOverviewWindow::OpenNewProjectDialog(bool abDefaultFullConversion)
+{
+	mbNewProjectIsFC = abDefaultFullConversion;
+	OpenNewStoryDialog();
+}
+
 void cProjectOverviewWindow::OpenNewStoryDialog()
 {
 	if(mpNewStoryWin) return;
 
-	const float fW = 420.0f;
-	const float fH = 224.0f;
+	const float fW = 448.0f;
+	const float fH = 292.0f;
 	cVector2f vScreen = mpSet->GetVirtualSize();
 	float fX = cMath::Max(16.0f, (vScreen.x - fW) * 0.5f);
 	float fY = cMath::Max(44.0f, (vScreen.y - fH) * 0.5f);
@@ -1682,41 +2000,99 @@ void cProjectOverviewWindow::OpenNewStoryDialog()
 		eWidgetWindowButtonFlag_ButtonClose,
 		cVector3f(fX, fY, 15.0f),
 		cVector2f(fW, fH),
-		_W("Create New Custom Story"),
+		mbNewProjectIsFC ? _W("Create New Full Conversion") : _W("Create New Project"),
 		NULL,
 		"NewStoryModal");
 	mpNewStoryWin->AddCallback(eGuiMessage_WindowClose, this, kGuiCallback(NewStoryWindow_Close));
 
-	float fYPos = 38.0f;
+	cEngine* pEng = mpEditor->GetEngine();
+	auto SetBtnIcon = [pEng](cWidgetButton* apBtn, const char* asIconName)
+	{
+		if(apBtn == NULL) return;
+		if(cGuiGfxElement* pGfx = cToolhubTheme::LoadHiDpiIcon(pEng, asIconName, cVector2f(14.0f, 14.0f)))
+			apBtn->SetImage(pGfx, false);
+	};
+
+	// Project Type Selector Toggle Buttons
+	mpBtnTypeCS = mpSet->CreateWidgetButton(cVector3f(16, 36, 1), cVector2f(204, 28), _W("  Custom Story [CS]"), mpNewStoryWin, true);
+	SetBtnIcon(mpBtnTypeCS, "ui_tab_project");
+	mpBtnTypeCS->SetUserValue(0);
+	mpBtnTypeCS->SetPressed(!mbNewProjectIsFC, false);
+	mpBtnTypeCS->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(NewProjectType_Changed));
+
+	mpBtnTypeFC = mpSet->CreateWidgetButton(cVector3f(228, 36, 1), cVector2f(204, 28), _W("  Full Conversion [FC]"), mpNewStoryWin, true);
+	SetBtnIcon(mpBtnTypeFC, "ui_wand");
+	mpBtnTypeFC->SetUserValue(1);
+	mpBtnTypeFC->SetPressed(mbNewProjectIsFC, false);
+	mpBtnTypeFC->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(NewProjectType_Changed));
+
+	mpLblNewProjectHint = mpSet->CreateWidgetLabel(cVector3f(16, 70, 1), cVector2f(416, 26),
+		mbNewProjectIsFC
+			? _W("Standalone FC folder with main_init.cfg, game.cfg, menu.cfg, resources.cfg & launchers.")
+			: _W("Standard Custom Story inside custom_stories/ (maps, scripts & extra_english.lang)."),
+		mpNewStoryWin);
+	mpLblNewProjectHint->SetWordWrap(true);
+	mpLblNewProjectHint->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
+
+	float fYPos = 104.0f;
 	mpSet->CreateWidgetLabel(cVector3f(16, fYPos + 3, 1), cVector2f(120, 16), _W("Folder Name:"), mpNewStoryWin);
-	mpTxtNewStoryFolder = mpSet->CreateWidgetTextBox(cVector3f(140, fYPos, 1), cVector2f(262, 22), _W("my_custom_story"), mpNewStoryWin);
+	mpTxtNewStoryFolder = mpSet->CreateWidgetTextBox(cVector3f(140, fYPos, 1), cVector2f(292, 22), mbNewProjectIsFC ? _W("my_full_conversion") : _W("my_custom_story"), mpNewStoryWin);
 	mpTxtNewStoryFolder->SetCallbackOnLostFocus(false);
 	mpTxtNewStoryFolder->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(NewStoryCreate_Pressed));
 	fYPos += 32.0f;
 
-	mpSet->CreateWidgetLabel(cVector3f(16, fYPos + 3, 1), cVector2f(120, 16), _W("Story Title:"), mpNewStoryWin);
-	mpTxtNewStoryTitle = mpSet->CreateWidgetTextBox(cVector3f(140, fYPos, 1), cVector2f(262, 22), _W("My Custom Story"), mpNewStoryWin);
+	mpSet->CreateWidgetLabel(cVector3f(16, fYPos + 3, 1), cVector2f(120, 16), _W("Project Title:"), mpNewStoryWin);
+	mpTxtNewStoryTitle = mpSet->CreateWidgetTextBox(cVector3f(140, fYPos, 1), cVector2f(292, 22), mbNewProjectIsFC ? _W("My Full Conversion") : _W("My Custom Story"), mpNewStoryWin);
 	mpTxtNewStoryTitle->SetCallbackOnLostFocus(false);
 	mpTxtNewStoryTitle->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(NewStoryCreate_Pressed));
 	fYPos += 32.0f;
 
 	mpSet->CreateWidgetLabel(cVector3f(16, fYPos + 3, 1), cVector2f(120, 16), _W("Author:"), mpNewStoryWin);
-	mpTxtNewStoryAuthor = mpSet->CreateWidgetTextBox(cVector3f(140, fYPos, 1), cVector2f(262, 22), _W("Author"), mpNewStoryWin);
+	mpTxtNewStoryAuthor = mpSet->CreateWidgetTextBox(cVector3f(140, fYPos, 1), cVector2f(292, 22), _W("Author"), mpNewStoryWin);
 	mpTxtNewStoryAuthor->SetCallbackOnLostFocus(false);
 	mpTxtNewStoryAuthor->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(NewStoryCreate_Pressed));
 	fYPos += 32.0f;
 
 	mpSet->CreateWidgetLabel(cVector3f(16, fYPos + 3, 1), cVector2f(120, 16), _W("First Map Name:"), mpNewStoryWin);
-	mpTxtNewStoryFirstMap = mpSet->CreateWidgetTextBox(cVector3f(140, fYPos, 1), cVector2f(262, 22), _W("01_start"), mpNewStoryWin);
+	mpTxtNewStoryFirstMap = mpSet->CreateWidgetTextBox(cVector3f(140, fYPos, 1), cVector2f(292, 22), _W("01_start"), mpNewStoryWin);
 	mpTxtNewStoryFirstMap->SetCallbackOnLostFocus(false);
 	mpTxtNewStoryFirstMap->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(NewStoryCreate_Pressed));
 
-	mpBtnNewStoryOk = mpSet->CreateWidgetButton(cVector3f(fW - 210, fH - 38, 1), cVector2f(104, 26), _W("Create Story"), mpNewStoryWin);
+	mpBtnNewStoryOk = mpSet->CreateWidgetButton(cVector3f(fW - 238, fH - 38, 1), cVector2f(132, 26), mbNewProjectIsFC ? _W("Create Full Conv.") : _W("Create Story"), mpNewStoryWin);
 	mpBtnNewStoryOk->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(NewStoryCreate_Pressed));
 
 	mpBtnNewStoryCancel = mpSet->CreateWidgetButton(cVector3f(fW - 98, fH - 38, 1), cVector2f(82, 26), _W("Cancel"), mpNewStoryWin);
 	mpBtnNewStoryCancel->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(NewStoryCancel_Pressed));
 }
+
+bool cProjectOverviewWindow::NewProjectType_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(apWidget == NULL) return true;
+	mbNewProjectIsFC = (apWidget->GetUserValue() == 1);
+	if(mpBtnTypeCS) mpBtnTypeCS->SetPressed(!mbNewProjectIsFC, false);
+	if(mpBtnTypeFC) mpBtnTypeFC->SetPressed(mbNewProjectIsFC, false);
+	if(mpBtnNewStoryOk) mpBtnNewStoryOk->SetText(mbNewProjectIsFC ? _W("Create Full Conv.") : _W("Create Story"));
+	if(mpLblNewProjectHint)
+	{
+		mpLblNewProjectHint->SetText(mbNewProjectIsFC
+			? _W("Standalone FC folder with main_init.cfg, game.cfg, menu.cfg, resources.cfg & launchers.")
+			: _W("Standard Custom Story inside custom_stories/ (maps, scripts & extra_english.lang)."));
+	}
+	if(mpTxtNewStoryFolder)
+	{
+		tWString sCur = mpTxtNewStoryFolder->GetText();
+		if(sCur == _W("my_custom_story") && mbNewProjectIsFC) mpTxtNewStoryFolder->SetText(_W("my_full_conversion"));
+		else if(sCur == _W("my_full_conversion") && !mbNewProjectIsFC) mpTxtNewStoryFolder->SetText(_W("my_custom_story"));
+	}
+	if(mpTxtNewStoryTitle)
+	{
+		tWString sCur = mpTxtNewStoryTitle->GetText();
+		if(sCur == _W("My Custom Story") && mbNewProjectIsFC) mpTxtNewStoryTitle->SetText(_W("My Full Conversion"));
+		else if(sCur == _W("My Full Conversion") && !mbNewProjectIsFC) mpTxtNewStoryTitle->SetText(_W("My Custom Story"));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cProjectOverviewWindow, NewProjectType_Changed);
 
 void cProjectOverviewWindow::CloseNewStoryDialog()
 {
@@ -1725,6 +2101,9 @@ void cProjectOverviewWindow::CloseNewStoryDialog()
 	{
 		mpSet->DestroyWidget(mpNewStoryWin, true);
 		mpNewStoryWin = NULL;
+		mpBtnTypeCS = NULL;
+		mpBtnTypeFC = NULL;
+		mpLblNewProjectHint = NULL;
 		mpTxtNewStoryFolder = NULL;
 		mpTxtNewStoryTitle = NULL;
 		mpTxtNewStoryAuthor = NULL;
@@ -1941,7 +2320,9 @@ bool cProjectOverviewWindow::LaunchMapInDevMode(const cProjectStoryInfo& aStory,
 	tString sStartMapFolderRel;
 	if(!aStory.msFolderName.empty())
 	{
-		sStoryRel = "custom_stories/" + cString::To8Char(aStory.msFolderName);
+		sStoryRel = aStory.mbIsFullConversion
+			? cString::To8Char(aStory.msFolderName)
+			: ("custom_stories/" + cString::To8Char(aStory.msFolderName));
 		if(sMapsRel == ".")
 			sStartMapFolderRel = sStoryRel + "/";
 		else
@@ -1968,7 +2349,9 @@ bool cProjectOverviewWindow::LaunchMapInDevMode(const cProjectStoryInfo& aStory,
 
 	{
 		TiXmlDocument docRes;
-		tString sStockRes = cString::To8Char(sGameDir + _W("resources.cfg"));
+		tString sStockRes = (aStory.mbIsFullConversion && !aStory.msResourcesCfgPath.empty() && cPlatform::FileExists(aStory.msResourcesCfgPath))
+			? cString::To8Char(aStory.msResourcesCfgPath)
+			: cString::To8Char(sGameDir + _W("resources.cfg"));
 		if(!docRes.LoadFile(sStockRes.c_str()))
 		{
 			TiXmlElement* pRoot = new TiXmlElement("Resources");
@@ -2098,14 +2481,16 @@ bool cProjectOverviewWindow::LaunchMapInDevMode(const cProjectStoryInfo& aStory,
 		docLang.SaveFile(cString::To8Char(sDevLangDir + _W("english.lang")).c_str());
 	}
 
-	// 5. Build config/toolhub_dev_init.cfg (copied from stock config/main_init.cfg so SDL2/SDL1 paths stay intact!)
+	// 5. Build config/toolhub_dev_init.cfg (copied from FC main_init.cfg or stock config/main_init.cfg so SDL2/SDL1 paths stay intact!)
 	tWString sDevInitPath = sConfigDir + _W("toolhub_dev_init.cfg");
 	{
 		TiXmlDocument docInit;
-		tString sStockInit = cString::To8Char(sConfigDir + _W("main_init.cfg"));
-		if(!docInit.LoadFile(sStockInit.c_str()))
+		tString sSourceInit = (aStory.mbIsFullConversion && !aStory.msMainInitPath.empty() && cPlatform::FileExists(aStory.msMainInitPath))
+			? cString::To8Char(aStory.msMainInitPath)
+			: cString::To8Char(sConfigDir + _W("main_init.cfg"));
+		if(!docInit.LoadFile(sSourceInit.c_str()))
 		{
-			SetStatus(_W("Could not read stock config/main_init.cfg in game folder"), true);
+			SetStatus(_W("Could not read main_init.cfg in game folder"), true);
 			return false;
 		}
 
@@ -2125,7 +2510,8 @@ bool cProjectOverviewWindow::LaunchMapInDevMode(const cProjectStoryInfo& aStory,
 
 		TiXmlElement* pDirs = EnsureElem("Directories");
 		pDirs->SetAttribute("MainSaveFolder", "ToolhubDev");
-		pDirs->SetAttribute("GameLanguageFolder", "config/toolhub_dev_lang/");
+		if(!aStory.mbIsFullConversion)
+			pDirs->SetAttribute("GameLanguageFolder", "config/toolhub_dev_lang/");
 
 		TiXmlElement* pVars = EnsureElem("Variables");
 		pVars->SetAttribute("GameName", ("Amnesia Dev - " + cString::To8Char(asMapFileName)).c_str());
@@ -2627,16 +3013,16 @@ bool cProjectOverviewWindow::BtnSaveSettings_Pressed(iWidget* apWidget, const cG
 	st.mbHasConfig   = true;
 
 	bool bCfgOk = WriteStoryConfig(st);
-	bool bLangOk = WriteExtraLangDescription(st.msRootDir, st.msDescription);
+	bool bLangOk = st.mbIsFullConversion ? true : WriteExtraLangDescription(st.msRootDir, st.msDescription);
 
 	if(bCfgOk && bLangOk)
 	{
 		RefreshAll();
-		SetStatus(_W("Saved custom_story_settings.cfg & extra_english.lang"), false, true);
+		SetStatus(st.mbIsFullConversion ? _W("Saved Full Conversion main_init.cfg") : _W("Saved custom_story_settings.cfg & extra_english.lang"), false, true);
 	}
 	else
 	{
-		SetStatus(_W("Failed to save story settings"), true);
+		SetStatus(_W("Failed to save project settings"), true);
 	}
 	return true;
 }
@@ -2647,8 +3033,10 @@ bool cProjectOverviewWindow::BtnEditLang_Pressed(iWidget* apWidget, const cGuiMe
 	if(mlSelectedStory < 0 || mlSelectedStory >= (int)mvStories.size()) return true;
 
 	const cProjectStoryInfo& st = mvStories[mlSelectedStory];
-	tWString sLangPath = st.msRootDir + _W("extra_english.lang");
-	if(!cPlatform::FileExists(sLangPath))
+	tWString sLangPath = st.mbIsFullConversion
+		? (cString::AddSlashAtEndW(st.msLangDir) + _W("english.lang"))
+		: (st.msRootDir + _W("extra_english.lang"));
+	if(!st.mbIsFullConversion && !cPlatform::FileExists(sLangPath))
 		WriteExtraLangDescription(st.msRootDir, st.msDescription);
 
 	if(mpEditor->GetToolhubHost())
@@ -2739,6 +3127,317 @@ kGuiCallbackDeclaredFuncEnd(cProjectOverviewWindow, BtnCreateAssetDirs_Pressed);
 // Callbacks - New Story Modal
 //--------------------------------------------------------------------
 
+bool cProjectOverviewWindow::ScaffoldFullConversion(const tWString& asFolderName, const tWString& asTitle, const tWString& asAuthor,
+													const tString& asFirstMapStem, const cProjectStoryInfo* apUpgradeFromStory)
+{
+	tWString sGameDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(mpEditor->GetWorkingDir(), _W("\\"), _W("/")));
+	tWString sFcRoot = sGameDir + asFolderName + _W("/");
+	if(cPlatform::FolderExists(sFcRoot))
+	{
+		SetStatus(_W("Full Conversion folder '") + asFolderName + _W("' already exists!"), true);
+		return false;
+	}
+
+	if(!CreateFolderRecursive(sFcRoot))
+	{
+		SetStatus(_W("Failed to create folder '") + sFcRoot + _W("'"), true);
+		return false;
+	}
+
+	static const wchar_t* kFcSubs[] = {
+		L"config", L"config/lang_main", L"maps", L"entities", L"static_objects",
+		L"textures", L"sounds", L"music", L"particles", L"graphics", L"fonts", L"gui"
+	};
+	for(size_t i = 0; i < sizeof(kFcSubs) / sizeof(kFcSubs[0]); ++i)
+		CreateFolderRecursive(sFcRoot + kFcSubs[i]);
+
+	tString sFc8 = cString::To8Char(asFolderName);
+	tString sStartMapFile = asFirstMapStem + ".map";
+	tString sStartPos = "PlayerStartArea_1";
+
+	// If upgrading an existing Custom Story, copy all maps, scripts, and assets cleanly!
+	if(apUpgradeFromStory != NULL)
+	{
+		CopyDirectoryRecursive(apUpgradeFromStory->msRootDir, sFcRoot);
+		if(!apUpgradeFromStory->msStartMap.empty()) sStartMapFile = cString::To8Char(apUpgradeFromStory->msStartMap);
+		if(!apUpgradeFromStory->msStartPos.empty()) sStartPos = cString::To8Char(apUpgradeFromStory->msStartPos);
+	}
+	else
+	{
+		WriteStarterMapFile(sFcRoot + _W("maps/") + cString::To16Char(sStartMapFile), sStartPos);
+		WriteStarterHpsFile(sFcRoot + _W("maps/") + cString::To16Char(asFirstMapStem + ".hps"), sStartMapFile);
+	}
+
+	// Copy stock game.cfg, menu.cfg, pre_menu.cfg, base_english.lang, lang_main/english.lang
+	tWString sStockCfg = sGameDir + _W("config/");
+	auto CopyOrFallback = [&](const tWString& asSrc, const tWString& asDst, const char* asFallbackXml)
+	{
+		if(cPlatform::FileExists(asSrc))
+			cPlatform::CloneFile(asSrc, asDst, true);
+		else if(FILE* fp = cPlatform::OpenFile(asDst, _W("wb")))
+		{
+			fwrite(asFallbackXml, 1, strlen(asFallbackXml), fp);
+			fclose(fp);
+		}
+	};
+
+	CopyOrFallback(sStockCfg + _W("game.cfg"), sFcRoot + _W("config/game.cfg"),
+		"<Player_General FOV=\"70.0\" NearClipPlane=\"0.05\" FarClipPlane=\"400.0\" />\n"
+		"<Player_Body Size=\"0.8 1.7 0.8\" CrouchSize=\"0.8 1.1 0.8\" CameraPosAdd=\"0 -0.05 0\" Mass=\"70\" GravityForce=\"0 -20 0\" MaxStepSize=\"0.35\" />\n"
+		"<Player_Movement_Normal MaxForwardSpeed=\"2.5\" MaxBackwardSpeed=\"2.0\" MaxSidwaySpeed=\"2.25\" RunForwardMul=\"1.7\" CrouchForwardMul=\"0.65\" JumpStartForce=\"280\" JumpSound=\"player_jump\" CrouchSound=\"player_crouch\" StandSound=\"player_stand\" />\n"
+		"<Player_Lantern Color=\"0.88 0.72 0.48 0.7\" Radius=\"11.0\" LowerOilSpeed=\"0.20\" FadeLightOilAmount=\"15.0\" CastShadows=\"false\" LocalOffset=\"0.3 -0.3 -0.1\" TurnOnSound=\"ui_lantern_on.snt\" TurnOffSound=\"ui_lantern_off.snt\" OutOfOilSound=\"ui_lantern_out.snt\" DisabledSound=\"ui_lantern_disabled.snt\" />\n"
+		"<Player_Darkness MinLightLevel=\"0.15\" SanityLossPerSecond=\"0.35\" RadiusAdd=\"10.0\" LoopSoundFile=\"player_darkness.snt\" />\n"
+		"<Player_Sanity SanityRegainSpeed=\"0.5\" SanityEffectsStart=\"65.0\" SanityLowLimit=\"25.0\" NearEnemyDecrease=\"2.0\" />\n"
+		"<Player_Interaction GrabMaxForce=\"10000.0\" GrabMaxTorque=\"1000.0\" GrabMinSlowPlayerMass=\"10.0\" GrabMaxSlowPlayerMass=\"40.0\" />\n");
+
+	CopyOrFallback(sStockCfg + _W("menu.cfg"), sFcRoot + _W("config/menu.cfg"),
+		"<Main BGScene=\"menu_bg.map\" Music=\"music_menu.ogg\" MenuLogo=\"menu_logo.tga\" ZoomSound=\"ui_zoom.snt\" BGCamera_FOV=\"70.0\" />\n"
+		"<Options ShowCommentary=\"false\" />\n"
+		"<Inventory FadeInTime=\"0.30\" FadeOutTime=\"0.30\" DefaultFont=\"game_default.fnt\" HeaderFont=\"game_default.fnt\" />\n");
+
+	if(cPlatform::FileExists(sStockCfg + _W("pre_menu.cfg")))
+		cPlatform::CloneFile(sStockCfg + _W("pre_menu.cfg"), sFcRoot + _W("config/pre_menu.cfg"), true);
+	CopyOrFallback(sStockCfg + _W("base_english.lang"), sFcRoot + _W("config/base_english.lang"),
+		"<LANGUAGE>\n\t<RESOURCES></RESOURCES>\n\t<CATEGORY Name=\"MainMenu\"></CATEGORY>\n</LANGUAGE>\n");
+
+	// Seed config/lang_main/english.lang (merging extra_english.lang if upgrading a Custom Story!)
+	tWString sFcLangPath = sFcRoot + _W("config/lang_main/english.lang");
+	CopyOrFallback(sStockCfg + _W("lang_main/english.lang"), sFcLangPath,
+		"<LANGUAGE>\n\t<RESOURCES></RESOURCES>\n\t<CATEGORY Name=\"Inventory\"></CATEGORY>\n\t<CATEGORY Name=\"Journal\"></CATEGORY>\n\t<CATEGORY Name=\"Messages\"></CATEGORY>\n</LANGUAGE>\n");
+
+	if(apUpgradeFromStory != NULL)
+	{
+		tWString sExtraLang = cString::AddSlashAtEndW(apUpgradeFromStory->msRootDir) + _W("extra_english.lang");
+		if(cPlatform::FileExists(sExtraLang))
+		{
+			TiXmlDocument docBase, docExtra;
+			if(docBase.LoadFile(cString::To8Char(sFcLangPath).c_str()) && docExtra.LoadFile(cString::To8Char(sExtraLang).c_str()))
+			{
+				TiXmlElement* pBR = docBase.FirstChildElement("LANGUAGE");
+				TiXmlElement* pER = docExtra.FirstChildElement("LANGUAGE");
+				if(pBR && pER)
+				{
+					for(TiXmlElement* pEC = pER->FirstChildElement("CATEGORY"); pEC; pEC = pEC->NextSiblingElement("CATEGORY"))
+					{
+						const char* szCN = pEC->Attribute("Name");
+						if(!szCN || !szCN[0]) continue;
+						TiXmlElement* pBC = NULL;
+						for(TiXmlElement* pC = pBR->FirstChildElement("CATEGORY"); pC; pC = pC->NextSiblingElement("CATEGORY"))
+							if(pC->Attribute("Name") && strcmp(pC->Attribute("Name"), szCN) == 0) { pBC = pC; break; }
+						if(!pBC) { pBC = new TiXmlElement("CATEGORY"); pBC->SetAttribute("Name", szCN); pBR->LinkEndChild(pBC); }
+						for(TiXmlElement* pEE = pEC->FirstChildElement("Entry"); pEE; pEE = pEE->NextSiblingElement("Entry"))
+						{
+							const char* szEN = pEE->Attribute("Name");
+							if(!szEN || !szEN[0]) continue;
+							const char* szTxt = pEE->GetText() ? pEE->GetText() : "";
+							TiXmlElement* pBE = NULL;
+							for(TiXmlElement* pE = pBC->FirstChildElement("Entry"); pE; pE = pE->NextSiblingElement("Entry"))
+								if(pE->Attribute("Name") && strcmp(pE->Attribute("Name"), szEN) == 0) { pBE = pE; break; }
+							if(!pBE) { pBE = new TiXmlElement("Entry"); pBE->SetAttribute("Name", szEN); pBC->LinkEndChild(pBE); }
+							pBE->Clear();
+							pBE->LinkEndChild(new TiXmlText(szTxt));
+						}
+					}
+					docBase.SaveFile(cString::To8Char(sFcLangPath).c_str());
+				}
+			}
+		}
+	}
+
+	// Build <fc>/resources.cfg (FC asset directories prepended ABOVE stock resources.cfg!)
+	{
+		TiXmlDocument docRes;
+		TiXmlElement* pRoot = new TiXmlElement("Resources");
+		docRes.LinkEndChild(pRoot);
+		static const char* kFcResSubs[] = { "", "/maps", "/entities", "/static_objects", "/textures", "/sounds", "/music", "/particles", "/graphics", "/fonts", "/gui" };
+		for(size_t i = 0; i < sizeof(kFcResSubs) / sizeof(kFcResSubs[0]); ++i)
+		{
+			TiXmlElement* pD = new TiXmlElement("Directory");
+			tString sP = "/" + sFc8 + kFcResSubs[i];
+			pD->SetAttribute("Path", sP.c_str());
+			pD->SetAttribute("AddSubDirs", "true");
+			pRoot->LinkEndChild(pD);
+		}
+		TiXmlDocument docStock;
+		if(docStock.LoadFile(cString::To8Char(sGameDir + _W("resources.cfg")).c_str()))
+		{
+			if(TiXmlElement* pSR = docStock.FirstChildElement("Resources"))
+			{
+				for(TiXmlElement* pD = pSR->FirstChildElement("Directory"); pD; pD = pD->NextSiblingElement("Directory"))
+				{
+					if(const char* szP = pD->Attribute("Path"))
+					{
+						TiXmlElement* pCopy = new TiXmlElement("Directory");
+						pCopy->SetAttribute("Path", szP);
+						pCopy->SetAttribute("AddSubDirs", pD->Attribute("AddSubDirs") ? pD->Attribute("AddSubDirs") : "true");
+						pRoot->LinkEndChild(pCopy);
+					}
+				}
+			}
+		}
+		docRes.SaveFile(cString::To8Char(sFcRoot + _W("resources.cfg")).c_str());
+	}
+
+	// Build <fc>/config/main_init.cfg seeded from stock config/main_init.cfg so SDL2/SDL1 paths work cleanly!
+	{
+		TiXmlDocument docInit;
+		docInit.LoadFile(cString::To8Char(sStockCfg + _W("main_init.cfg")).c_str());
+		auto Ensure = [&](const char* asTag) -> TiXmlElement*
+		{
+			TiXmlElement* p = docInit.FirstChildElement(asTag);
+			if(p == NULL) { p = new TiXmlElement(asTag); docInit.LinkEndChild(p); }
+			return p;
+		};
+
+		TiXmlElement* pCfg = Ensure("ConfigFiles");
+		pCfg->SetAttribute("Resources", (sFc8 + "/resources.cfg").c_str());
+		pCfg->SetAttribute("Game",      (sFc8 + "/config/game.cfg").c_str());
+		pCfg->SetAttribute("Menu",      (sFc8 + "/config/menu.cfg").c_str());
+		if(cPlatform::FileExists(sFcRoot + _W("config/pre_menu.cfg")))
+			pCfg->SetAttribute("PreMenu", (sFc8 + "/config/pre_menu.cfg").c_str());
+		pCfg->SetAttribute("DefaultBaseLanguage", "base_english.lang");
+		pCfg->SetAttribute("DefaultGameLanguage", "english.lang");
+
+		TiXmlElement* pDirs = Ensure("Directories");
+		pDirs->SetAttribute("MainSaveFolder", sFc8.c_str());
+		pDirs->SetAttribute("BaseLanguageFolder", (sFc8 + "/config/").c_str());
+		pDirs->SetAttribute("GameLanguageFolder", (sFc8 + "/config/lang_main/").c_str());
+
+		TiXmlElement* pVars = Ensure("Variables");
+		pVars->SetAttribute("GameName", cString::To8Char(asTitle).c_str());
+
+		TiXmlElement* pStart = Ensure("StartMap");
+		pStart->SetAttribute("File", sStartMapFile.c_str());
+		pStart->SetAttribute("Folder", (sFc8 + "/maps/").c_str());
+		pStart->SetAttribute("Pos", sStartPos.c_str());
+
+		docInit.SaveFile(cString::To8Char(sFcRoot + _W("config/main_init.cfg")).c_str());
+	}
+
+	// Starter maps/inventory.hps & standalone .bat / .sh launchers
+	cProjectStoryInfo fcInfo;
+	fcInfo.mbIsFullConversion = true;
+	fcInfo.msFolderName = asFolderName;
+	fcInfo.msRootDir = sFcRoot;
+	fcInfo.msMapsFolder = _W("maps/");
+	tWString sInvOut;
+	cProjectFullConversionPanel::EnsureInventoryHps(fcInfo, sInvOut);
+	cProjectFullConversionPanel::GenerateLaunchersForFC(sGameDir, fcInfo);
+
+	ScanCustomStories();
+	SelectStoryByFolder(asFolderName);
+	SwitchSubTab(1);
+	return true;
+}
+
+bool cProjectOverviewWindow::UpgradeSelectedStoryToFullConversion()
+{
+	if(mlSelectedStory < 0 || mlSelectedStory >= (int)mvStories.size())
+	{
+		SetStatus(_W("Select a Custom Story first"), true);
+		return false;
+	}
+	const cProjectStoryInfo srcCopy = mvStories[mlSelectedStory];
+	if(srcCopy.mbIsFullConversion)
+	{
+		SwitchSubTab(1);
+		return true;
+	}
+
+	tWString sFcFolder = srcCopy.msFolderName + _W("_fc");
+	tWString sGameDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(mpEditor->GetWorkingDir(), _W("\\"), _W("/")));
+	for(int k = 2; k < 50 && cPlatform::FolderExists(sGameDir + sFcFolder); ++k)
+		sFcFolder = srcCopy.msFolderName + _W("_fc") + cString::ToStringW(k);
+
+	tString sFirstStem = srcCopy.msStartMap.empty() ? "01_start" : cString::To8Char(cString::SetFileExtW(srcCopy.msStartMap, _W("")));
+	if(ScaffoldFullConversion(sFcFolder, srcCopy.msDisplayName, srcCopy.msAuthor, sFirstStem, &srcCopy))
+	{
+		SetStatus(_W("Upgraded '") + srcCopy.msDisplayName + _W("' -> Full Conversion '") + sFcFolder + _W("/' (original story kept intact!)"), false, true);
+		return true;
+	}
+	return false;
+}
+
+bool cProjectOverviewWindow::LaunchAmnesiaWithInitCfg(const tString& asInitCfgRelPath, const tWString& asStatusLabel)
+{
+	tWString sGameDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(mpEditor->GetWorkingDir(), _W("\\"), _W("/")));
+	tWString sExePath;
+#ifdef WIN32
+	static const wchar_t* kExeCandidates[] = { L"Amnesia.exe", L"Amnesia_NoSteam.exe" };
+	const int kExeCount = 2;
+#else
+	static const wchar_t* kExeCandidates[] = { L"Amnesia.bin.x86_64", L"Amnesia.bin64", L"Amnesia.bin", L"Amnesia.bin.x86" };
+	const int kExeCount = 4;
+#endif
+	for(int i = 0; i < kExeCount; ++i)
+	{
+		tWString sCand = sGameDir + kExeCandidates[i];
+		if(cPlatform::FileExists(sCand)) { sExePath = sCand; break; }
+	}
+	if(sExePath.empty())
+	{
+		SetStatus(_W("Could not find Amnesia executable in: ") + sGameDir, true);
+		return false;
+	}
+
+#ifdef WIN32
+	tWString sExeWin = cString::ReplaceCharToW(sExePath, _W("/"), _W("\\"));
+	tWString sDirWin = cString::ReplaceCharToW(sGameDir, _W("/"), _W("\\"));
+	tWString sCmdLine = _W("\"") + sExeWin + _W("\" ") + cString::To16Char(asInitCfgRelPath);
+
+	STARTUPINFOW si; PROCESS_INFORMATION pi;
+	ZeroMemory(&si, sizeof(si)); si.cb = sizeof(si); ZeroMemory(&pi, sizeof(pi));
+	std::vector<wchar_t> vCmdBuf(sCmdLine.begin(), sCmdLine.end()); vCmdBuf.push_back(L'\0');
+	if(!CreateProcessW(sExeWin.c_str(), &vCmdBuf[0], NULL, NULL, FALSE,
+					   DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, NULL, sDirWin.c_str(), &si, &pi))
+	{
+		SetStatus(_W("Failed to launch Amnesia.exe for Full Conversion"), true);
+		return false;
+	}
+	CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+#else
+	tString sGameDir8 = cString::To8Char(sGameDir);
+	tString sExePath8 = cString::To8Char(sExePath);
+	tString sNewLd;
+	if(cPlatform::FolderExists(sGameDir + _W("libs64"))) sNewLd += sGameDir8 + "libs64:";
+	if(cPlatform::FolderExists(sGameDir + _W("libs")))   sNewLd += sGameDir8 + "libs:";
+	const char* pOldLd = getenv("LD_LIBRARY_PATH");
+	if(pOldLd && pOldLd[0]) sNewLd += pOldLd;
+
+	pid_t pid = fork();
+	if(pid < 0) { SetStatus(_W("Failed to fork process for Full Conversion"), true); return false; }
+	if(pid == 0)
+	{
+		pid_t pid2 = fork();
+		if(pid2 == 0)
+		{
+			setsid();
+			if(chdir(sGameDir8.c_str()) != 0) _exit(127);
+			if(!sNewLd.empty()) setenv("LD_LIBRARY_PATH", sNewLd.c_str(), 1);
+			execl(sExePath8.c_str(), sExePath8.c_str(), asInitCfgRelPath.c_str(), (char*)NULL);
+			_exit(127);
+		}
+		_exit(0);
+	}
+	waitpid(pid, NULL, 0);
+#endif
+	SetStatus(asStatusLabel, false, true);
+	return true;
+}
+
+bool cProjectOverviewWindow::LaunchActiveFullConversion(bool abDevSkipMenu)
+{
+	if(mlSelectedStory < 0 || mlSelectedStory >= (int)mvStories.size()) return false;
+	const cProjectStoryInfo& st = mvStories[mlSelectedStory];
+	if(!st.mbIsFullConversion) return false;
+
+	if(abDevSkipMenu)
+		return BtnPlayStoryDev_Pressed(NULL, cGuiMessageData());
+
+	tString sInitRel = cString::To8Char(st.msFolderName) + "/config/main_init.cfg";
+	return LaunchAmnesiaWithInitCfg(sInitRel, _W("Launched Full Conversion '") + st.msDisplayName + _W("' with Main Menu (") + cString::To16Char(sInitRel) + _W(")"));
+}
+
 bool cProjectOverviewWindow::NewStoryCreate_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
 {
 	if(mpNewStoryWin == NULL) return true;
@@ -2761,6 +3460,17 @@ bool cProjectOverviewWindow::NewStoryCreate_Pressed(iWidget* apWidget, const cGu
 	if(sFirstMapStem.empty()) sFirstMapStem = "01_start";
 
 	tWString sFolderW = cString::To16Char(sFolder);
+
+	if(mbNewProjectIsFC)
+	{
+		if(ScaffoldFullConversion(sFolderW, sTitle, sAuthor, sFirstMapStem, NULL))
+		{
+			mbPendingCloseNewStory = true;
+			SetStatus(_W("Created Full Conversion '") + sTitle + _W("' with configs, starter map & launchers!"), false, true);
+		}
+		return true;
+	}
+
 	tWString sStoryRoot = msCustomStoriesRoot + sFolderW + _W("/");
 	if(cPlatform::FolderExists(sStoryRoot))
 	{
@@ -2838,14 +3548,16 @@ void cProjectOverviewWindow::RunDeepStoryValidation()
 	}
 
 	const cProjectStoryInfo& st = mvStories[mlSelectedStory];
-	tWString sLangPath = cString::AddSlashAtEndW(st.msRootDir) + _W("extra_english.lang");
+	tWString sLangPath = st.mbIsFullConversion
+		? (cString::AddSlashAtEndW(st.msLangDir) + _W("english.lang"))
+		: (cString::AddSlashAtEndW(st.msRootDir) + (st.msExtraLangPrefix.empty() ? _W("extra_") : st.msExtraLangPrefix) + _W("english.lang"));
 
-	// 1. Collect all .lang entries in extra_english.lang
+	// 1. Collect all .lang entries
 	std::set<tString> setLangEntries;
 	if(!cPlatform::FileExists(sLangPath))
 	{
 		cProjectHealthIssue iss;
-		iss.msSummary = _W("[WARN] Missing extra_english.lang");
+		iss.msSummary = _W("[WARN] Missing ") + cString::GetFileNameW(sLangPath);
 		iss.msTargetFile = sLangPath;
 		iss.mbIsError = false;
 		mvHealthIssues.push_back(iss);
@@ -3172,6 +3884,26 @@ bool cProjectOverviewWindow::ExportStoryToZip(const cProjectStoryInfo& aStory, c
 	std::vector<sZipFileItem> vFiles;
 	tString sRootPrefix = cString::S16BitToUTF8(aStory.msFolderName) + "/";
 	CollectStoryFilesForZip(aStory.msRootDir, sRootPrefix, vFiles, 0);
+	if(aStory.mbIsFullConversion && mpEditor)
+	{
+		tWString sGameDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(mpEditor->GetWorkingDir(), _W("\\"), _W("/")));
+		tWString sBatName = _W("Launch_") + aStory.msFolderName + _W(".bat");
+		tWString sShName  = _W("launch_") + aStory.msFolderName + _W(".sh");
+		if(cPlatform::FileExists(sGameDir + sBatName))
+		{
+			sZipFileItem it;
+			it.msDiskPath = sGameDir + sBatName;
+			it.msZipPath  = cString::S16BitToUTF8(sBatName);
+			vFiles.push_back(it);
+		}
+		if(cPlatform::FileExists(sGameDir + sShName))
+		{
+			sZipFileItem it;
+			it.msDiskPath = sGameDir + sShName;
+			it.msZipPath  = cString::S16BitToUTF8(sShName);
+			vFiles.push_back(it);
+		}
+	}
 	if(vFiles.empty() || vFiles.size() > 65535) return false;
 
 	FILE* fpOut = cPlatform::OpenFile(asZipOutPath, _W("wb"));
@@ -3291,19 +4023,24 @@ bool cProjectOverviewWindow::BtnExportZip_Pressed(iWidget* apWidget, const cGuiM
 	}
 
 	const cProjectStoryInfo& st = mvStories[mlSelectedStory];
-	tWString sZipPath = msCustomStoriesRoot + st.msFolderName + _W("_release.zip");
+	tWString sGameDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(mpEditor->GetWorkingDir(), _W("\\"), _W("/")));
+	tWString sZipPath = st.mbIsFullConversion
+		? (sGameDir + st.msFolderName + _W("_FC_release.zip"))
+		: (msCustomStoriesRoot + st.msFolderName + _W("_release.zip"));
 	int lCount = 0;
 	unsigned long long lBytes = 0;
 	if(ExportStoryToZip(st, sZipPath, lCount, lBytes))
 	{
-		char szBuf[192];
+		char szBuf[224];
 		double dMB = (double)lBytes / (1024.0 * 1024.0);
+		tString sRelDest = st.mbIsFullConversion
+			? (cString::To8Char(st.msFolderName) + "_FC_release.zip")
+			: ("custom_stories/" + cString::To8Char(st.msFolderName) + "_release.zip");
 		if(dMB >= 1.0)
-			snprintf(szBuf, sizeof(szBuf), "Exported %d files (%.2f MB) -> custom_stories/%s_release.zip",
-					 lCount, dMB, cString::To8Char(st.msFolderName).c_str());
+			snprintf(szBuf, sizeof(szBuf), "Exported %d files (%.2f MB) -> %s", lCount, dMB, sRelDest.c_str());
 		else
-			snprintf(szBuf, sizeof(szBuf), "Exported %d files (%llu KB) -> custom_stories/%s_release.zip",
-					 lCount, (unsigned long long)cMath::Max(1, (int)((lBytes + 1023) / 1024)), cString::To8Char(st.msFolderName).c_str());
+			snprintf(szBuf, sizeof(szBuf), "Exported %d files (%llu KB) -> %s",
+					 lCount, (unsigned long long)cMath::Max(1, (int)((lBytes + 1023) / 1024)), sRelDest.c_str());
 		SetStatus(cString::To16Char(szBuf), false, true);
 	}
 	else

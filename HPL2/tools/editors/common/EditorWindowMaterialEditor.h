@@ -263,6 +263,18 @@ public:
 
 	bool LoadMaterial(const tWString& asFilename);
 	void SaveMaterial(const tWString& asFilename);
+	bool SaveMaterialSnapshot(const tWString& asTargetPath);
+	bool HasUnsavedChanges() const { return mbMaterialDirty; }
+	unsigned int GetEditRevision() const { return mlMaterialRevision; }
+	const tWString& GetMaterialFile() const { return msMatFilename; }
+	void MarkMaterialModified() { mbMaterialDirty = true; ++mlMaterialRevision; }
+	bool RestoreRecoveredMaterial(const tWString& asBackupPath, const tWString& asOriginalPath)
+	{
+		if(!LoadMaterial(asBackupPath)) return false;
+		msMatFilename = asOriginalPath;
+		MarkMaterialModified();
+		return true;
+	}
 
 	void SetPreviewUpdated() { mbPreviewNeedsUpdate = true; }
 	void UpdatePreview(cMaterial* apMat);
@@ -381,6 +393,8 @@ protected:
 	cMaterialWrapper* mpMaterial;
 
 	bool mbPreviewNeedsUpdate;
+	bool mbMaterialDirty;
+	unsigned int mlMaterialRevision;
 
 	tWStringVec mvTempLoadedFiles;
 	tWString msMatFilename;

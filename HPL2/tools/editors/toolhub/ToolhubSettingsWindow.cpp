@@ -19,6 +19,7 @@
 
 #include "ToolhubSettingsWindow.h"
 #include "ToolhubApp.h"
+#include "ToolhubUiSounds.h"
 #include "../common/EditorAssetPacks.h"
 #include "../common/EditorKeybindings.h"
 
@@ -41,6 +42,10 @@ namespace
 		{ 2560, 1440, L"2560 x 1440 (QHD)" }
 	};
 	static const int kDevResPresetCount = 8;
+	static const int kAutosaveIntervals[] = { 1, 2, 3, 5, 10, 15, 30 };
+	static const int kAutosaveIntervalCount = 7;
+	static const int kAutosaveMaxCounts[] = { 3, 5, 10, 20 };
+	static const int kAutosaveMaxCountNum = 4;
 	static int glLastSettingsTab = 0;
 }
 
@@ -54,12 +59,12 @@ cToolhubSettingsWindow::cToolhubSettingsWindow(cToolhubApp* apApp, cGuiSet* apSe
 
 	mpWindow = NULL;
 	mpTabBarFrame = NULL;
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < 6; ++i)
 	{
 		mpTabBtns[i] = NULL;
 		mpTabPages[i] = NULL;
 	}
-	mlActiveTab = cMath::Clamp(glLastSettingsTab, 0, 3);
+	mlActiveTab = cMath::Clamp(glLastSettingsTab, 0, 5);
 
 	mpLblSecDisplay = NULL;
 	mpDivDisplay = NULL;
@@ -143,6 +148,41 @@ cToolhubSettingsWindow::cToolhubSettingsWindow(cToolhubApp* apApp, cGuiSet* apSe
 	mbCapturingKey = false;
 	mlCaptureAction = -1;
 
+	mpLblSecAutosave = NULL;
+	mpDivAutosave = NULL;
+	mpChkAutosaveEnable = NULL;
+	mpCmbAutosaveInterval = NULL;
+	mpCmbAutosaveMode = NULL;
+	mpLblAutosaveModeHint = NULL;
+	mpCmbAutosaveMaxBackups = NULL;
+	mpCmbAutosaveLocation = NULL;
+	mpTxtAutosaveCustomDir = NULL;
+	mpBtnAutosaveCustomBrowse = NULL;
+	mpChkAutosaveNotify = NULL;
+	mpLblSecRecovery = NULL;
+	mpDivRecovery = NULL;
+	mpAutosaveStatusFrame = NULL;
+	mpLblAutosaveStatus = NULL;
+	mpLblAutosaveDir = NULL;
+	mpBtnAutosaveNow = NULL;
+	mpBtnAutosaveOpenDir = NULL;
+
+	mpLblSecUiSounds = NULL;
+	mpDivUiSounds = NULL;
+	mpChkUiSoundsEnable = NULL;
+	mpTxtUiSoundsVol = NULL;
+	mpLblUiSoundsHint = NULL;
+	mpLblSecUiSoundEvents = NULL;
+	mpDivUiSoundEvents = NULL;
+	for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
+	{
+		mvTxtUiSoundFile[i] = NULL;
+		mvBtnUiSoundBrowse[i] = NULL;
+		mvBtnUiSoundPlay[i] = NULL;
+		mvBtnUiSoundReset[i] = NULL;
+	}
+	mlBrowsingUiSoundIdx = -1;
+
 	mpDivFooter = NULL;
 	mpBtnReset = NULL;
 	mpLblFooterStatus = NULL;
@@ -162,10 +202,32 @@ cToolhubSettingsWindow::~cToolhubSettingsWindow()
 void cToolhubSettingsWindow::Close()
 {
 	CancelKeyCapture();
+	cToolhubUiSounds::Get().StopPreview();
+	if(mpApp)
+		mpApp->SavePreferencesNow();
 	if(mpWindow && mpSet)
 	{
 		mpSet->DestroyWidget(mpWindow, true);
 		mpWindow = NULL;
+	}
+}
+
+void cToolhubSettingsWindow::Update(float afTimeStep)
+{
+	if(mpWindow == NULL) return;
+	if(mlActiveTab == 4)
+	{
+		static float sfAutosaveUiAcc = 0.0f;
+		sfAutosaveUiAcc += afTimeStep;
+		if(sfAutosaveUiAcc >= 0.5f)
+		{
+			sfAutosaveUiAcc = 0.0f;
+			UpdateAutosaveStatusUI();
+		}
+	}
+	else if(mlActiveTab == 5)
+	{
+		UpdateUiSoundsUI();
 	}
 }
 
@@ -175,8 +237,8 @@ void cToolhubSettingsWindow::BuildUI()
 {
 	if(mpSet == NULL) return;
 
-	const float fWinW = 616.0f;
-	const float fWinH = 502.0f;
+	const float fWinW = 688.0f;
+	const float fWinH = 524.0f;
 	const float fOuterPad = 12.0f;
 	const float fTabBarY = 30.0f;
 	const float fTabBarH = 34.0f;
@@ -210,27 +272,31 @@ void cToolhubSettingsWindow::BuildUI()
 	};
 
 	// ================================================================
-	// Top Tab Bar: Display & Perf | Theme & Style | Asset Packs | Keybindings
+	// Top Tab Bar: Display | Themes | Asset Packs | Keybindings | Autosave | UI Sounds
 	// ================================================================
 	mpTabBarFrame = mpSet->CreateWidgetFrame(cVector3f(fOuterPad, fTabBarY, 1.0f), cVector2f(fPageW, fTabBarH), false, mpWindow);
 	mpTabBarFrame->SetDrawBackground(true);
 
-	static const wchar_t* kTabLabels[4] = {
-		L"Display & Perf",
-		L"Theme & Style",
+	static const wchar_t* kTabLabels[6] = {
+		L"Display",
+		L"Themes",
 		L"Asset Packs",
-		L"Keybindings"
+		L"Keybindings",
+		L"Autosave",
+		L"UI Sounds"
 	};
-	static const char* kTabIcons[4] = {
+	static const char* kTabIcons[6] = {
 		"ui_settings",
 		"ui_wand",
 		"ui_import",
-		"ui_check"
+		"ui_check",
+		"ui_save",
+		"ui_sound"
 	};
 
-	float fTabGap = 6.0f;
-	float fTabBtnW = (fPageW - 12.0f - fTabGap * 3.0f) / 4.0f;
-	for(int i = 0; i < 4; ++i)
+	float fTabGap = 5.0f;
+	float fTabBtnW = (fPageW - 12.0f - fTabGap * 5.0f) / 6.0f;
+	for(int i = 0; i < 6; ++i)
 	{
 		mpTabBtns[i] = mpSet->CreateWidgetButton(
 			cVector3f(6.0f + i * (fTabBtnW + fTabGap), 4.0f, 1.0f),
@@ -696,6 +762,188 @@ void cToolhubSettingsWindow::BuildUI()
 	}
 
 	// ================================================================
+	// TAB 4: AUTOSAVE & CRASH RECOVERY
+	// ================================================================
+	{
+		cWidgetFrame* pP = mpTabPages[4];
+		float fY = 14.0f;
+
+		mpLblSecAutosave = mpSet->CreateWidgetLabel(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 18.0f), _W("AUTOMATIC BACKUPS"), pP);
+		mpLblSecAutosave->SetDefaultFontSize(cVector2f(12.5f, 12.5f));
+		fY += 20.0f;
+
+		mpDivAutosave = mpSet->CreateWidgetFrame(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 1.0f), false, pP);
+		mpDivAutosave->SetDrawBackground(true);
+		fY += 12.0f;
+
+		mpChkAutosaveEnable = mpSet->CreateWidgetCheckBox(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 20.0f),
+			_W("Enable automatic background backups for modified tabs (skips untouched files)"), pP);
+		mpChkAutosaveEnable->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(AutosaveEnable_Changed));
+		fY += 30.0f;
+
+		mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("Interval:"), pP);
+		mpCmbAutosaveInterval = mpSet->CreateWidgetComboBox(cVector3f(fCtrlX, fY, 1.0f), cVector2f(184.0f, 24.0f), _W(""), pP);
+		mpCmbAutosaveInterval->AddItem(_W("Every 1 minute"));
+		mpCmbAutosaveInterval->AddItem(_W("Every 2 minutes"));
+		mpCmbAutosaveInterval->AddItem(_W("Every 3 minutes"));
+		mpCmbAutosaveInterval->AddItem(_W("Every 5 minutes (Default)"));
+		mpCmbAutosaveInterval->AddItem(_W("Every 10 minutes"));
+		mpCmbAutosaveInterval->AddItem(_W("Every 15 minutes"));
+		mpCmbAutosaveInterval->AddItem(_W("Every 30 minutes"));
+		mpCmbAutosaveInterval->SetMaxShownItems(7);
+		mpCmbAutosaveInterval->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(AutosaveInterval_Changed));
+
+		mpSet->CreateWidgetLabel(cVector3f(fCtrlX + 194.0f, fY + 4.0f, 1.0f), cVector2f(78.0f, 18.0f), _W("Keep Last:"), pP);
+		mpCmbAutosaveMaxBackups = mpSet->CreateWidgetComboBox(cVector3f(fCtrlX + 276.0f, fY, 1.0f), cVector2f(fCtrlW - 276.0f, 24.0f), _W(""), pP);
+		mpCmbAutosaveMaxBackups->AddItem(_W("3 backups"));
+		mpCmbAutosaveMaxBackups->AddItem(_W("5 backups"));
+		mpCmbAutosaveMaxBackups->AddItem(_W("10 backups"));
+		mpCmbAutosaveMaxBackups->AddItem(_W("20 backups"));
+		mpCmbAutosaveMaxBackups->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(AutosaveMaxBackups_Changed));
+		fY += 32.0f;
+
+		mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("Save Mode:"), pP);
+		mpCmbAutosaveMode = mpSet->CreateWidgetComboBox(cVector3f(fCtrlX, fY, 1.0f), cVector2f(fCtrlW, 24.0f), _W(""), pP);
+		mpCmbAutosaveMode->AddItem(_W("Safe Recovery Backups Only (Recommended)"));
+		mpCmbAutosaveMode->AddItem(_W("Save Active File + Rotating Backups"));
+		mpCmbAutosaveMode->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(AutosaveMode_Changed));
+		fY += 28.0f;
+
+		mpLblAutosaveModeHint = mpSet->CreateWidgetLabel(cVector3f(fCtrlX, fY, 1.0f), cVector2f(fCtrlW, 18.0f), _W(""), pP);
+		mpLblAutosaveModeHint->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
+		fY += 24.0f;
+
+		mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("Backup Folder:"), pP);
+		mpCmbAutosaveLocation = mpSet->CreateWidgetComboBox(cVector3f(fCtrlX, fY, 1.0f), cVector2f(fCtrlW, 24.0f), _W(""), pP);
+		mpCmbAutosaveLocation->AddItem(_W("Next to project file (_autosave/ subfolder)"));
+		mpCmbAutosaveLocation->AddItem(_W("Central Toolhub autosaves folder"));
+		mpCmbAutosaveLocation->AddItem(_W("Custom folder (choose path below)"));
+		mpCmbAutosaveLocation->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(AutosaveLocation_Changed));
+		fY += 30.0f;
+
+		mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("Custom Folder:"), pP);
+		mpTxtAutosaveCustomDir = mpSet->CreateWidgetTextBox(cVector3f(fCtrlX, fY, 1.0f), cVector2f(fCtrlW - 92.0f, 24.0f), _W(""), pP);
+		mpTxtAutosaveCustomDir->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(AutosaveCustomDir_Commit));
+		mpBtnAutosaveCustomBrowse = mpSet->CreateWidgetButton(cVector3f(fCtrlX + fCtrlW - 86.0f, fY, 1.0f), cVector2f(86.0f, 24.0f), _W("Browse..."), pP);
+		mpBtnAutosaveCustomBrowse->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(AutosaveCustomBrowse_Pressed));
+		fY += 30.0f;
+
+		mpChkAutosaveNotify = mpSet->CreateWidgetCheckBox(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 20.0f),
+			_W("Show brief \"Autosaved HH:MM\" notice in the top bar"), pP);
+		mpChkAutosaveNotify->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(AutosaveNotify_Changed));
+		fY += 30.0f;
+
+		// Recovery & Live Status section
+		mpLblSecRecovery = mpSet->CreateWidgetLabel(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 18.0f), _W("CRASH RECOVERY & STATUS"), pP);
+		mpLblSecRecovery->SetDefaultFontSize(cVector2f(12.5f, 12.5f));
+		fY += 20.0f;
+
+		mpDivRecovery = mpSet->CreateWidgetFrame(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 1.0f), false, pP);
+		mpDivRecovery->SetDrawBackground(true);
+		fY += 10.0f;
+
+		mpAutosaveStatusFrame = mpSet->CreateWidgetFrame(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 54.0f), true, pP);
+		mpAutosaveStatusFrame->SetDrawBackground(true);
+
+		mpLblAutosaveStatus = mpSet->CreateWidgetLabel(cVector3f(10.0f, 7.0f, 1.0f), cVector2f(fInnerW - 20.0f, 18.0f), _W(""), mpAutosaveStatusFrame);
+		mpLblAutosaveStatus->SetDefaultFontSize(cVector2f(11.5f, 11.5f));
+		mpLblAutosaveStatus->SetClipActive(true);
+
+		mpLblAutosaveDir = mpSet->CreateWidgetLabel(cVector3f(10.0f, 29.0f, 1.0f), cVector2f(fInnerW - 20.0f, 18.0f), _W(""), mpAutosaveStatusFrame);
+		mpLblAutosaveDir->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
+		mpLblAutosaveDir->SetClipActive(true);
+		fY += 64.0f;
+
+		mpBtnAutosaveNow = mpSet->CreateWidgetButton(cVector3f(fPadX, fY, 1.0f), cVector2f(174.0f, 28.0f), _W("Save Backup Now"), pP);
+		mpBtnAutosaveNow->SetAccentColor(cColor(0.18f, 0.82f, 0.50f, 1.0f));
+		SetBtnIcon(mpBtnAutosaveNow, "ui_save");
+		mpBtnAutosaveNow->SetToolTip(_W("Immediately create recovery backups for all tabs with unsaved edits"));
+		mpBtnAutosaveNow->SetToolTipEnabled(true);
+		mpBtnAutosaveNow->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(AutosaveNow_Pressed));
+
+		mpBtnAutosaveOpenDir = mpSet->CreateWidgetButton(cVector3f(fPadX + 184.0f, fY, 1.0f), cVector2f(188.0f, 28.0f), _W("Open Autosaves Folder"), pP);
+		SetBtnIcon(mpBtnAutosaveOpenDir, "ui_export");
+		mpBtnAutosaveOpenDir->SetToolTip(_W("Open the active autosaves directory in your file manager"));
+		mpBtnAutosaveOpenDir->SetToolTipEnabled(true);
+		mpBtnAutosaveOpenDir->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(AutosaveOpenDir_Pressed));
+	}
+
+	// ================================================================
+	// TAB 5: TACTILE UI FEEDBACK SOUNDS
+	// ================================================================
+	{
+		cWidgetFrame* pP = mpTabPages[5];
+		float fY = 14.0f;
+
+		mpLblSecUiSounds = mpSet->CreateWidgetLabel(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 18.0f), _W("TACTILE UI FEEDBACK SOUNDS"), pP);
+		mpLblSecUiSounds->SetDefaultFontSize(cVector2f(12.5f, 12.5f));
+		fY += 20.0f;
+
+		mpDivUiSounds = mpSet->CreateWidgetFrame(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 1.0f), false, pP);
+		mpDivUiSounds->SetDrawBackground(true);
+		fY += 12.0f;
+
+		mpChkUiSoundsEnable = mpSet->CreateWidgetCheckBox(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 20.0f),
+			_W("Enable tactile UI feedback sounds (clicks, scrub wheels, placing objects & saves)"), pP);
+		mpChkUiSoundsEnable->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(UiSoundEnable_Changed));
+		fY += 32.0f;
+
+		mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 6.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("Volume (%):"), pP);
+		mpTxtUiSoundsVol = mpSet->CreateWidgetTextBox(cVector3f(fCtrlX, fY, 1.0f), cVector2f(138.0f, 22.0f), _W("35"), pP, eWidgetTextBoxInputType_Numeric, 5.0f, true);
+		mpTxtUiSoundsVol->SetLowerBound(true, 0.0f);
+		mpTxtUiSoundsVol->SetUpperBound(true, 100.0f);
+		mpTxtUiSoundsVol->SetDecimals(0);
+		mpTxtUiSoundsVol->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(UiSoundVol_Changed));
+
+		mpLblUiSoundsHint = mpSet->CreateWidgetLabel(cVector3f(fCtrlX + 150.0f, fY + 8.0f, 1.0f), cVector2f(fCtrlW - 150.0f, 20.0f),
+			_W("Drag the wheel to adjust (35% is subtle ear-candy)"), pP);
+		mpLblUiSoundsHint->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
+		fY += 46.0f;
+
+		mpLblSecUiSoundEvents = mpSet->CreateWidgetLabel(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 18.0f), _W("CUSTOMIZE SOUND CLIPS (.WAV / .OGG / .SNT)"), pP);
+		mpLblSecUiSoundEvents->SetDefaultFontSize(cVector2f(12.5f, 12.5f));
+		fY += 20.0f;
+
+		mpDivUiSoundEvents = mpSet->CreateWidgetFrame(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 1.0f), false, pP);
+		mpDivUiSoundEvents->SetDrawBackground(true);
+		fY += 14.0f;
+
+		const float fSndLabelW = 154.0f;
+		const float fSndCtrlX = fPadX + fSndLabelW + 6.0f;
+		const float fPlayW = 54.0f;
+		const float fBrowseW = 68.0f;
+		const float fResetW = 54.0f;
+		const float fBoxW = fPageW - fSndCtrlX - fPadX - (fPlayW + fBrowseW + fResetW + 14.0f);
+
+		for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
+		{
+			eGuiUiSound s = (eGuiUiSound)i;
+			mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fSndLabelW, 18.0f), cToolhubUiSounds::GetSoundLabel(s), pP);
+
+			mvTxtUiSoundFile[i] = mpSet->CreateWidgetTextBox(cVector3f(fSndCtrlX, fY, 1.0f), cVector2f(fBoxW, 24.0f), _W(""), pP);
+			mvTxtUiSoundFile[i]->SetUserValue(i);
+			mvTxtUiSoundFile[i]->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(UiSoundPath_Commit));
+
+			float fBX = fSndCtrlX + fBoxW + 4.0f;
+			mvBtnUiSoundBrowse[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY, 1.0f), cVector2f(fBrowseW, 24.0f), _W("Browse"), pP);
+			mvBtnUiSoundBrowse[i]->SetUserValue(i);
+			mvBtnUiSoundBrowse[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(UiSoundBrowse_Pressed));
+			fBX += fBrowseW + 4.0f;
+
+			mvBtnUiSoundPlay[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY, 1.0f), cVector2f(fPlayW, 24.0f), _W("Play"), pP);
+			mvBtnUiSoundPlay[i]->SetUserValue(i);
+			mvBtnUiSoundPlay[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(UiSoundPlay_Pressed));
+			fBX += fPlayW + 4.0f;
+
+			mvBtnUiSoundReset[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY, 1.0f), cVector2f(fResetW, 24.0f), _W("Reset"), pP);
+			mvBtnUiSoundReset[i]->SetUserValue(i);
+			mvBtnUiSoundReset[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(UiSoundReset_Pressed));
+
+			fY += 34.0f;
+		}
+	}
+
+	// ================================================================
 	// Footer (Shared across all tabs)
 	// ================================================================
 	mpDivFooter = mpSet->CreateWidgetFrame(cVector3f(fOuterPad, fWinH - 46.0f, 1.0f), cVector2f(fPageW, 1.0f), false, mpWindow);
@@ -717,12 +965,12 @@ void cToolhubSettingsWindow::BuildUI()
 
 void cToolhubSettingsWindow::SwitchTab(int alTabIdx)
 {
-	if(alTabIdx < 0 || alTabIdx >= 4) return;
+	if(alTabIdx < 0 || alTabIdx >= 6) return;
 	CancelKeyCapture();
 	mlActiveTab = alTabIdx;
 	glLastSettingsTab = alTabIdx;
 
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < 6; ++i)
 	{
 		if(mpTabBtns[i]) mpTabBtns[i]->SetPressed(i == mlActiveTab, false);
 		if(mpTabPages[i])
@@ -733,6 +981,10 @@ void cToolhubSettingsWindow::SwitchTab(int alTabIdx)
 	}
 	if(mlActiveTab == 3)
 		RebuildKeybindList();
+	else if(mlActiveTab == 4)
+		UpdateAutosaveStatusUI();
+	else if(mlActiveTab == 5)
+		UpdateUiSoundsUI();
 }
 
 void cToolhubSettingsWindow::RebuildThemeCombo()
@@ -842,11 +1094,51 @@ void cToolhubSettingsWindow::RefreshFromApp()
 		if(mpChkHideIncompat) mpChkHideIncompat->SetChecked(packs.GetHideIncompatibleEntities(), false);
 	}
 
+	if(mpChkAutosaveEnable)
+		mpChkAutosaveEnable->SetChecked(mpApp->GetAutosaveEnabled(), false);
+	if(mpCmbAutosaveInterval)
+	{
+		int lCur = mpApp->GetAutosaveIntervalMin();
+		int lIdx = 3; // 5 min default
+		for(int i = 0; i < kAutosaveIntervalCount; ++i)
+			if(kAutosaveIntervals[i] == lCur) { lIdx = i; break; }
+		mpCmbAutosaveInterval->SetSelectedItem(lIdx, false, false);
+	}
+	if(mpCmbAutosaveMaxBackups)
+	{
+		int lCur = mpApp->GetAutosaveMaxBackups();
+		int lIdx = 1; // 5 default
+		for(int i = 0; i < kAutosaveMaxCountNum; ++i)
+			if(kAutosaveMaxCounts[i] == lCur) { lIdx = i; break; }
+		mpCmbAutosaveMaxBackups->SetSelectedItem(lIdx, false, false);
+	}
+	if(mpCmbAutosaveMode)
+		mpCmbAutosaveMode->SetSelectedItem(mpApp->GetAutosaveMode() == 1 ? 1 : 0, false, false);
+	if(mpCmbAutosaveLocation)
+		mpCmbAutosaveLocation->SetSelectedItem(cMath::Clamp(mpApp->GetAutosaveLocationMode(), 0, 2), false, false);
+	if(mpTxtAutosaveCustomDir)
+		mpTxtAutosaveCustomDir->SetText(mpApp->GetAutosaveCustomDir());
+	if(mpChkAutosaveNotify)
+		mpChkAutosaveNotify->SetChecked(mpApp->GetAutosaveNotify(), false);
+
+	{
+		cToolhubUiSounds& uis = cToolhubUiSounds::Get();
+		if(mpChkUiSoundsEnable) mpChkUiSoundsEnable->SetChecked(uis.IsEnabled(), false);
+		if(mpTxtUiSoundsVol) mpTxtUiSoundsVol->SetNumericValue(floorf(uis.GetVolume() * 100.0f + 0.5f));
+		for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
+		{
+			if(mvTxtUiSoundFile[i])
+				mvTxtUiSoundFile[i]->SetText(cString::To16Char(uis.GetSoundFile((eGuiUiSound)i)));
+		}
+	}
+
 	mbSyncing = false;
 
 	UpdateThemeVisuals();
 	UpdateFontPreview();
 	UpdateAssetPackStatusUI();
+	UpdateAutosaveStatusUI();
+	UpdateUiSoundsUI();
 	RebuildKeybindList();
 	SwitchTab(mlActiveTab);
 }
@@ -858,8 +1150,23 @@ void cToolhubSettingsWindow::UpdateThemeVisuals()
 	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
 
 	if(mpTabBarFrame)       mpTabBarFrame->SetBackGroundColor(pal.mHeaderBar);
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < 6; ++i)
 		if(mpTabPages[i])   mpTabPages[i]->SetBackGroundColor(pal.mPanelSurface);
+
+	if(mpLblSecUiSounds)      mpLblSecUiSounds->SetDefaultFontColor(pal.mAccent);
+	if(mpDivUiSounds)         mpDivUiSounds->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpLblUiSoundsHint)     mpLblUiSoundsHint->SetDefaultFontColor(pal.mTextMuted);
+	if(mpLblSecUiSoundEvents) mpLblSecUiSoundEvents->SetDefaultFontColor(pal.mAccent);
+	if(mpDivUiSoundEvents)    mpDivUiSoundEvents->SetBackGroundColor(pal.mBorderSubtle);
+
+	if(mpLblSecAutosave)    mpLblSecAutosave->SetDefaultFontColor(pal.mAccent);
+	if(mpDivAutosave)       mpDivAutosave->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpLblAutosaveModeHint) mpLblAutosaveModeHint->SetDefaultFontColor(pal.mTextMuted);
+	if(mpLblSecRecovery)    mpLblSecRecovery->SetDefaultFontColor(pal.mAccent);
+	if(mpDivRecovery)       mpDivRecovery->SetBackGroundColor(pal.mBorderSubtle);
+	if(mpAutosaveStatusFrame) mpAutosaveStatusFrame->SetBackGroundColor(pal.mInputWell);
+	if(mpLblAutosaveStatus) mpLblAutosaveStatus->SetDefaultFontColor(pal.mTextPrimary);
+	if(mpLblAutosaveDir)    mpLblAutosaveDir->SetDefaultFontColor(pal.mTextMuted);
 
 	if(mpLblSecKeybinds)    mpLblSecKeybinds->SetDefaultFontColor(pal.mAccent);
 	if(mpDivKeybinds)       mpDivKeybinds->SetBackGroundColor(pal.mBorderSubtle);
@@ -904,6 +1211,70 @@ void cToolhubSettingsWindow::UpdateThemeVisuals()
 
 	if(mpPreviewFrame) mpPreviewFrame->SetBackGroundColor(pal.mCodeBG);
 	UpdateAssetPackStatusUI();
+	UpdateAutosaveStatusUI();
+}
+
+void cToolhubSettingsWindow::UpdateAutosaveStatusUI()
+{
+	if(mpApp == NULL) return;
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	bool bEnabled = mpApp->GetAutosaveEnabled();
+
+	if(mpCmbAutosaveInterval)   mpCmbAutosaveInterval->SetEnabled(bEnabled);
+	if(mpCmbAutosaveMode)       mpCmbAutosaveMode->SetEnabled(bEnabled);
+	if(mpCmbAutosaveMaxBackups) mpCmbAutosaveMaxBackups->SetEnabled(bEnabled);
+	if(mpCmbAutosaveLocation)   mpCmbAutosaveLocation->SetEnabled(bEnabled);
+	bool bCustomDir = bEnabled && (mpApp->GetAutosaveLocationMode() == 2);
+	if(mpTxtAutosaveCustomDir)    mpTxtAutosaveCustomDir->SetEnabled(bCustomDir);
+	if(mpBtnAutosaveCustomBrowse) mpBtnAutosaveCustomBrowse->SetEnabled(bCustomDir);
+	if(mpChkAutosaveNotify)     mpChkAutosaveNotify->SetEnabled(bEnabled);
+
+	if(mpLblAutosaveModeHint)
+	{
+		if(mpApp->GetAutosaveMode() == 0)
+			mpLblAutosaveModeHint->SetText(_W("Never overwrites your real file; keeps rotating recovery copies safely."));
+		else
+			mpLblAutosaveModeHint->SetText(_W("Updates saved files directly + keeps backups (vanilla assets stay protected)."));
+	}
+
+	if(mpLblAutosaveStatus)
+	{
+		mpLblAutosaveStatus->SetText(mpApp->GetAutosaveStatusSummary());
+		cColor colOk = pal.mbLightMode ? cColor(0.08f, 0.50f, 0.24f, 1.0f) : cColor(0.24f, 0.84f, 0.52f, 1.0f);
+		mpLblAutosaveStatus->SetDefaultFontColor(bEnabled ? colOk : pal.mTextMuted);
+	}
+	if(mpLblAutosaveDir)
+	{
+		int lLoc = mpApp->GetAutosaveLocationMode();
+		bool bUseCustom = (lLoc == 2 && !mpApp->GetAutosaveCustomDir().empty());
+		tWString sDir = bUseCustom ? mpApp->GetAutosaveCustomDir() : mpApp->GetAutosaveDir();
+		if(sDir.size() > 62) sDir = _W("...") + sDir.substr(sDir.size() - 59);
+		if(lLoc == 0)
+			mpLblAutosaveDir->SetText(_W("Next to file (_autosave/), untitled -> ") + sDir);
+		else if(bUseCustom)
+			mpLblAutosaveDir->SetText(_W("Custom folder: ") + sDir);
+		else
+			mpLblAutosaveDir->SetText(_W("Central folder: ") + sDir);
+	}
+}
+
+void cToolhubSettingsWindow::UpdateUiSoundsUI()
+{
+	cToolhubUiSounds& uis = cToolhubUiSounds::Get();
+	bool bEn = uis.IsEnabled();
+	if(mpTxtUiSoundsVol) mpTxtUiSoundsVol->SetEnabled(bEn);
+	for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
+	{
+		if(mvTxtUiSoundFile[i]) mvTxtUiSoundFile[i]->SetEnabled(bEn);
+		if(mvBtnUiSoundBrowse[i]) mvBtnUiSoundBrowse[i]->SetEnabled(bEn);
+		if(mvBtnUiSoundReset[i]) mvBtnUiSoundReset[i]->SetEnabled(bEn);
+		if(mvBtnUiSoundPlay[i])
+		{
+			bool bPlaying = uis.IsPreviewPlaying((eGuiUiSound)i);
+			mvBtnUiSoundPlay[i]->SetText(bPlaying ? _W("Stop") : _W("Play"));
+			mvBtnUiSoundPlay[i]->SetAccentColor(bPlaying ? cColor(0.92f, 0.34f, 0.34f, 1.0f) : cColor(0, 0, 0, 0));
+		}
+	}
 }
 
 void cToolhubSettingsWindow::UpdateAssetPackStatusUI()
@@ -1136,6 +1507,237 @@ bool cToolhubSettingsWindow::DevResCombo_Changed(iWidget* apWidget, const cGuiMe
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, DevResCombo_Changed);
+
+bool cToolhubSettingsWindow::AutosaveEnable_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	bool bOn = mpChkAutosaveEnable->IsChecked();
+	mpApp->SetAutosaveEnabled(bOn);
+	mpApp->SavePreferencesNow();
+	UpdateAutosaveStatusUI();
+	SetFooterStatus(bOn ? _W("Autosave enabled") : _W("Autosave paused"));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveEnable_Changed);
+
+bool cToolhubSettingsWindow::AutosaveInterval_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	int lIdx = aData.mlVal;
+	if(lIdx >= 0 && lIdx < kAutosaveIntervalCount)
+	{
+		mpApp->SetAutosaveIntervalMin(kAutosaveIntervals[lIdx]);
+		mpApp->SavePreferencesNow();
+		UpdateAutosaveStatusUI();
+		SetFooterStatus(_W("Autosave interval: ") + cString::ToStringW(kAutosaveIntervals[lIdx]) + _W(" min"));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveInterval_Changed);
+
+bool cToolhubSettingsWindow::AutosaveMode_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	mpApp->SetAutosaveMode(aData.mlVal == 1 ? 1 : 0);
+	mpApp->SavePreferencesNow();
+	UpdateAutosaveStatusUI();
+	SetFooterStatus(aData.mlVal == 1 ? _W("Mode: Save Active File + Backups") : _W("Mode: Safe Recovery Backups Only"));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveMode_Changed);
+
+bool cToolhubSettingsWindow::AutosaveMaxBackups_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	int lIdx = aData.mlVal;
+	if(lIdx >= 0 && lIdx < kAutosaveMaxCountNum)
+	{
+		mpApp->SetAutosaveMaxBackups(kAutosaveMaxCounts[lIdx]);
+		mpApp->SavePreferencesNow();
+		SetFooterStatus(_W("Keeping up to ") + cString::ToStringW(kAutosaveMaxCounts[lIdx]) + _W(" backups per file"));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveMaxBackups_Changed);
+
+bool cToolhubSettingsWindow::AutosaveLocation_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	int lMode = cMath::Clamp((int)aData.mlVal, 0, 2);
+	mpApp->SetAutosaveLocationMode(lMode);
+	mpApp->SavePreferencesNow();
+	UpdateAutosaveStatusUI();
+	if(lMode == 0) SetFooterStatus(_W("Backups saved to _autosave/ next to file"));
+	else if(lMode == 1) SetFooterStatus(_W("Backups saved to central Toolhub folder"));
+	else SetFooterStatus(_W("Backups saved to custom folder"));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveLocation_Changed);
+
+bool cToolhubSettingsWindow::AutosaveCustomDir_Commit(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL || mpTxtAutosaveCustomDir == NULL) return true;
+	mpApp->SetAutosaveCustomDir(mpTxtAutosaveCustomDir->GetText());
+	mpApp->SavePreferencesNow();
+	UpdateAutosaveStatusUI();
+	SetFooterStatus(_W("Custom autosave folder updated"));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveCustomDir_Commit);
+
+bool cToolhubSettingsWindow::AutosaveCustomBrowse_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet == NULL || mpApp == NULL) return true;
+	mvPickerAutosaveDir.clear();
+	tWString sStart = !mpApp->GetAutosaveCustomDir().empty() ? mpApp->GetAutosaveCustomDir() : mpApp->GetAutosaveDir();
+	cGuiPopUpFilePicker* pPicker = mpSet->CreatePopUpLoadFilePicker(mvPickerAutosaveDir, false, sStart, true, this, kGuiCallback(AutosaveCustomBrowse_Callback));
+	pPicker->AddCategory(_W("All Files"), _W("*.*"));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveCustomBrowse_Pressed);
+
+bool cToolhubSettingsWindow::AutosaveCustomBrowse_Callback(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(aData.mlVal == 1 && !mvPickerAutosaveDir.empty() && mpApp)
+	{
+		tWString sPicked = mvPickerAutosaveDir.front();
+		if(!cPlatform::FolderExists(sPicked))
+			sPicked = cString::GetFilePathW(sPicked);
+		mpApp->SetAutosaveCustomDir(sPicked);
+		mpApp->SetAutosaveLocationMode(2);
+		mpApp->SavePreferencesNow();
+		RefreshFromApp();
+		SetFooterStatus(_W("Custom autosave folder set!"));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveCustomBrowse_Callback);
+
+bool cToolhubSettingsWindow::AutosaveNotify_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	mpApp->SetAutosaveNotify(mpChkAutosaveNotify->IsChecked());
+	mpApp->SavePreferencesNow();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveNotify_Changed);
+
+bool cToolhubSettingsWindow::AutosaveNow_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpApp == NULL) return true;
+	int lSaved = mpApp->TriggerAutosaveNow(true);
+	UpdateAutosaveStatusUI();
+	if(lSaved > 0)
+		SetFooterStatus(_W("Backed up ") + cString::ToStringW(lSaved) + (lSaved == 1 ? _W(" modified tab!") : _W(" modified tabs!")));
+	else
+		SetFooterStatus(_W("No unsaved changes to back up right now."));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveNow_Pressed);
+
+bool cToolhubSettingsWindow::AutosaveOpenDir_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpApp) mpApp->OpenAutosavesFolder();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveOpenDir_Pressed);
+
+bool cToolhubSettingsWindow::UiSoundEnable_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL) return true;
+	bool bOn = mpChkUiSoundsEnable->IsChecked();
+	cToolhubUiSounds::Get().SetEnabled(bOn);
+	mpApp->SavePreferencesNow();
+	UpdateUiSoundsUI();
+	SetFooterStatus(bOn ? _W("UI feedback sounds enabled") : _W("UI feedback sounds muted"));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, UiSoundEnable_Changed);
+
+bool cToolhubSettingsWindow::UiSoundVol_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL || mpTxtUiSoundsVol == NULL) return true;
+	float fPct = cMath::Clamp(mpTxtUiSoundsVol->GetNumericValue(), 0.0f, 100.0f);
+	cToolhubUiSounds::Get().SetVolume(fPct / 100.0f);
+	SetFooterStatus(_W("UI sound volume: ") + cString::ToStringW((int)(fPct + 0.5f)) + _W("% (saved on close)"));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, UiSoundVol_Changed);
+
+bool cToolhubSettingsWindow::UiSoundPath_Commit(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || mpApp == NULL || apWidget == NULL) return true;
+	int lIdx = apWidget->GetUserValue();
+	if(lIdx >= 0 && lIdx < eGuiUiSound_LastEnum && mvTxtUiSoundFile[lIdx])
+	{
+		cToolhubUiSounds::Get().SetSoundFile((eGuiUiSound)lIdx, cString::To8Char(mvTxtUiSoundFile[lIdx]->GetText()));
+		mpApp->SavePreferencesNow();
+		SetFooterStatus(_W("Updated custom UI sound"));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, UiSoundPath_Commit);
+
+bool cToolhubSettingsWindow::UiSoundBrowse_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpSet == NULL || apWidget == NULL) return true;
+	mlBrowsingUiSoundIdx = apWidget->GetUserValue();
+	mvPickerUiSoundFiles.clear();
+	cGuiPopUpFilePicker* pPicker = mpSet->CreatePopUpLoadFilePicker(mvPickerUiSoundFiles, false, _W(""), false, this, kGuiCallback(UiSoundBrowse_Callback));
+	pPicker->AddCategory(_W("Audio Files"), _W("*.wav"));
+	pPicker->AddFilter(0, _W("*.ogg"));
+	pPicker->AddFilter(0, _W("*.snt"));
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, UiSoundBrowse_Pressed);
+
+bool cToolhubSettingsWindow::UiSoundBrowse_Callback(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(aData.mlVal == 1 && !mvPickerUiSoundFiles.empty() && mlBrowsingUiSoundIdx >= 0 && mlBrowsingUiSoundIdx < eGuiUiSound_LastEnum)
+	{
+		tWString sPicked = mvPickerUiSoundFiles.front();
+		cToolhubUiSounds::Get().SetSoundFile((eGuiUiSound)mlBrowsingUiSoundIdx, cString::To8Char(sPicked));
+		if(mvTxtUiSoundFile[mlBrowsingUiSoundIdx])
+			mvTxtUiSoundFile[mlBrowsingUiSoundIdx]->SetText(sPicked);
+		if(mpApp) mpApp->SavePreferencesNow();
+		SetFooterStatus(_W("Custom UI sound assigned!"));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, UiSoundBrowse_Callback);
+
+bool cToolhubSettingsWindow::UiSoundPlay_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(apWidget == NULL) return true;
+	int lIdx = apWidget->GetUserValue();
+	if(lIdx >= 0 && lIdx < eGuiUiSound_LastEnum)
+	{
+		cToolhubUiSounds& uis = cToolhubUiSounds::Get();
+		if(uis.IsPreviewPlaying((eGuiUiSound)lIdx))
+			uis.StopPreview();
+		else
+			uis.Play((eGuiUiSound)lIdx, true);
+		UpdateUiSoundsUI();
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, UiSoundPlay_Pressed);
+
+bool cToolhubSettingsWindow::UiSoundReset_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(apWidget == NULL) return true;
+	int lIdx = apWidget->GetUserValue();
+	if(lIdx >= 0 && lIdx < eGuiUiSound_LastEnum)
+	{
+		const char* sDef = cToolhubUiSounds::GetDefaultSoundFile((eGuiUiSound)lIdx);
+		cToolhubUiSounds::Get().SetSoundFile((eGuiUiSound)lIdx, sDef);
+		if(mvTxtUiSoundFile[lIdx]) mvTxtUiSoundFile[lIdx]->SetText(cString::To16Char(sDef));
+		if(mpApp) mpApp->SavePreferencesNow();
+		SetFooterStatus(_W("Reset UI sound to default"));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, UiSoundReset_Pressed);
 
 bool cToolhubSettingsWindow::Swatch_MouseDown(iWidget* apWidget, const cGuiMessageData& aData)
 {

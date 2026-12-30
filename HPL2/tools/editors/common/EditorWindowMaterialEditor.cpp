@@ -1233,6 +1233,8 @@ cEditorWindowMaterialEditor::cEditorWindowMaterialEditor(iEditorBase* apEditor, 
 	msInitMatFile = asMatFile;
 
 	mbStandAlone = abStandAlone;
+	mbMaterialDirty = false;
+	mlMaterialRevision = 0;
 }
 
 //------------------------------------------------------------------------------------
@@ -1367,6 +1369,8 @@ bool cEditorWindowMaterialEditor::LoadMaterial(const tWString& asFilename)
 	msMatFilename = sFilename;
 	msLastTexturePath = msMatFilename;
 	mpMaterial->Load(msMatFilename);
+	mbMaterialDirty = false;
+	mlMaterialRevision = 0;
 	mpEditor->SetLayoutNeedsUpdate(true);
 
 	return true;
@@ -1378,8 +1382,25 @@ void cEditorWindowMaterialEditor::SaveMaterial(const tWString& asFile)
 {
 	mpMaterial->Save(asFile);
 	msMatFilename = asFile;
+	mbMaterialDirty = false;
 
 	mpEditor->SetLayoutNeedsUpdate(true);
+}
+
+//------------------------------------------------------------------------------------
+
+bool cEditorWindowMaterialEditor::SaveMaterialSnapshot(const tWString& asTargetPath)
+{
+	if(mpMaterial == NULL || mpMaterial->IsSaveable() == false || asTargetPath.empty())
+		return false;
+	tWString sTmp = asTargetPath + _W(".tmp");
+	mpMaterial->Save(sTmp);
+	if(!cPlatform::FileExists(sTmp))
+		return false;
+	bool bOk = iEditorBase::ReplaceFileAtomically(sTmp, asTargetPath);
+	if(!bOk)
+		cPlatform::RemoveFile(sTmp);
+	return bOk;
 }
 
 //------------------------------------------------------------------------------------
@@ -1458,6 +1479,8 @@ void cEditorWindowMaterialEditor::Reset()
 	mCamera.UpdateCamera(0);
 
 	SetPreviewUpdated();
+	mbMaterialDirty = false;
+	mlMaterialRevision = 0;
 	mpEditor->SetLayoutNeedsUpdate(true);
 }
 
@@ -1492,10 +1515,12 @@ bool cEditorWindowMaterialEditor::ButtonPressed(iWidget* apWidget, const cGuiMes
 	if(apWidget==mpBAddAnim)
 	{
 		mpMaterial->AddUVAnim(eMaterialUvAnimation_Translate,0,0,eMaterialAnimationAxis_X);
+		MarkMaterialModified();
 	}
 	else if(apWidget==mpBRemAnim)
 	{
 		mpMaterial->RemoveUVAnim(mpInpUVAnimation->GetValue());
+		MarkMaterialModified();
 	}
 	else if(apWidget==mpBAutoMatchMaps)
 	{
@@ -1609,6 +1634,7 @@ void cEditorWindowMaterialEditor::AutoMatchTextureSet()
 	TryAssignUnit(eMaterialTexture_Alpha,        kAlphaSuf,  3);
 
 	mpMaterial->SetUpdated();
+	MarkMaterialModified();
 	SetUpUnits();
 	SetUpPanels();
 	SetPreviewUpdated();
@@ -1675,6 +1701,7 @@ void cEditorWindowMaterialEditor::ApplyMaterialTemplate(int alTemplateIdx)
 	}
 
 	mpMaterial->SetUpdated();
+	MarkMaterialModified();
 	SetUpUnits();
 	SetUpPanels();
 	SetUpVars();
@@ -1861,6 +1888,7 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 	// Preview
 	{
 		pGroup = mpSet->CreateWidgetGroup(cVector3f(440,fStartY,0.1f), cVector2f(450,565), _W("Preview"), pParent);
+		pGroup->SetAccentColor(cColor(0.18f, 0.82f, 0.92f, 1.0f));
 		mpGPreview = pGroup;
 
 		////////////////////////////////////////////////
@@ -1925,6 +1953,7 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 	// General inputs
 	{
 		pGroup = mpSet->CreateWidgetGroup(cVector3f(10,fStartY,0.1f), cVector2f(420, mbStandAlone ? 114.0f : 85.0f), _W("General"), pParent);
+		pGroup->SetAccentColor(cColor(0.36f, 0.68f, 0.98f, 1.0f));
 		mpGGeneral = pGroup;
 
 		if(mbStandAlone)
@@ -2019,6 +2048,7 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 	// Animations
 	{
 		pGroup = mpSet->CreateWidgetGroup(pGroup->GetLocalPosition() + cVector3f(0, pGroup->GetSize().y+10,0), cVector2f(420, mbStandAlone ? 98.0f : 80.0f), _W("UV Animations"), pParent);
+		pGroup->SetAccentColor(cColor(0.68f, 0.50f, 0.98f, 1.0f));
 		mpGUVAnims = pGroup;
 
 		if(mbStandAlone)
@@ -2093,6 +2123,7 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 
 
 	pGroup = mpSet->CreateWidgetGroup(pGroup->GetLocalPosition() + cVector3f(0,pGroup->GetSize().y+10,0), cVector2f(420,380), _W("Texture Units"), pParent);
+	pGroup->SetAccentColor(cColor(0.18f, 0.84f, 0.56f, 1.0f));
 	mpGTextureUnits = pGroup;
 
 	////////////////////////////////////////////////////
@@ -2137,6 +2168,7 @@ void cEditorWindowMaterialEditor::OnInitLayout()
 	// Material specific vars
 	{
 		pGroup = mpSet->CreateWidgetGroup(pGroup->GetLocalPosition() + cVector3f(0,pGroup->GetSize().y+10,0), cVector2f(880, 90), _W("Material Specific Variables"), pParent);
+		pGroup->SetAccentColor(cColor(0.96f, 0.68f, 0.20f, 1.0f));
 		mpGMaterialVars = pGroup;
 
 		mpFMaterialVars = mpSet->CreateWidgetFrame(cVector3f(15,10,0.1f), cVector2f(860,75), false, pGroup, false, true);
@@ -2469,7 +2501,11 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 {
 	cTextureUnitPanel* pPanel = (cTextureUnitPanel*)apInput->GetUserData();
 	if(pPanel)
-		return pPanel->PanelSpecificInputCallback(apInput);
+	{
+		bool bRes = pPanel->PanelSpecificInputCallback(apInput);
+		MarkMaterialModified();
+		return bRes;
+	}
 
 	/////////////////////////////////////
 	// Material type
@@ -2479,12 +2515,14 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 		SetUpUnits();
 		SetUpPanels();
 		SetUpVars();
+		MarkMaterialModified();
 	}
 	/////////////////////////////////////
 	// Depth Test
 	else if(apInput==mpInpDepthTest)
 	{
 		mpMaterial->SetDepthTest(mpInpDepthTest->GetValue());
+		MarkMaterialModified();
 	}
 	/////////////////////////////////////
 	// Physics material
@@ -2492,12 +2530,14 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 	{
 		int lItem = mpInpPhysicsMat->GetValue();
 		mpMaterial->SetPhysicsMaterial(mpInpPhysicsMat->GetEnumValue(lItem));
+		MarkMaterialModified();
 	}
 	/////////////////////////////////////
 	// Blend mode
 	else if(apInput==mpInpBlendMode)
 	{
 		mpMaterial->SetBlendMode(mpInpBlendMode->GetEnumValue(mpInpBlendMode->GetValue()));
+		MarkMaterialModified();
 	}
 	/////////////////////////////////////
 	// UV Animation
@@ -2513,6 +2553,7 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 		if(pAnim)
 			pAnim->mType = (eMaterialUvAnimation)mpInpUVAnimType->GetValue();
 		mpMaterial->SetUpdated();
+		MarkMaterialModified();
 	}
 	/////////////////////////////////////
 	// UV Animation Axis
@@ -2522,6 +2563,7 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 		if(pAnim)
 			pAnim->mAxis = (eMaterialAnimationAxis)mpInpUVAnimAxis->GetValue();
 		mpMaterial->SetUpdated();
+		MarkMaterialModified();
 	}
 	/////////////////////////////////////
 	// UV Animation Speed
@@ -2531,6 +2573,7 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 		if(pAnim)
 			pAnim->mfSpeed = mpInpUVAnimSpeed->GetValue();
 		mpMaterial->SetUpdated();
+		MarkMaterialModified();
 	}
 	/////////////////////////////////////
 	// UV Animation Amplitude
@@ -2540,6 +2583,7 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 		if(pAnim)
 			pAnim->mfAmp = mpInpUVAnimAmp->GetValue();
 		mpMaterial->SetUpdated();
+		MarkMaterialModified();
 	}
 	/////////////////////////////////////
 	// Preview Model
@@ -2641,12 +2685,16 @@ bool cEditorWindowMaterialEditor::WindowSpecificInputCallback(iEditorInput* apIn
 				cTextureWrapper* pTexWrapper = mpMaterial->GetTextureWrapper((eMaterialTexture)i);
 				pTexWrapper->SetEnabled(mvUnitSwitches[i]->GetValue());
 				SetUpPanels();
+				MarkMaterialModified();
 				bInputInTexturePanels=true;
 				break;
 			}
 		}
 		if(bInputInTexturePanels==false)
+		{
 			mpMaterial->SetUpdated();
+			MarkMaterialModified();
+		}
 	}
 
 	SetPreviewUpdated();

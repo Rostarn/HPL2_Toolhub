@@ -142,6 +142,8 @@ cLevelEditor::cLevelEditor() : iEditorBase(_W("Maps"), _W("*.map"))
 	mpMainMenuPlayDev = NULL;
 	mpWindowMapDoctor = NULL;
 	mpWindowPatrolDesigner = NULL;
+	mpBtnSidebarGridView = NULL;
+	mpBtnSidebarPlayDev = NULL;
 }
 
 cLevelEditor::~cLevelEditor()
@@ -505,6 +507,108 @@ bool cLevelEditor::MainMenu_ItemClick(iWidget* apWidget, const cGuiMessageData& 
 }
 kGuiCallbackDeclaredFuncEnd(cLevelEditor, MainMenu_ItemClick);
 
+bool cLevelEditor::Sidebar_PatrolDesigner(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	ShowPatrolDesignerWindow();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLevelEditor, Sidebar_PatrolDesigner);
+
+bool cLevelEditor::Sidebar_SoundDesigner(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	ShowSoundDesigner();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLevelEditor, Sidebar_SoundDesigner);
+
+bool cLevelEditor::Sidebar_MapDoctor(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	ShowMapDoctorWindow();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLevelEditor, Sidebar_MapDoctor);
+
+bool cLevelEditor::Sidebar_ReplaceAsset(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	ShowReplaceAssetWindow();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLevelEditor, Sidebar_ReplaceAsset);
+
+bool cLevelEditor::Sidebar_LevelSettings(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	iEditorWindow* pWindow = hplNew(cLevelEditorWindowLevelSettings,(this));
+	pWindow->Init();
+	pWindow->SetActive(true);
+	AddWindow(pWindow);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLevelEditor, Sidebar_LevelSettings);
+
+void cLevelEditor::CloseSidePanelLowerToolbar()
+{
+	bool bWasOpen = (mpLowerToolbar && mpLowerToolbar->IsSidePanelMode() && mpLowerToolbar->IsActive());
+	if(mpLowerToolbar && mpLowerToolbar->IsSidePanelMode())
+		mpLowerToolbar->SetActive(false);
+	if(mpBtnSidebarGridView)
+		mpBtnSidebarGridView->SetPressed(false, false);
+	// Restore the active EditMode right-side panel when Grid & View closes
+	if(bWasOpen && mpCurrentEditMode && mpCurrentEditMode->GetEditorWindow())
+		mpCurrentEditMode->GetEditorWindow()->SetActive(true);
+}
+
+bool cLevelEditor::Sidebar_GridView(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpLowerToolbar == NULL) return true;
+	bool bShow = !mpLowerToolbar->IsActive();
+	if(bShow)
+	{
+		// Hide the underlying EditMode right panel so nothing bleeds or clicks through Grid & View!
+		if(mpCurrentEditMode && mpCurrentEditMode->GetEditorWindow())
+			mpCurrentEditMode->GetEditorWindow()->SetActive(false);
+		mpLowerToolbar->SetActive(true);
+		if(mpBtnSidebarGridView)
+			mpBtnSidebarGridView->SetPressed(true, false);
+
+		const cVector3f& vVP = GetLayoutVec3f(eLayoutVec3_ViewportAreaPos);
+		const cVector2f& vVS = GetLayoutVec2f(eLayoutVec2_ViewportAreaSize);
+		cVector3f vEditWindowPos = vVP + cVector3f(vVS.x, -2, 2.0f);
+		float fRightAvailH = cMath::Max(200.0f, mvScreenSize.y - vEditWindowPos.y - 4.0f);
+		mpLowerToolbar->SetPosition(vEditWindowPos);
+		mpLowerToolbar->SetSize(cVector2f(206.0f, fRightAvailH));
+		mpLowerToolbar->Update(0);
+	}
+	else
+	{
+		CloseSidePanelLowerToolbar();
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLevelEditor, Sidebar_GridView);
+
+bool cLevelEditor::Sidebar_PlayDev(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(GetToolhubHost() == NULL) return true;
+	const tWString& sMapPath = GetSaveFilename();
+	if(sMapPath.empty() || !cPlatform::FileExists(sMapPath))
+	{
+		ShowMessageBox(_W("Play in Dev Mode"),
+			_W("Please save your map first (Ctrl+S) before launching Dev Mode!"),
+			_W("OK"), _W(""), NULL, NULL);
+		return true;
+	}
+	if(HasUnsavedChanges())
+		Save();
+	tWString sErr;
+	if(!GetToolhubHost()->LaunchMapInDevMode(GetSaveFilename(), &sErr))
+	{
+		if(sErr.empty()) sErr = _W("Could not launch Amnesia Dev Mode for this map.");
+		ShowMessageBox(_W("Dev Mode Launch Failed"), sErr, _W("OK"), _W(""), NULL, NULL);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLevelEditor, Sidebar_PlayDev);
+
 //--------------------------------------------------------------------
 
 bool cLevelEditor::MainMenu_UndoRedo(iWidget* apWidget, const cGuiMessageData& aData)
@@ -701,34 +805,71 @@ void cLevelEditor::OnInit()
 void cLevelEditor::OnInitLayout()
 {	
 	///////////////////////////////////
-	// EditMode Tool box
+	// EditMode Tool box + Level Tools Sidebar + Bottom Hero Play Dev Button
 	mpEditModeSidebar->SetPosition(cVector3f(0, mfTopOffset + mpMainMenu->GetSize().y + 2, 1));
+	mpEditModeSidebar->AddSectionSeparator(_W("LEVEL TOOLS"));
+	mpBtnSidebarGridView = mpEditModeSidebar->AddToolButton(_W("Grid & View"), "editmode_gridview.tga",
+									 _W("Grid, Snapping, Viewport Lighting & Clip Planes - Opens on the right panel"),
+									 this, kGuiCallback(Sidebar_GridView), true);
+	mpEditModeSidebar->AddToolButton(_W("Patrol Paths"), "editmode_patrol.tga",
+									 _W("Patrol Path Designer - Visually plot enemy patrol routes and generate .hps waypoints"),
+									 this, kGuiCallback(Sidebar_PatrolDesigner));
+	mpEditModeSidebar->AddToolButton(_W("Sound Design"), "editmode_sounddesigner.tga",
+									 _W("Visual .snt Sound Designer - Create, edit & audition .snt sound files"),
+									 this, kGuiCallback(Sidebar_SoundDesigner));
+	mpEditModeSidebar->AddToolButton(_W("Map Doctor"), "editmode_doctor.tga",
+									 _W("Map Doctor - Scan this level for missing assets, leaks, lighting & scripting issues"),
+									 this, kGuiCallback(Sidebar_MapDoctor));
+	mpEditModeSidebar->AddToolButton(_W("Replace Asset"), "editmode_replace.tga",
+									 _W("Find & Replace Asset - Swap static objects, entities, sounds or materials across the map"),
+									 this, kGuiCallback(Sidebar_ReplaceAsset));
+	mpEditModeSidebar->AddToolButton(_W("Level Settings"), "editmode_levelsettings.tga",
+									 _W("Level Settings & Mood Presets - Configure skybox, global fog & lighting moods"),
+									 this, kGuiCallback(Sidebar_LevelSettings));
+
+	if(GetToolhubHost())
+	{
+		mpBtnSidebarPlayDev = mpEditModeSidebar->AddBottomHeroButton(
+			_W("Play Dev"), "gui_icon_play.png",
+			_W("Save & launch current map directly in Amnesia Dev Mode (F5)"),
+			cColor(0.18f, 0.86f, 0.50f, 1.0f),
+			this, kGuiCallback(Sidebar_PlayDev));
+		cEditorKeybindings::Get().RegisterShortcut(eKeyAct_Level_PlayDev,
+			mpSet->AddGlobalShortcut(0, eKey_F5, mpBtnSidebarPlayDev, eGuiMessage_ButtonPressed, true, true));
+	}
 
 	///////////////////////////////////
-	// Lower Toolbar
+	// Lower Toolbar -> Spacious Right Side Panel in Modern Mode (frees full bottom viewport!)
 	bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
-	float fToolbarH = bModern ? 62.0f : 50.0f;
-	float fGroupGap = bModern ? 6.0f : 10.0f;
-	mpLowerToolbar->SetPosition(cVector3f(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, mvScreenSize.y - fToolbarH, 1));
-	cVector3f vHandlePos = cVector3f(6, bModern ? 11.0f : 5.0f, 0.1f);
-	iWidget* pHandle = mpLowerToolbar->AddGridControls();
-	pHandle->SetPosition(vHandlePos);
-	vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
-	pHandle = mpLowerToolbar->AddViewportControls();
-	pHandle->SetPosition(vHandlePos);
-	vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
-	pHandle = mpLowerToolbar->AddLightingControls();
-	pHandle->SetPosition(vHandlePos);
-	vHandlePos += cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
-	pHandle = mpLowerToolbar->AddCameraControls();
-	pHandle->SetPosition(vHandlePos);
-	vHandlePos += cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
-	pHandle = mpLowerToolbar->AddClipPlaneControls();
-	pHandle->SetPosition(vHandlePos);
-	if(iWidget* pDevHandle = mpLowerToolbar->AddDevPlayControls())
+	if(bModern)
 	{
+		mpLowerToolbar->BuildSidePanelLayout();
+	}
+	else
+	{
+		float fToolbarH = 50.0f;
+		float fGroupGap = 10.0f;
+		mpLowerToolbar->SetPosition(cVector3f(GetLayoutVec3f(eLayoutVec3_ViewportAreaPos).x, mvScreenSize.y - fToolbarH, 1));
+		cVector3f vHandlePos = cVector3f(6, 5.0f, 0.1f);
+		iWidget* pHandle = mpLowerToolbar->AddGridControls();
+		pHandle->SetPosition(vHandlePos);
+		vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
+		pHandle = mpLowerToolbar->AddViewportControls();
+		pHandle->SetPosition(vHandlePos);
+		vHandlePos = vHandlePos + cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
+		pHandle = mpLowerToolbar->AddLightingControls();
+		pHandle->SetPosition(vHandlePos);
 		vHandlePos += cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
-		pDevHandle->SetPosition(vHandlePos);
+		pHandle = mpLowerToolbar->AddCameraControls();
+		pHandle->SetPosition(vHandlePos);
+		vHandlePos += cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
+		pHandle = mpLowerToolbar->AddClipPlaneControls();
+		pHandle->SetPosition(vHandlePos);
+		if(iWidget* pDevHandle = mpLowerToolbar->AddDevPlayControls())
+		{
+			vHandlePos += cVector3f(pHandle->GetSize().x + fGroupGap, 0, 0);
+			pDevHandle->SetPosition(vHandlePos);
+		}
 	}
 
 	////////////////////////////////////

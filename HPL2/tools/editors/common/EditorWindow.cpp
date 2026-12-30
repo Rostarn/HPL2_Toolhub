@@ -414,8 +414,12 @@ void iEditModeObjectCreatorWindow::AddRotateControls()
 	mpInpRandRotate = CreateInputBool(0, _W("Rand. rotate"), "", mpGRotate);
 	cVector3f vPos = cVector3f(0, mpInpRandRotate->GetSize().y+5, 0);
 	mpInpMinRotate = CreateInputVec3(vPos, _W("Min rotate"), "", mpGRotate, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 15);
+	mpInpMinRotate->SetLowerBound(true, -360.0f);
+	mpInpMinRotate->SetUpperBound(true, 360.0f);
 	vPos.y+=mpInpMinRotate->GetSize().y+5;
 	mpInpMaxRotate = CreateInputVec3(vPos, _W("Max rotate"), "", mpGRotate, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 15);
+	mpInpMaxRotate->SetLowerBound(true, -360.0f);
+	mpInpMaxRotate->SetUpperBound(true, 360.0f);
 
 	mpInpMinRotate->SetValue(0, false);
 	mpInpMaxRotate->SetValue(0, false);
@@ -447,8 +451,10 @@ void iEditModeObjectCreatorWindow::AddScaleControls()
 	mpInpRandScale = CreateInputBool(0, _W("Rand. scale"), "", mpGScale);
 	cVector3f vPos = cVector3f(0, mpInpRandScale->GetSize().y+5, 0);
 	mpInpMinScale = CreateInputVec3(vPos, _W("Min scale"), "", mpGScale, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.25f);
+	mpInpMinScale->SetLowerBound(true, 0.05f);
 	vPos.y+=mpInpMinScale->GetSize().y+5;
 	mpInpMaxScale = CreateInputVec3(vPos, _W("Max scale"), "", mpGScale, 50, tWStringList(), eEditorInputLayoutStyle_RowLabelOnTop, 0.25f);
+	mpInpMaxScale->SetLowerBound(true, 0.05f);
 
 	mpInpMinScale->SetValue(1, false);
 	mpInpMaxScale->SetValue(1, false);

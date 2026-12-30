@@ -59,6 +59,16 @@ namespace hpl {
 	typedef tGuiSkinAttributeMap::iterator tGuiSkinAttributeMapIt;
 
 
+	enum eGuiUiSound
+	{
+		eGuiUiSound_Click = 0,
+		eGuiUiSound_WheelTick,
+		eGuiUiSound_PlaceObject,
+		eGuiUiSound_Save,
+		eGuiUiSound_LastEnum
+	};
+	typedef void (*tGuiUiSoundCallback)(eGuiUiSound aSound);
+
 	//------------------------------------------------
 
 	class cGui : public iUpdateable
@@ -159,8 +169,11 @@ namespace hpl {
 
 
 		static cGuiGfxElement* mpGfxRect;
+		static void SetUiSoundCallback(tGuiUiSoundCallback apCallback) { mpUiSoundCallback = apCallback; }
+		static void TriggerUiSound(eGuiUiSound aSound) { if(mpUiSoundCallback) mpUiSoundCallback(aSound); }
 
 	private:
+		static tGuiUiSoundCallback mpUiSoundCallback;
 		void GenerateSkinTypeStrings();
 
 		cResources *mpResources;

@@ -869,7 +869,7 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointBase(cWidgetTab* apPare
 	fY += 122.0f;
 
 	// ---- Card 2: Physics Behavior ----
-	cWidgetFrame* pBehCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 134.0f),
+	cWidgetFrame* pBehCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 148.0f),
 											  cColor(0.32f, 0.65f, 1.0f, 1.0f), _W("BEHAVIOR"));
 
 	mpCheckBoxStickyMinLimit = mpSet->CreateWidgetCheckBox(cVector3f(9.0f, 23.0f, 0.2f), cVector2f(156.0f, 20.0f), _W("Sticky Min Limit"), pBehCard);
@@ -890,19 +890,22 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointBase(cWidgetTab* apPare
 	mpLabelLimitStepCount = mpSet->CreateWidgetLabel(cVector3f(9.0f, 92.0f, 0.2f), cVector2f(156.0f, 14.0f), _W("Auto-Sleep Steps"), pBehCard);
 	mpLabelLimitStepCount->SetDefaultFontSize(cVector2f(10.8f));
 	mpInputLimitStepCount = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 107.0f, 0.2f), cVector2f(90.0f, 22.0f), _W(""), pBehCard, eWidgetTextBoxInputType_Numeric, 1);
+	mpInputLimitStepCount->SetLowerBound(true, 0.0f);
 	mpInputLimitStepCount->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputLimitStepCount->SetDecimals(0);
 
-	fY += 142.0f;
+	fY += 154.0f;
 
 	// ---- Card 3: Breakability + Slider ----
-	cWidgetFrame* pBrkCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 114.0f),
+	cWidgetFrame* pBrkCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 128.0f),
 											  cColor(0.96f, 0.44f, 0.28f, 1.0f), _W("BREAKABILITY"));
 
 	mpCheckBoxBreakable = mpSet->CreateWidgetCheckBox(cVector3f(9.0f, 23.0f, 0.2f), cVector2f(156.0f, 20.0f), _W("Breakable Joint"), pBrkCard);
 	mpCheckBoxBreakable->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(InputCallback));
 
 	mpInputBreakForce = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 84.0f, 0.2f), cVector2f(84.0f, 22.0f), _W(""), pBrkCard, eWidgetTextBoxInputType_Numeric, 5.0f);
+	mpInputBreakForce->SetLowerBound(true, 0.0f);
+	mpInputBreakForce->SetUpperBound(true, 250.0f);
 	mpInputBreakForce->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputBreakForce->SetDecimals(2);
 
@@ -938,10 +941,12 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetHinge(cWidgetTab* apParentTa
 	fY += 130.0f;
 
 	// ---- Card 2: Interactive Min / Max Angle Sliders ----
-	cWidgetFrame* pLimCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 158.0f),
+	cWidgetFrame* pLimCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 184.0f),
 											  cColor(0.22f, 0.94f, 0.52f, 1.0f), _W("ANGLE LIMITS"));
 
 	mpInputMinAngle = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 60.0f, 0.2f), cVector2f(78.0f, 22.0f), _W(""), pLimCard, eWidgetTextBoxInputType_Numeric, 5.0f);
+	mpInputMinAngle->SetLowerBound(true, -180.0f);
+	mpInputMinAngle->SetUpperBound(true, 180.0f);
 	mpInputMinAngle->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMinAngle->SetDecimals(1);
 
@@ -950,15 +955,17 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetHinge(cWidgetTab* apParentTa
 						 -180.0f, 180.0f, 1.0f, 0.0f, cColor(0.22f, 0.94f, 0.52f, 1.0f),
 						 mpInputMinAngle, true, false);
 
-	mpInputMaxAngle = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 128.0f, 0.2f), cVector2f(78.0f, 22.0f), _W(""), pLimCard, eWidgetTextBoxInputType_Numeric, 5.0f);
+	mpInputMaxAngle = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 140.0f, 0.2f), cVector2f(78.0f, 22.0f), _W(""), pLimCard, eWidgetTextBoxInputType_Numeric, 5.0f);
+	mpInputMaxAngle->SetLowerBound(true, -180.0f);
+	mpInputMaxAngle->SetUpperBound(true, 180.0f);
 	mpInputMaxAngle->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxAngle->SetDecimals(1);
 
-	CreateEyecandySlider(pLimCard, cVector3f(9.0f, 90.0f, 0.2f), fCardW - 18.0f,
+	CreateEyecandySlider(pLimCard, cVector3f(9.0f, 102.0f, 0.2f), fCardW - 18.0f,
 						 _W("Max Angle"), _W(" deg"), eJointHingeFloat_MaxAngle,
 						 -180.0f, 180.0f, 1.0f, 0.0f, cColor(1.00f, 0.56f, 0.14f, 1.0f),
 						 mpInputMaxAngle, true, false);
-	fY += 166.0f;
+	fY += 192.0f;
 
 	// ---- Card 3: Quick Hinge Presets ----
 	cWidgetFrame* pPreCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 108.0f),
@@ -1006,7 +1013,7 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetScrewSlider(cWidgetTab* apPa
 	fY += 110.0f;
 
 	// ---- Card 2: Interactive Min / Max Distance Sliders ----
-	cWidgetFrame* pLimCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 158.0f),
+	cWidgetFrame* pLimCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 184.0f),
 											  cColor(0.22f, 0.94f, 0.52f, 1.0f), _W("DISTANCE LIMITS"));
 
 	mpInputMinDistance = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 60.0f, 0.2f), cVector2f(78.0f, 22.0f), _W(""), pLimCard, eWidgetTextBoxInputType_Numeric, 0.05f);
@@ -1018,15 +1025,15 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetScrewSlider(cWidgetTab* apPa
 						 -2.5f, 2.5f, 0.02f, 0.0f, cColor(0.22f, 0.94f, 0.52f, 1.0f),
 						 mpInputMinDistance, true, false);
 
-	mpInputMaxDistance = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 128.0f, 0.2f), cVector2f(78.0f, 22.0f), _W(""), pLimCard, eWidgetTextBoxInputType_Numeric, 0.05f);
+	mpInputMaxDistance = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 140.0f, 0.2f), cVector2f(78.0f, 22.0f), _W(""), pLimCard, eWidgetTextBoxInputType_Numeric, 0.05f);
 	mpInputMaxDistance->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxDistance->SetDecimals(3);
 
-	CreateEyecandySlider(pLimCard, cVector3f(9.0f, 90.0f, 0.2f), fCardW - 18.0f,
+	CreateEyecandySlider(pLimCard, cVector3f(9.0f, 102.0f, 0.2f), fCardW - 18.0f,
 						 _W("Max Dist"), _W(" m"), lPropMax,
 						 -2.5f, 2.5f, 0.02f, 0.0f, cColor(1.00f, 0.56f, 0.14f, 1.0f),
 						 mpInputMaxDistance, true, false);
-	fY += 166.0f;
+	fY += 192.0f;
 
 	// ---- Card 3: Quick Slider Presets ----
 	cWidgetFrame* pPreCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 108.0f),
@@ -1065,10 +1072,12 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetBall(cWidgetTab* apParentTab
 	mpPreviewCanvas->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(Preview_OnDraw));
 	fY += 112.0f;
 
-	cWidgetFrame* pLimCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 158.0f),
+	cWidgetFrame* pLimCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 184.0f),
 											  cColor(0.28f, 0.86f, 1.0f, 1.0f), _W("BALL LIMITS"));
 
 	mpInputMaxConeAngle = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 60.0f, 0.2f), cVector2f(78.0f, 22.0f), _W(""), pLimCard, eWidgetTextBoxInputType_Numeric, 5.0f);
+	mpInputMaxConeAngle->SetLowerBound(true, 0.0f);
+	mpInputMaxConeAngle->SetUpperBound(true, 180.0f);
 	mpInputMaxConeAngle->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxConeAngle->SetDecimals(1);
 
@@ -1077,15 +1086,17 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetBall(cWidgetTab* apParentTab
 						 0.0f, 180.0f, 1.0f, 0.0f, cColor(0.28f, 0.86f, 1.0f, 1.0f),
 						 mpInputMaxConeAngle, false, false);
 
-	mpInputMaxTwistAngle = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 128.0f, 0.2f), cVector2f(78.0f, 22.0f), _W(""), pLimCard, eWidgetTextBoxInputType_Numeric, 5.0f);
+	mpInputMaxTwistAngle = mpSet->CreateWidgetTextBox(cVector3f(9.0f, 140.0f, 0.2f), cVector2f(78.0f, 22.0f), _W(""), pLimCard, eWidgetTextBoxInputType_Numeric, 5.0f);
+	mpInputMaxTwistAngle->SetLowerBound(true, 0.0f);
+	mpInputMaxTwistAngle->SetUpperBound(true, 180.0f);
 	mpInputMaxTwistAngle->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxTwistAngle->SetDecimals(1);
 
-	CreateEyecandySlider(pLimCard, cVector3f(9.0f, 90.0f, 0.2f), fCardW - 18.0f,
+	CreateEyecandySlider(pLimCard, cVector3f(9.0f, 102.0f, 0.2f), fCardW - 18.0f,
 						 _W("Max Twist"), _W(" deg"), eJointBallFloat_MaxTwistAngle,
 						 0.0f, 180.0f, 1.0f, 0.0f, cColor(1.00f, 0.56f, 0.14f, 1.0f),
 						 mpInputMaxTwistAngle, false, false);
-	fY += 166.0f;
+	fY += 192.0f;
 
 	cWidgetFrame* pPreCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 82.0f),
 											  cColor(1.00f, 0.56f, 0.14f, 1.0f), _W("QUICK PRESETS"));
@@ -1135,14 +1146,17 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apPa
 
 	// Compact 3-column exact Volume boxes right below the 3 glowing volume faders
 	mpInputMinMoveVolume = mpSet->CreateWidgetTextBox(cVector3f(8.0f, 226.0f, 0.2f), cVector2f(45.0f, 20.0f), _W(""), pMoveCard, eWidgetTextBoxInputType_Numeric, 0.05f);
+	mpInputMinMoveVolume->SetLowerBound(true, 0.0f); mpInputMinMoveVolume->SetUpperBound(true, 1.0f);
 	mpInputMinMoveVolume->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMinMoveVolume->SetDecimals(2);
 
 	mpInputMiddleMoveVolume = mpSet->CreateWidgetTextBox(cVector3f(57.0f, 226.0f, 0.2f), cVector2f(45.0f, 20.0f), _W(""), pMoveCard, eWidgetTextBoxInputType_Numeric, 0.05f);
+	mpInputMiddleMoveVolume->SetLowerBound(true, 0.0f); mpInputMiddleMoveVolume->SetUpperBound(true, 1.0f);
 	mpInputMiddleMoveVolume->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMiddleMoveVolume->SetDecimals(2);
 
 	mpInputMaxMoveVolume = mpSet->CreateWidgetTextBox(cVector3f(106.0f, 226.0f, 0.2f), cVector2f(45.0f, 20.0f), _W(""), pMoveCard, eWidgetTextBoxInputType_Numeric, 0.05f);
+	mpInputMaxMoveVolume->SetLowerBound(true, 0.0f); mpInputMaxMoveVolume->SetUpperBound(true, 1.0f);
 	mpInputMaxMoveVolume->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMaxMoveVolume->SetDecimals(2);
 
@@ -1161,8 +1175,8 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apPa
 						 0.0f, 1.0f, 0.01f, 0.8f, cColor(1.00f, 0.56f, 0.14f, 1.0f),
 						 mpInputMaxMoveVolume, false, true);
 
-	// Compact Speed & Pitch grid
-	float fy = 252.0f;
+	// Compact Speed & Pitch grid (spaced cleanly for taller knurled scrub wheels!)
+	float fy = 266.0f;
 	mpLabelMinMoveSpeed = mpSet->CreateWidgetLabel(cVector3f(8.0f, fy, 0.2f), cVector2f(fHalfW, 13.0f), _W("Min Spd"), pMoveCard);
 	mpLabelMinMoveSpeed->SetDefaultFontSize(vSmallFont);
 	mpLabelMaxMoveSpeed = mpSet->CreateWidgetLabel(cVector3f(82.0f, fy, 0.2f), cVector2f(fHalfW, 13.0f), _W("Max Spd"), pMoveCard);
@@ -1173,7 +1187,7 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apPa
 	mpInputMaxMoveSpeed = mpSet->CreateWidgetTextBox(cVector3f(82.0f, fy, 0.2f), cVector2f(fHalfW, 21.0f), _W(""), pMoveCard, eWidgetTextBoxInputType_Numeric, 0.1f);
 	mpInputMaxMoveSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	fy += 24.0f;
+	fy += 38.0f;
 	mpLabelMinMoveFreq = mpSet->CreateWidgetLabel(cVector3f(8.0f, fy, 0.2f), cVector2f(fHalfW, 13.0f), _W("Min Freq"), pMoveCard);
 	mpLabelMinMoveFreq->SetDefaultFontSize(vSmallFont);
 	mpLabelMaxMoveFreq = mpSet->CreateWidgetLabel(cVector3f(82.0f, fy, 0.2f), cVector2f(fHalfW, 13.0f), _W("Max Freq"), pMoveCard);
@@ -1184,14 +1198,14 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apPa
 	mpInputMaxMoveFreq = mpSet->CreateWidgetTextBox(cVector3f(82.0f, fy, 0.2f), cVector2f(fHalfW, 21.0f), _W(""), pMoveCard, eWidgetTextBoxInputType_Numeric, 0.05f);
 	mpInputMaxMoveFreq->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	fy += 24.0f;
+	fy += 38.0f;
 	mpLabelMinMoveFreqSpeed = mpSet->CreateWidgetLabel(cVector3f(8.0f, fy, 0.2f), cVector2f(46.0f, 13.0f), _W("MinFS"), pMoveCard);
 	mpLabelMinMoveFreqSpeed->SetDefaultFontSize(cVector2f(9.8f));
 	mpLabelMiddleMoveSpeed = mpSet->CreateWidgetLabel(cVector3f(57.0f, fy, 0.2f), cVector2f(46.0f, 13.0f), _W("MidSpd"), pMoveCard);
 	mpLabelMiddleMoveSpeed->SetDefaultFontSize(cVector2f(9.8f));
 	mpLabelMaxMoveFreqSpeed = mpSet->CreateWidgetLabel(cVector3f(106.0f, fy, 0.2f), cVector2f(46.0f, 13.0f), _W("MaxFS"), pMoveCard);
 	mpLabelMaxMoveFreqSpeed->SetDefaultFontSize(cVector2f(9.8f));
-	fy += 13.0f;
+	fy += 14.0f;
 	mpInputMinMoveFreqSpeed = mpSet->CreateWidgetTextBox(cVector3f(8.0f, fy, 0.2f), cVector2f(45.0f, 21.0f), _W(""), pMoveCard, eWidgetTextBoxInputType_Numeric, 0.1f);
 	mpInputMinMoveFreqSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 	mpInputMiddleMoveSpeed = mpSet->CreateWidgetTextBox(cVector3f(57.0f, fy, 0.2f), cVector2f(45.0f, 21.0f), _W(""), pMoveCard, eWidgetTextBoxInputType_Numeric, 0.1f);
@@ -1199,10 +1213,11 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apPa
 	mpInputMaxMoveFreqSpeed = mpSet->CreateWidgetTextBox(cVector3f(106.0f, fy, 0.2f), cVector2f(45.0f, 21.0f), _W(""), pMoveCard, eWidgetTextBoxInputType_Numeric, 0.1f);
 	mpInputMaxMoveFreqSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	fY += 394.0f;
+	pMoveCard->SetSize(cVector2f(fCardW, fy + 42.0f));
+	fY += fy + 50.0f;
 
 	// ---- Card 2: Min Limit Impact Sound ----
-	cWidgetFrame* pMinCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 102.0f),
+	cWidgetFrame* pMinCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 118.0f),
 											  cColor(0.22f, 0.94f, 0.52f, 1.0f), _W("MIN LIMIT IMPACT"));
 
 	mpLabelMinLimitSound = mpSet->CreateWidgetLabel(cVector3f(8.0f, 21.0f, 0.2f), cVector2f(140.0f, 13.0f), _W("Sound (.snt)"), pMinCard);
@@ -1221,10 +1236,10 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apPa
 	mpInputMinLimitMaxSpeed = mpSet->CreateWidgetTextBox(cVector3f(82.0f, 74.0f, 0.2f), cVector2f(fHalfW, 21.0f), _W(""), pMinCard, eWidgetTextBoxInputType_Numeric, 0.2f);
 	mpInputMinLimitMaxSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	fY += 110.0f;
+	fY += 126.0f;
 
 	// ---- Card 3: Max Limit Impact Sound ----
-	cWidgetFrame* pMaxCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 102.0f),
+	cWidgetFrame* pMaxCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 118.0f),
 											  cColor(1.00f, 0.56f, 0.14f, 1.0f), _W("MAX LIMIT IMPACT"));
 
 	mpLabelMaxLimitSound = mpSet->CreateWidgetLabel(cVector3f(8.0f, 21.0f, 0.2f), cVector2f(140.0f, 13.0f), _W("Sound (.snt)"), pMaxCard);
@@ -1243,7 +1258,7 @@ void cEditorWindowEntityEditBoxJoint::AddPropertySetJointSounds(cWidgetTab* apPa
 	mpInputMaxLimitMaxSpeed = mpSet->CreateWidgetTextBox(cVector3f(82.0f, 74.0f, 0.2f), cVector2f(fHalfW, 21.0f), _W(""), pMaxCard, eWidgetTextBoxInputType_Numeric, 0.2f);
 	mpInputMaxLimitMaxSpeed->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(InputCallback));
 
-	fY += 110.0f;
+	fY += 126.0f;
 
 	// ---- Card 4: Break Sound ----
 	cWidgetFrame* pBrkSndCard = CreateStudioCard(mpSet, apParentTab, cVector3f(fCardX, fY, 0.1f), cVector2f(fCardW, 64.0f),

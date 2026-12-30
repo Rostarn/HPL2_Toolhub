@@ -107,6 +107,7 @@ public:
 	virtual ~iEditorInputLabeled();
 
 	void SetLabel(const tWString& asLabel);
+	cWidgetLabel* GetLabel() const { return mpL; }
 
 protected:
 	cWidgetLabel* mpL;

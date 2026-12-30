@@ -533,11 +533,177 @@ void iEditorBase::Save()
 	mpEditorWorld->UpdateSavedModifications();
 
 	pDoc->SaveToFile(msSaveFilename);
+	cGui::TriggerUiSound(eGuiUiSound_Save);
 
 	if(mpToolhubHost)
 		mpToolhubHost->OnEditorFileChanged(this, msSaveFilename);
 
 	GetEngine()->GetResources()->DestroyXmlDocument(pDoc);
+}
+
+//-----------------------------------------------------------------------
+
+bool iEditorBase::ReplaceFileAtomically(const tWString& asTempPath, const tWString& asDestPath)
+{
+	if(asTempPath.empty() || asDestPath.empty())
+		return false;
+#ifdef WIN32
+	if(MoveFileExW(asTempPath.c_str(), asDestPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+		return true;
+	if(cPlatform::FileExists(asDestPath))
+		cPlatform::RemoveFile(asDestPath);
+	return (_wrename(asTempPath.c_str(), asDestPath.c_str()) == 0);
+#else
+	tString sTmp = cString::To8Char(asTempPath);
+	tString sDst = cString::To8Char(asDestPath);
+	if(rename(sTmp.c_str(), sDst.c_str()) == 0)
+		return true;
+	cPlatform::RemoveFile(asDestPath);
+	return (rename(sTmp.c_str(), sDst.c_str()) == 0);
+#endif
+}
+
+bool iEditorBase::EnsureDirectoryTree(const tWString& asDirPath)
+{
+	if(asDirPath.empty()) return false;
+	tWString sNorm = cString::ReplaceCharToW(asDirPath, _W("\\"), _W("/"));
+	while(sNorm.size() > 1 && sNorm[sNorm.size() - 1] == L'/')
+		sNorm.erase(sNorm.size() - 1);
+	if(sNorm.empty()) return false;
+	if(cPlatform::FolderExists(sNorm)) return true;
+
+	tWString sCur;
+	size_t lStart = 0;
+	if(sNorm[0] == L'/') { sCur = _W("/"); lStart = 1; }
+	else if(sNorm.size() >= 2 && sNorm[1] == L':') { sCur = sNorm.substr(0, 2); lStart = (sNorm.size() >= 3 && sNorm[2] == L'/') ? 3 : 2; if(lStart == 3) sCur += _W("/"); }
+
+	while(lStart < sNorm.size())
+	{
+		size_t lSlash = sNorm.find(L'/', lStart);
+		tWString sPart = (lSlash == tWString::npos) ? sNorm.substr(lStart) : sNorm.substr(lStart, lSlash - lStart);
+		if(!sPart.empty())
+		{
+			if(!sCur.empty() && sCur[sCur.size() - 1] != L'/') sCur += _W("/");
+			sCur += sPart;
+			if(!cPlatform::FolderExists(sCur))
+				cPlatform::CreateFolder(sCur);
+		}
+		if(lSlash == tWString::npos) break;
+		lStart = lSlash + 1;
+	}
+	return cPlatform::FolderExists(sNorm);
+}
+
+bool iEditorBase::CanDirectAutosave(const tWString& asFilename)
+{
+	if(asFilename.empty()) return false;
+	tWString sWD = cString::ToLowerCaseW(cString::ReplaceCharToW(GetWorkingDir(), _W("\\"), _W("/")));
+	tWString sF  = cString::ToLowerCaseW(cString::ReplaceCharToW(asFilename, _W("\\"), _W("/")));
+	if(sWD.empty()) return true;
+	if(sWD[sWD.size() - 1] != L'/') sWD += _W("/");
+	if(sF.compare(0, sWD.size(), sWD) != 0) return true;
+
+	tWString sRel = sF.substr(sWD.size());
+	// Allow Custom Stories and Full Conversions; protect vanilla base-game folders!
+	if(sRel.compare(0, 15, _W("custom_stories/")) == 0) return true;
+	static const wchar_t* kVanillaDirs[] = {
+		L"maps/", L"entities/", L"static_objects/", L"textures/", L"sounds/",
+		L"particles/", L"config/", L"lang/", L"graphics/", L"lights/", L"billboards/", L"gui/", L"music/"
+	};
+	for(size_t i = 0; i < sizeof(kVanillaDirs) / sizeof(kVanillaDirs[0]); ++i)
+	{
+		tWString sPrefix(kVanillaDirs[i]);
+		if(sRel.compare(0, sPrefix.size(), sPrefix) == 0)
+			return false;
+	}
+	return true;
+}
+
+bool iEditorBase::RestoreRecoveredAutosave(const tWString& asBackupPath, const tWString& asOriginalSourcePath)
+{
+	if(mpEditorWorld == NULL || asBackupPath.empty() || !cPlatform::FileExists(asBackupPath))
+		return false;
+	LoadFile(asBackupPath);
+	msSaveFilename = asOriginalSourcePath;
+	mpEditorWorld->IncModifications();
+	SetLayoutNeedsUpdate(true);
+	return true;
+}
+
+//-----------------------------------------------------------------------
+
+bool iEditorBase::SaveAutosaveSnapshot(const tWString& asTargetPath)
+{
+	if(mpEditorWorld == NULL || asTargetPath.empty() || GetEngine() == NULL)
+		return false;
+
+	unsigned int lSavedMod = mpEditorWorld->GetLastSavedModification();
+	iXmlDocument* pDoc = GetEngine()->GetResources()->GetLowLevel()->CreateXmlDocument();
+	if(pDoc == NULL)
+		return false;
+
+	cXmlElement* pSession = NULL;
+	SaveEditorSession(pDoc, &pSession);
+	bool bWorldOk = mpEditorWorld->Save(pDoc);
+	// Never clear the user's dirty indicator when creating a background recovery snapshot
+	mpEditorWorld->SetLastSavedModification(lSavedMod);
+
+	bool bSaved = false;
+	if(bWorldOk)
+	{
+		tWString sTmp = asTargetPath + _W(".tmp");
+		if(pDoc->SaveToFile(sTmp))
+		{
+			bSaved = ReplaceFileAtomically(sTmp, asTargetPath);
+			if(!bSaved)
+				cPlatform::RemoveFile(sTmp);
+		}
+	}
+
+	GetEngine()->GetResources()->DestroyXmlDocument(pDoc);
+	return bSaved;
+}
+
+//-----------------------------------------------------------------------
+
+bool iEditorBase::SaveDirectAutosave()
+{
+	if(mpEditorWorld == NULL || msSaveFilename.empty())
+		return false;
+	if(!CanDirectAutosave(msSaveFilename))
+		return false;
+
+	Save();
+	return true;
+}
+
+//-----------------------------------------------------------------------
+
+unsigned int iEditorBase::GetAutosaveRevision() const
+{
+	return mpEditorWorld ? mpEditorWorld->GetEditCounter() : 0;
+}
+
+//-----------------------------------------------------------------------
+
+tWString iEditorBase::GetAutosaveFileExt() const
+{
+	tWString sExt = msFileCategoryString;
+	int lDot = cString::GetLastStringPosW(sExt, _W("."));
+	if(lDot >= 0 && lDot + 1 < (int)sExt.size())
+		return cString::ToLowerCaseW(sExt.substr(lDot + 1));
+	return _W("dat");
+}
+
+//-----------------------------------------------------------------------
+
+bool iEditorBase::IsSafeForAutosave() const
+{
+	if((mlFlags & (eEditorFlag_Editing | eEditorFlag_Placing | eEditorFlag_Selecting | eEditorFlag_PopUpActive)) != 0)
+		return false;
+	if(mpSet && mpSet->PopUpIsActive())
+		return false;
+	return true;
 }
 
 //-----------------------------------------------------------------------
@@ -665,6 +831,8 @@ cVector3f& iEditorBase::GetPosOnGridFromMousePos(bool abSnapped)
 
 void iEditorBase::SetCurrentEditMode(iEditorEditMode* apEditMode)
 {
+	CloseSidePanelLowerToolbar();
+
 	if(mpCurrentEditMode==apEditMode)
 	{
 		return;
@@ -1241,17 +1409,25 @@ void iEditorBase::OnScreenResized(const cVector2f& avVirtualSize, float afUiScal
 		mpEditModeSidebar->SetSize(cVector2f(mpEditModeSidebar->GetSize().x, cMath::Max(fFullH, fMinH)));
 	}
 
-	if(mpLowerToolbar)
-	{
-		float fToolbarH = (mpSkin && mpSkin->IsModernDarkTheme()) ? 62.0f : 50.0f;
-		mpLowerToolbar->SetPosition(cVector3f(vViewportAreaPos.x, mvScreenSize.y - fToolbarH, 1));
-		mpLowerToolbar->SetSize(cVector2f(vViewportAreaSize.x - 4.0f, fToolbarH - 2.0f));
-	}
-
 	cVector3f vEditWindowPos = vViewportAreaPos + cVector3f(vViewportAreaSize.x, -2, 0);
 	float fRightAvailH = mvScreenSize.y - vEditWindowPos.y - 4.0f;
 	if(fRightAvailH < 200.0f) fRightAvailH = 200.0f;
 	bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+
+	if(mpLowerToolbar)
+	{
+		if(UsesSidePanelLowerToolbar())
+		{
+			mpLowerToolbar->SetPosition(vEditWindowPos + cVector3f(0, 0, 2.0f));
+			mpLowerToolbar->SetSize(cVector2f(206.0f, fRightAvailH));
+		}
+		else
+		{
+			float fToolbarH = bModern ? 76.0f : 50.0f;
+			mpLowerToolbar->SetPosition(cVector3f(vViewportAreaPos.x, mvScreenSize.y - fToolbarH, 1));
+			mpLowerToolbar->SetSize(cVector2f(vViewportAreaSize.x - 4.0f, fToolbarH - 2.0f));
+		}
+	}
 
 	for(int i=0; i<(int)mvEditModes.size(); ++i)
 	{
@@ -2038,8 +2214,8 @@ void iEditorBase::SetUpWindowAreas()
 	bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 	float fSidebarW = bModern ? 142.0f : 33.0f;
 	float fRightPanelW = bModern ? 210.0f : (0.23f * mvScreenSize.x);
-	float fToolbarH = bModern ? 62.0f : 50.0f;
-	float fBottomGap = bModern ? 8.0f : 4.0f;
+	float fToolbarH = UsesSidePanelLowerToolbar() ? 0.0f : (bModern ? 76.0f : 50.0f);
+	float fBottomGap = UsesSidePanelLowerToolbar() ? 4.0f : (bModern ? 8.0f : 4.0f);
 	float fViewportW = bModern ? (mvScreenSize.x - fSidebarW - fRightPanelW) : (0.77f * mvScreenSize.x);
 	if(fViewportW < 360.0f) fViewportW = 360.0f;
 	SetLayoutVec2f(eLayoutVec2_ViewportAreaSize, cVector2f(fViewportW, mvScreenSize.y - fToolbarH - mfTopOffset - vMenuSize.y - fBottomGap));

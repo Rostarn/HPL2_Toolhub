@@ -44,6 +44,7 @@ namespace hpl {
 	cWidgetGroup::cWidgetGroup(cGuiSet* apSet, cGuiSkin *apSkin) : iWidget(eWidgetType_Group, apSet, apSkin)
 	{
 		mpHeader = NULL;
+		mAccentColor = cColor(0.0f, 0.0f, 0.0f, 0.0f);
 
 		LoadGraphics();
 	}
@@ -73,6 +74,15 @@ namespace hpl {
 		iWidget::SetDefaultFontSize(avSize);
 		if(mpHeader)
 			mpHeader->SetDefaultFontSize(avSize);
+	}
+
+	//-----------------------------------------------------------------------
+
+	void cWidgetGroup::SetAccentColor(const cColor& aCol)
+	{
+		mAccentColor = aCol;
+		if(mpHeader && mAccentColor.a > 0.01f)
+			mpHeader->SetDefaultFontColor(mAccentColor);
 	}
 
 	//-----------------------------------------------------------------------
@@ -127,6 +137,58 @@ namespace hpl {
 	void cWidgetGroup::OnDraw(float afTimeStep, cGuiClipRegion* apClipRegion)
 	{
 		const cVector3f& vPos = GetGlobalPosition();
+		if(mpSkin && mpSkin->IsModernDarkTheme() && cGui::mpGfxRect)
+		{
+			const cGuiSkinThemeColors& tc = mpSkin->GetThemeColors();
+			cColor acc = (mAccentColor.a > 0.01f) ? mAccentColor : tc.mAccent;
+			if(mpHeader && mAccentColor.a <= 0.01f)
+				mpHeader->SetDefaultFontColor(cColor(acc.r * 0.72f + tc.mTextPrimary.r * 0.28f,
+													 acc.g * 0.72f + tc.mTextPrimary.g * 0.28f,
+													 acc.b * 0.72f + tc.mTextPrimary.b * 0.28f, 1.0f));
+
+			float fZ = vPos.z;
+			// Soft elevated studio card fill
+			cColor fillCol = tc.mbLightMode
+				? cColor(tc.mCardSurface.r, tc.mCardSurface.g, tc.mCardSurface.b, 0.85f)
+				: cColor(tc.mCardSurface.r * 0.88f, tc.mCardSurface.g * 0.88f, tc.mCardSurface.b * 0.92f, 0.55f);
+			mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(vPos.x + 1.0f, vPos.y + 1.0f, fZ),
+				cVector2f(cMath::Max(1.0f, mvSize.x - 2.0f), cMath::Max(1.0f, mvSize.y - 2.0f)), fillCol);
+
+			// Subtle accent-tinted frame border
+			cColor brdCol(acc.r * 0.35f + tc.mBorderSubtle.r * 0.65f,
+						  acc.g * 0.35f + tc.mBorderSubtle.g * 0.65f,
+						  acc.b * 0.35f + tc.mBorderSubtle.b * 0.65f, 0.85f);
+			// Left, Right, Bottom
+			mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(vPos.x, vPos.y, fZ + 0.02f), cVector2f(1.0f, mvSize.y), brdCol);
+			mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(vPos.x + mvSize.x - 1.0f, vPos.y, fZ + 0.02f), cVector2f(1.0f, mvSize.y), brdCol);
+			mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(vPos.x, vPos.y + mvSize.y - 1.0f, fZ + 0.02f), cVector2f(mvSize.x, 1.0f), brdCol);
+
+			if(msText.empty() || mpHeader == NULL)
+			{
+				mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(vPos.x, vPos.y, fZ + 0.02f), cVector2f(mvSize.x, 1.0f), brdCol);
+			}
+			else
+			{
+				const cVector3f& vHP = mpHeader->GetLocalPosition();
+				float fPreW = cMath::Max(0.0f, vHP.x - 6.0f);
+				float fPostX = vHP.x + mpHeader->GetSize().x + 6.0f;
+				float fPostW = cMath::Max(0.0f, mvSize.x - fPostX);
+
+				// Crisp 3px vertical accent pill directly in front of the group header title!
+				mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(vPos.x + cMath::Max(3.0f, vHP.x - 5.0f), vPos.y - 4.0f, fZ + 0.06f),
+					cVector2f(3.0f, 10.0f), cColor(acc.r, acc.g, acc.b, 0.95f));
+
+				if(fPreW > 1.0f)
+					mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(vPos.x, vPos.y, fZ + 0.02f), cVector2f(fPreW, 1.0f), brdCol);
+				if(fPostW > 1.0f)
+					mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(vPos.x + fPostX, vPos.y, fZ + 0.02f), cVector2f(fPostW, 1.0f),
+						cColor(acc.r * 0.45f + tc.mBorderSubtle.r * 0.55f,
+							   acc.g * 0.45f + tc.mBorderSubtle.g * 0.55f,
+							   acc.b * 0.45f + tc.mBorderSubtle.b * 0.55f, 0.85f));
+			}
+			return;
+		}
+
 		if(mbHeaderBreaksUpperBorder)
 		{
 			const cVector3f& vHeaderPos = mpHeader->GetLocalPosition();

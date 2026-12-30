@@ -33,6 +33,13 @@ public:
 	~cScriptEditor();
 
 	bool HasUnsavedChanges();
+	bool SaveAutosaveSnapshot(const tWString& asTargetPath);
+	bool SaveDirectAutosave();
+	bool RestoreRecoveredAutosave(const tWString& asBackupPath, const tWString& asOriginalSourcePath);
+	unsigned int GetAutosaveRevision() const;
+	tWString GetAutosaveSourceFile() const;
+	tWString GetAutosaveFileExt() const { return _W("hps"); }
+	bool IsSafeForAutosave() const;
 
 	void SyncWithMapFile(const tWString& asMapPath);
 	void RefreshMapObjects();

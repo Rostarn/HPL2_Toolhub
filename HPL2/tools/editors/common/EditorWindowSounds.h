@@ -39,8 +39,8 @@ public:
 
 	const tWString& GetSoundFile() { return mpInpSound->GetFullPath(); }
 	bool GetUseDefault() const { return mpInpUseDefault ? mpInpUseDefault->GetValue() : true; }
-	float GetMinDistance() const { return mpInpDistance ? mpInpDistance->GetValue().x : 1.0f; }
-	float GetMaxDistance() const { return mpInpDistance ? mpInpDistance->GetValue().y : 5.0f; }
+	float GetMinDistance() const { return mpInpMinDist ? mpInpMinDist->GetValue() : 1.0f; }
+	float GetMaxDistance() const { return mpInpMaxDist ? mpInpMaxDist->GetValue() : 5.0f; }
 	float GetVolume() const { return mpInpVolume ? mpInpVolume->GetValue() : 1.0f; }
 
 protected:
@@ -96,7 +96,8 @@ protected:
 	cWidgetFrame* mpVolFaderFrame;
 	cEditorInputNumber* mpInpVolume;
 
-	cEditorInputVec2* mpInpDistance;
+	cEditorInputNumber* mpInpMinDist;
+	cEditorInputNumber* mpInpMaxDist;
 	cWidgetLabel* mpLblDistHelp;
 
 	cWidgetLabel* mpLblRecent;

@@ -37,6 +37,12 @@ public:
 	void RefreshMapElements();
 
 	bool HasUnsavedChanges();
+	bool SaveAutosaveSnapshot(const tWString& asTargetPath);
+	bool SaveDirectAutosave();
+	bool RestoreRecoveredAutosave(const tWString& asBackupPath, const tWString& asOriginalSourcePath);
+	unsigned int GetAutosaveRevision() const;
+	tWString GetAutosaveSourceFile() const;
+	tWString GetAutosaveFileExt() const { return _W("lang"); }
 
 	cLangEditorWindow* GetLangWindow() { return mpLangWindow; }
 

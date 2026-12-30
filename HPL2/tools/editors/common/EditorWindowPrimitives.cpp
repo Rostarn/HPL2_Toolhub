@@ -895,6 +895,7 @@ void cEditorWindowPrimitives::OnInitLayout()
 	///////////////////////////////////////////////////
 	// Material Browser (category + Grid toggle, live search, list / 2x3+ thumbnail grid, fav/groups)
 	mpGMaterialBrowser = mpSet->CreateWidgetGroup(cVector3f(5, 8, 0.1f), cVector2f(184, 364), _W("Materials"), mpBGFrame);
+	mpGMaterialBrowser->SetAccentColor(cColor(0.36f, 0.68f, 0.98f, 1.0f));
 
 	mpCBMatSets = mpSet->CreateWidgetComboBox(cVector3f(8, 12, 0.1f), cVector2f(122, 25), _W(""), mpGMaterialBrowser);
 	mpCBMatSets->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(MatSet_OnChange));
@@ -971,7 +972,9 @@ void cEditorWindowPrimitives::OnInitLayout()
 	mpInputTileOffset = CreateInputVec3(vPos, _W("Tile Offset"), "InputTileOffset", mpBGFrame);
 	vPos.y += mpInputTileOffset->GetSize().y + 10;
 
-	mpInpTextureAngle = CreateInputNumber(vPos, _W("Texture Angle"), "", mpBGFrame, 60, 15);
+	mpInpTextureAngle = CreateInputNumber(vPos, _W("Texture Angle (deg)"), "", mpBGFrame, 120, 15);
+	mpInpTextureAngle->SetLowerBound(true, 0.0f);
+	mpInpTextureAngle->SetUpperBound(true, 360.0f);
 	vPos.y += mpInpTextureAngle->GetSize().y + 10;
 
 	mpInputAlignToWorld = CreateInputBool(vPos, _W("Align to World Coordinates"), "InputAlignToWorld", mpBGFrame);

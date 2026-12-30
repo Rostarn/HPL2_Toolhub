@@ -80,6 +80,43 @@ cMaterialEditor::~cMaterialEditor()
 
 //--------------------------------------------------------------------
 
+bool cMaterialEditor::HasUnsavedChanges()
+{
+	return mpMaterialEditor ? mpMaterialEditor->HasUnsavedChanges() : false;
+}
+
+bool cMaterialEditor::SaveAutosaveSnapshot(const tWString& asTargetPath)
+{
+	return mpMaterialEditor ? mpMaterialEditor->SaveMaterialSnapshot(asTargetPath) : false;
+}
+
+bool cMaterialEditor::SaveDirectAutosave()
+{
+	if(mpMaterialEditor == NULL || mpMaterialEditor->GetMaterialFile().empty())
+		return false;
+	if(!CanDirectAutosave(mpMaterialEditor->GetMaterialFile()))
+		return false;
+	mpMaterialEditor->SaveMaterial(mpMaterialEditor->GetMaterialFile());
+	return true;
+}
+
+bool cMaterialEditor::RestoreRecoveredAutosave(const tWString& asBackupPath, const tWString& asOriginalSourcePath)
+{
+	return mpMaterialEditor ? mpMaterialEditor->RestoreRecoveredMaterial(asBackupPath, asOriginalSourcePath) : false;
+}
+
+unsigned int cMaterialEditor::GetAutosaveRevision() const
+{
+	return mpMaterialEditor ? mpMaterialEditor->GetEditRevision() : 0;
+}
+
+tWString cMaterialEditor::GetAutosaveSourceFile() const
+{
+	return mpMaterialEditor ? mpMaterialEditor->GetMaterialFile() : _W("");
+}
+
+//--------------------------------------------------------------------
+
 ///////////////////////////////////////////////////////////////////////
 // PUBLIC METHODS
 ///////////////////////////////////////////////////////////////////////

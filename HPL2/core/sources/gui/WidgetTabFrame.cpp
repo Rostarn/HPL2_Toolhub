@@ -78,13 +78,16 @@ namespace hpl
 	{
 		cWidgetTabFrame* pFrame = mpParentTab->mpParentTabFrame;
 		
-		int lGuard = (int)pFrame->mvTabs.size() + 2;
-		while (mvPosition.x + mvSize.x > pFrame->mvSize.x && lGuard-- > 0)
+		if(pFrame->mlTabsPerRow <= 0)
 		{
-			float fPrevX = mvPosition.x;
-			pFrame->ArrowButton_Pressed(pFrame->mvArrowButtons[1], cGuiMessageData());
-			if(mvPosition.x >= fPrevX)
-				break;
+			int lGuard = (int)pFrame->mvTabs.size() + 2;
+			while (mvPosition.x + mvSize.x > pFrame->mvSize.x && lGuard-- > 0)
+			{
+				float fPrevX = mvPosition.x;
+				pFrame->ArrowButton_Pressed(pFrame->mvArrowButtons[1], cGuiMessageData());
+				if(mvPosition.x >= fPrevX)
+					break;
+			}
 		}
 
 		mpParentTab->GetParentTabFrame()->SetTabOnTop(mpParentTab);
@@ -97,12 +100,16 @@ namespace hpl
 	void cWidgetTabLabel::OnChangeText()
 	{
 		cWidgetTabFrame* pTabFrame = mpParentTab->mpParentTabFrame;
+		if(pTabFrame->mlTabsPerRow > 0)
+			return;
+
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 		float fBordersWidth = pTabFrame->mvGfxTabLabelBorders[0]->GetImageSize().x + 
 								pTabFrame->mvGfxTabLabelBorders[1]->GetImageSize().x;
+		float fPadL = bModern ? cMath::Max(pTabFrame->mfTextLeftPadding, 9.0f) : pTabFrame->mfTextLeftPadding;
+		float fPadR = bModern ? cMath::Max(pTabFrame->mfTextRightPadding, 9.0f) : pTabFrame->mfTextRightPadding;
 		float fNewWidth = mpDefaultFontType->GetLength(mpDefaultFont->mvSize, msText.c_str()) + 
-								pTabFrame->mfTextLeftPadding + 
-								pTabFrame->mfTextRightPadding + 
-								fBordersWidth;
+								fPadL + fPadR + fBordersWidth;
 
 		if(mpGfxIcon!=NULL)
 		{
@@ -129,54 +136,104 @@ namespace hpl
 		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
 		bool bOnTop = mpParentTab->IsOnTop();
 
-		float fTextY = bModern ? ((mvSize.y - mvDefaultFontSize.y) * 0.5f + 0.5f) : 2.0f;
+		if(bModern)
+		{
+			const cGuiSkinThemeColors& tc = mpSkin->GetThemeColors();
+			cColor colAccent = mpParentTab->mbUseAccentColor ? mpParentTab->mAccentColor : tc.mAccent;
+			bool bMulti = (pTabFrame->mlTabsPerRow > 0);
+			bool bHover = GetMouseIsOver();
+			cVector3f vPos = GetGlobalPosition();
+
+			float fTopInset = (!bMulti && !bOnTop) ? 2.0f : 0.0f;
+			cVector3f vBoxPos = vPos + cVector3f(0.0f, fTopInset, 0.05f);
+			cVector2f vBoxSz(mvSize.x, cMath::Max(4.0f, mvSize.y - fTopInset));
+
+			if(bOnTop)
+			{
+				cColor colBG = bMulti ? tc.mCardSurface : tc.mPanelSurface;
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos, vBoxSz, colBG);
+				// Subtle colored top tint wash
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(1, 1, 0.02f),
+					cVector2f(vBoxSz.x - 2.0f, bMulti ? (vBoxSz.y - 2.0f) : (vBoxSz.y * 0.55f)),
+					cColor(colAccent.r, colAccent.g, colAccent.b, bMulti ? 0.18f : 0.13f));
+
+				// Crisp active borders
+				cColor colEdge = bMulti ? cColor(colAccent.r, colAccent.g, colAccent.b, 0.72f) : tc.mBorderStrong;
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(0, 0, 0.04f), cVector2f(1.0f, vBoxSz.y), colEdge);
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(vBoxSz.x - 1.0f, 0, 0.04f), cVector2f(1.0f, vBoxSz.y), colEdge);
+				if(bMulti)
+					mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(0, vBoxSz.y - 1.0f, 0.04f), cVector2f(vBoxSz.x, 1.0f), colEdge);
+				else
+					mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(1, vBoxSz.y - 1.0f, 0.08f), cVector2f(vBoxSz.x - 2.0f, 2.0f), tc.mPanelSurface);
+
+				// Bold glowing top accent bar
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(0, 0, 0.06f), cVector2f(vBoxSz.x, 2.5f), colAccent);
+			}
+			else
+			{
+				cColor colBG = bHover ? tc.mCardSurface : tc.mHeaderBar;
+				cColor colEdge = bHover ? tc.mBorderStrong : tc.mBorderSubtle;
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos, vBoxSz, colBG);
+				if(bHover)
+				{
+					mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(1, 1, 0.02f),
+						vBoxSz - cVector2f(2.0f, 2.0f), cColor(colAccent.r, colAccent.g, colAccent.b, 0.09f));
+				}
+
+				// Hairline card border
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(0, 0, 0.04f), cVector2f(vBoxSz.x, 1.0f), colEdge);
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(0, 0, 0.04f), cVector2f(1.0f, vBoxSz.y), colEdge);
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(vBoxSz.x - 1.0f, 0, 0.04f), cVector2f(1.0f, vBoxSz.y), colEdge);
+				mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(0, vBoxSz.y - 1.0f, 0.04f), cVector2f(vBoxSz.x, 1.0f), colEdge);
+
+				// Subtle category indicator stripe (left edge for multi-row pills, top bar on hover)
+				if(bMulti)
+				{
+					mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(1.0f, 4.0f, 0.06f),
+						cVector2f(2.5f, cMath::Max(4.0f, vBoxSz.y - 8.0f)),
+						cColor(colAccent.r, colAccent.g, colAccent.b, bHover ? 0.88f : 0.48f));
+				}
+				else if(bHover)
+				{
+					mpSet->DrawGfx(cGui::mpGfxRect, vBoxPos + cVector3f(1.0f, 0.0f, 0.06f),
+						cVector2f(vBoxSz.x - 2.0f, 2.0f), cColor(colAccent.r, colAccent.g, colAccent.b, 0.55f));
+				}
+			}
+
+			float fTextY = vBoxPos.y + (vBoxSz.y - mvDefaultFontSize.y) * 0.5f + (bOnTop ? 0.5f : 0.0f);
+			cColor textCol = bOnTop
+				? tc.mTextTitle
+				: (bHover ? tc.mTextTitle : tc.mTextMuted);
+
+			if(mpGfxIcon != NULL)
+			{
+				float fIconW = mpGfxIcon->GetImageSize().x;
+				float fTextW = mpDefaultFontType ? mpDefaultFontType->GetLength(mvDefaultFontSize, msText.c_str()) : 0.0f;
+				float fTotalW = fIconW + 4.0f + fTextW;
+				float fStartX = vBoxPos.x + (vBoxSz.x - fTotalW) * 0.5f;
+				mpSet->DrawGfx(mpGfxIcon, cVector3f(fStartX, vBoxPos.y + (vBoxSz.y - mpGfxIcon->GetImageSize().y) * 0.5f, vPos.z + 0.2f));
+				DrawDefaultText(msText, cVector3f(fStartX + fIconW + 4.0f, fTextY, vPos.z + 0.2f), eFontAlign_Left, textCol);
+			}
+			else
+			{
+				DrawDefaultText(msText, cVector3f(vBoxPos.x + vBoxSz.x * 0.5f, fTextY, vPos.z + 0.2f), eFontAlign_Center, textCol);
+			}
+			return;
+		}
+
+		float fTextY = 2.0f;
 		cVector3f vTextPos = GetGlobalPosition() + cVector3f(pTabFrame->mfTextLeftPadding, fTextY, 0.2f);
-		
 		cGuiGfxElement* pBG = bOnTop ? pTabFrame->mpGfxTabLabelBGActive : pTabFrame->mpGfxTabLabelBG;
 
 		if(mpGfxIcon!=NULL)
 		{
-			if(bModern)
-			{
-				mpSet->DrawGfx(mpGfxIcon, GetGlobalPosition() + cVector3f(pTabFrame->mfIconPadding, (mvSize.y - mpGfxIcon->GetImageSize().y) * 0.5f, 0.2f));
-			}
 			vTextPos.x += 2*pTabFrame->mfIconPadding + mpGfxIcon->GetImageSize().x;
 		}
 
-		cColor textCol = mDefaultFontColor;
-		if(bModern)
-		{
-			if(bOnTop)
-				textCol = cColor(0.96f, 0.97f, 0.99f, 1.0f);
-			else if(GetMouseIsOver())
-				textCol = cColor(0.86f, 0.89f, 0.95f, 1.0f);
-			else
-				textCol = cColor(0.60f, 0.65f, 0.74f, 1.0f);
-		}
-
-		DrawDefaultText(msText, vTextPos, eFontAlign_Left, textCol);
+		DrawDefaultText(msText, vTextPos, eFontAlign_Left, mDefaultFontColor);
 		DrawBordersAndCorners(pBG, 
 								pTabFrame->mvGfxTabLabelBorders, 
 								pTabFrame->mvGfxTabLabelCorners, GetGlobalPosition(), mvSize);
-
-		if(bModern)
-		{
-			cVector3f vPos = GetGlobalPosition();
-			if(bOnTop)
-			{
-				// Crisp 2px cobalt top accent bar on active tab
-				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(0, 0, 0.16f),
-								cVector2f(mvSize.x, 2.0f), cColor(0.231f, 0.510f, 0.965f, 1.0f));
-				// Blend bottom seam cleanly into the panel surface
-				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(1, mvSize.y - 1.0f, 0.16f),
-								cVector2f(mvSize.x - 2.0f, 1.0f), cColor(0.118f, 0.129f, 0.157f, 1.0f));
-			}
-			else if(GetMouseIsOver())
-			{
-				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(1, 1, 0.12f),
-								mvSize - cVector2f(2, 2), cColor(1.0f, 1.0f, 1.0f, 0.055f));
-			}
-		}
 	}
 
 	//-------------------------------------------------------------------
@@ -212,6 +269,9 @@ namespace hpl
 
 		mpTabLabel = NULL;
 		mpFrame = NULL;
+		mbOnTop = false;
+		mbUseAccentColor = false;
+		mAccentColor = cColor(0, 0, 0, 0);
 
 		mpParentTabFrame = apParent;
 		mlIndex = mpParentTabFrame->GetTabNum();
@@ -278,11 +338,13 @@ namespace hpl
 	void cWidgetTab::SetOnTop(bool abX)
 	{
 		mbOnTop = abX;
-		float fOffset = abX ? mpParentTabFrame->mfTabActiveOffset : mpParentTabFrame->mfTabInactiveOffset;
-		cVector3f vPos = mpTabLabel->GetLocalPosition();
-		vPos.y = -fOffset;
-		
-		mpTabLabel->SetPosition(vPos);
+		if(mpParentTabFrame->mlTabsPerRow <= 0)
+		{
+			float fOffset = abX ? mpParentTabFrame->mfTabActiveOffset : mpParentTabFrame->mfTabInactiveOffset;
+			cVector3f vPos = mpTabLabel->GetLocalPosition();
+			vPos.y = -fOffset;
+			mpTabLabel->SetPosition(vPos);
+		}
 		mpFrame->SetEnabled(abX);
 		mpFrame->SetVisible(abX);
 	}
@@ -338,49 +400,49 @@ namespace hpl
 	{
 		if(mpTabLabel == NULL || mpFrame == NULL) return;
 
-		float fLabelHeight = mpDefaultFont->mvSize.y + 8;
-		float fFrameOffset = mpParentTabFrame->mfTabActiveOffset;
+		float fHeaderH = mpParentTabFrame->GetTabHeaderHeight();
 		cVector2f vCornerSize = cVector2f(mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().x +
 										  mpParentTabFrame->mvGfxTabCorners[1]->GetActiveSize().x,
 										  mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().y +
 										  mpParentTabFrame->mvGfxTabCorners[2]->GetActiveSize().y);
 
-		float fOffset = mbOnTop ? mpParentTabFrame->mfTabActiveOffset : mpParentTabFrame->mfTabInactiveOffset;
-		cVector3f vLabelPos = mpTabLabel->GetLocalPosition();
-		vLabelPos.y = -fOffset;
-		vLabelPos.z = 0.1f;
-		mpTabLabel->SetPosition(vLabelPos);
+		if(mpParentTabFrame->mlTabsPerRow <= 0)
+		{
+			float fOffset = mbOnTop ? mpParentTabFrame->mfTabActiveOffset : mpParentTabFrame->mfTabInactiveOffset;
+			cVector3f vLabelPos = mpTabLabel->GetLocalPosition();
+			vLabelPos.y = -fOffset;
+			vLabelPos.z = 0.1f;
+			mpTabLabel->SetPosition(vLabelPos);
+		}
 
 		mpFrame->SetPosition(cVector3f(mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().x,
-									   fLabelHeight + fFrameOffset,
+									   fHeaderH,
 									   0));
 		mpFrame->SetSize(cVector2f(cMath::Max(1.0f, mvSize.x - vCornerSize.x),
-								   cMath::Max(1.0f, mvSize.y - (fLabelHeight + fFrameOffset + vCornerSize.y))));
+								   cMath::Max(1.0f, mvSize.y - (fHeaderH + vCornerSize.y))));
 	}
 
 	//-------------------------------------------------------------------
 
 	void cWidgetTab::OnInit()
 	{
-		float fLabelHeight = mpDefaultFont->mvSize.y+8;
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		float fLabelHeight = bModern ? (mpParentTabFrame->mlTabsPerRow > 0 ? 26.0f : 25.0f) : (mpDefaultFont->mvSize.y + 8.0f);
 		mpTabLabel = mpSet->CreateWidgetTabLabel(0,
 												 cVector2f(0, fLabelHeight),
 												 msText,
 												 NULL);
 		mpTabLabel->mpParentTab = this;
 
-		//float fFrameOffset = cMath::Max(mpParentTabFrame->mfTabActiveOffset, mpParentTabFrame->mfTabInactiveOffset);
-		float fFrameOffset = mpParentTabFrame->mfTabActiveOffset;
+		float fHeaderH = mpParentTabFrame->GetTabHeaderHeight();
 		cVector2f vCornerSize = cVector2f(mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().x + 
 										  mpParentTabFrame->mvGfxTabCorners[1]->GetActiveSize().x, 
 										  mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().y +
 										  mpParentTabFrame->mvGfxTabCorners[2]->GetActiveSize().y);
-								
-								
-								
 
 		mpFrame = mpSet->CreateWidgetFrame(0,
-											mvSize-cVector2f(vCornerSize.x,fLabelHeight+fFrameOffset+vCornerSize.y),
+											cVector2f(cMath::Max(1.0f, mvSize.x - vCornerSize.x),
+													  cMath::Max(1.0f, mvSize.y - (fHeaderH + vCornerSize.y))),
 											false,
 											NULL,
 											mpParentTabFrame->mbHoriScrollEnabled, mpParentTabFrame->mbVertScrollEnabled);
@@ -390,8 +452,7 @@ namespace hpl
 		AttachChild(mpFrame);
 		mpTabLabel->SetPosition(cVector3f(0, 0, 0.1f));
 
-		cVector3f vPos = cVector3f(mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().x, mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().y, 0);
-		mpFrame->SetPosition(cVector3f(vPos.x,vPos.y + fLabelHeight+fFrameOffset-mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().y,0));
+		mpFrame->SetPosition(cVector3f(mpParentTabFrame->mvGfxTabCorners[0]->GetActiveSize().x, fHeaderH, 0));
 
 		SetOnTop(false);
 	}
@@ -400,6 +461,19 @@ namespace hpl
 
 	void cWidgetTab::OnDraw(float afTimeStep, cGuiClipRegion* apClipRegion)
 	{
+		if(!IsOnTop()) return;
+		if(mpSkin && mpSkin->IsModernDarkTheme())
+		{
+			const cGuiSkinThemeColors& tc = mpSkin->GetThemeColors();
+			cVector3f vP = mpFrame->GetGlobalPosition();
+			cVector2f vS = mpFrame->GetSize();
+			mpSet->DrawGfx(cGui::mpGfxRect, vP, vS, tc.mPanelSurface);
+			mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(0, 0, 0.02f), cVector2f(vS.x, 1.0f), tc.mBorderStrong);
+			mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(0, vS.y - 1.0f, 0.02f), cVector2f(vS.x, 1.0f), tc.mBorderStrong);
+			mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(0, 0, 0.02f), cVector2f(1.0f, vS.y), tc.mBorderStrong);
+			mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(vS.x - 1.0f, 0, 0.02f), cVector2f(1.0f, vS.y), tc.mBorderStrong);
+			return;
+		}
 		DrawBordersAndCorners(mpParentTabFrame->mpGfxTabBG, 
 								mpParentTabFrame->mvGfxTabBorders, 
 								mpParentTabFrame->mvGfxTabCorners, 
@@ -447,6 +521,7 @@ namespace hpl
 
 		mbHoriScrollEnabled = true;
 		mbVertScrollEnabled = true;
+		mlTabsPerRow = 0;
 
 		LoadGraphics();
 
@@ -611,6 +686,29 @@ namespace hpl
 
 	//-------------------------------------------------------------------
 
+	void cWidgetTabFrame::SetTabsPerRow(int alTabsPerRow)
+	{
+		mlTabsPerRow = alTabsPerRow;
+		OnChangeSize();
+	}
+
+	//-------------------------------------------------------------------
+
+	float cWidgetTabFrame::GetTabHeaderHeight() const
+	{
+		if(mlTabsPerRow > 0)
+		{
+			int lCount = cMath::Max(1, (int)mvTabs.size());
+			int lRows = (lCount + mlTabsPerRow - 1) / mlTabsPerRow;
+			return 4.0f + (float)lRows * 26.0f + (float)(lRows - 1) * 4.0f + 5.0f;
+		}
+		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		float fLabelH = bModern ? 25.0f : (mpDefaultFont ? (mpDefaultFont->mvSize.y + 8.0f) : 20.0f);
+		return fLabelH + mfTabActiveOffset;
+	}
+
+	//-------------------------------------------------------------------
+
 	//////////////////////////////////////////////////////////////////
 	// PROTECTED METHODS
 	//////////////////////////////////////////////////////////////////
@@ -667,6 +765,38 @@ namespace hpl
 		{
 			if(mvArrowButtons[0]) { mvArrowButtons[0]->SetVisible(false); mvArrowButtons[0]->SetEnabled(false); }
 			if(mvArrowButtons[1]) { mvArrowButtons[1]->SetVisible(false); mvArrowButtons[1]->SetEnabled(false); }
+			return;
+		}
+
+		// Multi-row symmetrical pill tab grid (all tabs visible simultaneously, zero scrolling!)
+		if(mlTabsPerRow > 0)
+		{
+			mlFirstVisibleTab = 0;
+			mlLastVisibleTab = (int)mvTabs.size() - 1;
+			const float fPadX = 4.0f;
+			const float fTopY = 4.0f;
+			const float fGapX = 4.0f;
+			const float fGapY = 4.0f;
+			const float fTabH = 26.0f;
+			float fTabW = floorf(cMath::Max(32.0f, (mvSize.x - fPadX * 2.0f - fGapX * (float)(mlTabsPerRow - 1)) / (float)mlTabsPerRow));
+
+			for(size_t i = 0; i < mvTabs.size(); ++i)
+			{
+				int lRow = (int)i / mlTabsPerRow;
+				int lCol = (int)i % mlTabsPerRow;
+				cWidgetTab* pTab = mvTabs[i];
+				pTab->mpTabLabel->SetClipActive(true);
+				pTab->mpTabLabel->SetVisible(true);
+				pTab->mpTabLabel->SetEnabled(true);
+				pTab->mpTabLabel->SetSize(cVector2f(fTabW, fTabH));
+				pTab->mpTabLabel->SetPosition(cVector3f(
+					fPadX + (float)lCol * (fTabW + fGapX),
+					fTopY + (float)lRow * (fTabH + fGapY),
+					0.1f));
+				pTab->OnChangeSize();
+			}
+			if(mvArrowButtons[0]) { mvArrowButtons[0]->SetEnabled(false); mvArrowButtons[0]->SetVisible(false); }
+			if(mvArrowButtons[1]) { mvArrowButtons[1]->SetEnabled(false); mvArrowButtons[1]->SetVisible(false); }
 			return;
 		}
 
@@ -795,6 +925,11 @@ namespace hpl
 		mfButtonSize = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameButtonSize).x;
 		mfFirstTabOffset = mpSkin->GetAttribute(eGuiSkinAttribute_FirstTabOffset).x;
 		mfTabSeparation = mpSkin->GetAttribute(eGuiSkinAttribute_TabSeparation).x;
+		if(mpSkin && mpSkin->IsModernDarkTheme())
+		{
+			mfFirstTabOffset = cMath::Max(mfFirstTabOffset, 4.0f);
+			mfTabSeparation = cMath::Max(mfTabSeparation, 2.0f);
+		}
 
 		mfTabInactiveOffset = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameLabelInactiveOffset).x;
 		mfTabActiveOffset = mpSkin->GetAttribute(eGuiSkinAttribute_TabFrameLabelActiveOffset).x;

@@ -55,12 +55,15 @@ enum eEventClipType
 	eEventClip_TeleportPlayer,
 	eEventClip_PlayerMotion,
 	eEventClip_PostFX,
+	eEventClip_MapFog,
+	eEventClip_LanternControl,
 
 	// Audio & Music
 	eEventClip_PlaySound,
 	eEventClip_PlayGuiSound,
 	eEventClip_PlayMusic,
 	eEventClip_VoiceLine,
+	eEventClip_AudioSlowMo,
 
 	// Subtitles & Text
 	eEventClip_Subtitle,
@@ -70,12 +73,17 @@ enum eEventClipType
 	eEventClip_DoorSlam,
 	eEventClip_DoorMotion,
 	eEventClip_PropImpulse,
+	eEventClip_PropFade,
+	eEventClip_PropAnim,
+	eEventClip_PropRotate,
 	eEventClip_MoveObject,
 	eEventClip_EnemyPatrol,
+	eEventClip_EnemyCue,
 	eEventClip_FadeLight,
 	eEventClip_ToggleLamp,
 	eEventClip_Particle,
 	eEventClip_SanityHit,
+	eEventClip_MapFinale,
 	eEventClip_CustomHps,
 
 	// Screen Overlays (Hybrid: Vanilla-native & FC graphics!)

@@ -51,18 +51,42 @@ cEditorWindowBillboards::cEditorWindowBillboards(cEditorEditModeBillboards* apEd
 
 void cEditorWindowBillboards::OnInitLayout()
 {
-	mpBGFrame->SetSize(cVector2f(200,600));
+	mpBGFrame->SetSize(cVector2f(204, 600));
 	mpBGFrame->SetClipActive(false);
 
-	cVector3f vPos = cVector3f(15,15,0.1f);
-	
-	mpInpMaterial = CreateInputFile(vPos, _W("Material"), "", mpBGFrame);
+	auto AddSectionHeader = [&](float& afY, const tWString& asTitle, const cColor& aAccent)
+	{
+		cWidgetFrame* pBar = mpSet->CreateWidgetFrame(cVector3f(10.0f, afY + 1.0f, 0.2f), cVector2f(3.0f, 13.0f), false, mpBGFrame);
+		pBar->SetDrawBackground(true);
+		pBar->SetBackGroundColor(aAccent);
+		cWidgetLabel* pLbl = mpSet->CreateWidgetLabel(cVector3f(17.0f, afY, 0.2f), cVector2f(174.0f, 15.0f), asTitle, mpBGFrame);
+		pLbl->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
+		pLbl->SetDefaultFontColor(aAccent);
+		cWidgetFrame* pLine = mpSet->CreateWidgetFrame(cVector3f(10.0f, afY + 16.0f, 0.2f), cVector2f(184.0f, 1.0f), false, mpBGFrame);
+		pLine->SetDrawBackground(true);
+		pLine->SetBackGroundColor(cColor(aAccent.r, aAccent.g, aAccent.b, 0.28f));
+		afY += 22.0f;
+	};
+
+	const cColor colCyan(0.18f, 0.82f, 0.92f, 1.0f);
+	const cColor colAmber(0.96f, 0.68f, 0.20f, 1.0f);
+
+	cVector3f vPos = cVector3f(10, 12, 0.1f);
+	AddSectionHeader(vPos.y, _W("BILLBOARD MATERIAL"), colCyan);
+
+	mpInpMaterial = CreateInputFile(vPos, _W("Material (.mat)"), "", mpBGFrame, 134.0f);
 	mpInpMaterial->SetBrowserType(eEditorResourceType_Material);
+	vPos.y += mpInpMaterial->GetSize().y + 18.0f;
 
-	vPos.y += mpInpMaterial->GetSize().y + 10;
+	AddSectionHeader(vPos.y, _W("COLOR & GLOW TINT"), colAmber);
+	mpInpColor = CreateInputColorFrame(vPos, _W("Billboard Color"), "", mpBGFrame);
+	vPos.y += mpInpColor->GetSize().y + 16.0f;
 
-	mpInpColor = CreateInputColorFrame(vPos, _W("Color"), "", mpBGFrame);
-
+	cWidgetLabel* pHint = mpSet->CreateWidgetLabel(vPos, cVector2f(184, 56),
+		_W("Tip: Place additive halo or light-shaft billboards near lamps, then link them to a PointLight in Select mode."), mpBGFrame);
+	pHint->SetWordWrap(true);
+	pHint->SetDefaultFontSize(cVector2f(10.2f, 10.2f));
+	pHint->SetDefaultFontColor(cColor(0.62f, 0.70f, 0.82f, 1.0f));
 }
 
 //---------------------------------------------------------------------------

@@ -70,7 +70,11 @@ cEditorActionObjectCreate::~cEditorActionObjectCreate()
 void cEditorActionObjectCreate::DoModify()
 {
 	iEntityWrapper* pEnt = mpEditorWorld->CreateEntityWrapperFromData(mpNewObjectData);
-	if(pEnt) pEnt->OnPostDeployAll(false);
+	if(pEnt)
+	{
+		pEnt->OnPostDeployAll(false);
+		cGui::TriggerUiSound(eGuiUiSound_PlaceObject);
+	}
 }
 
 //---------------------------------------------------------------------------------------

@@ -50,16 +50,42 @@ cEditorWindowParticleSystems::cEditorWindowParticleSystems(cEditorEditModePartic
 
 void cEditorWindowParticleSystems::OnInitLayout()
 {
-	mpBGFrame->SetSize(cVector2f(200,600));
+	mpBGFrame->SetSize(cVector2f(204, 600));
 	mpBGFrame->SetClipActive(false);
 
-	cVector3f vPos = cVector3f(15,15,0.1f);
-	mpInpPSFile = CreateInputFile(vPos, _W("PS File"), "", mpBGFrame);
+	auto AddSectionHeader = [&](float& afY, const tWString& asTitle, const cColor& aAccent)
+	{
+		cWidgetFrame* pBar = mpSet->CreateWidgetFrame(cVector3f(10.0f, afY + 1.0f, 0.2f), cVector2f(3.0f, 13.0f), false, mpBGFrame);
+		pBar->SetDrawBackground(true);
+		pBar->SetBackGroundColor(aAccent);
+		cWidgetLabel* pLbl = mpSet->CreateWidgetLabel(cVector3f(17.0f, afY, 0.2f), cVector2f(174.0f, 15.0f), asTitle, mpBGFrame);
+		pLbl->SetDefaultFontSize(cVector2f(10.5f, 10.5f));
+		pLbl->SetDefaultFontColor(aAccent);
+		cWidgetFrame* pLine = mpSet->CreateWidgetFrame(cVector3f(10.0f, afY + 16.0f, 0.2f), cVector2f(184.0f, 1.0f), false, mpBGFrame);
+		pLine->SetDrawBackground(true);
+		pLine->SetBackGroundColor(cColor(aAccent.r, aAccent.g, aAccent.b, 0.28f));
+		afY += 22.0f;
+	};
+
+	const cColor colViolet(0.68f, 0.50f, 0.98f, 1.0f);
+	const cColor colRose  (0.94f, 0.42f, 0.64f, 1.0f);
+
+	cVector3f vPos = cVector3f(10, 12, 0.1f);
+	AddSectionHeader(vPos.y, _W("PARTICLE SYSTEM"), colViolet);
+
+	mpInpPSFile = CreateInputFile(vPos, _W("Particle File (.ps)"), "", mpBGFrame, 134.0f);
 	mpInpPSFile->SetBrowserType(eEditorResourceType_ParticleSystem);
+	vPos.y += mpInpPSFile->GetSize().y + 18.0f;
 
-	vPos.y += mpInpPSFile->GetSize().y + 15;
+	AddSectionHeader(vPos.y, _W("TINT & MULTIPLIER"), colRose);
+	mpInpColor = CreateInputColorFrame(vPos, _W("Particle Color"), "", mpBGFrame);
+	vPos.y += mpInpColor->GetSize().y + 16.0f;
 
-	mpInpColor = CreateInputColorFrame(vPos, _W("Color"), "", mpBGFrame);
+	cWidgetLabel* pHint = mpSet->CreateWidgetLabel(vPos, cVector2f(184, 56),
+		_W("Tip: Edit or build custom .ps emitters anytime in the Particle Editor tab above."), mpBGFrame);
+	pHint->SetWordWrap(true);
+	pHint->SetDefaultFontSize(cVector2f(10.2f, 10.2f));
+	pHint->SetDefaultFontColor(cColor(0.62f, 0.70f, 0.82f, 1.0f));
 }
 
 //---------------------------------------------------------------------------

@@ -358,6 +358,7 @@ MigrationBackup/
 .DS_Store
 
 # Local-only personal notes/lists & generated desktop shortcut
+/DONT UPLOAD/
 /AmnesiaDoorList
 /discord_post.txt
 /HPL2_Toolhub_Features.txt

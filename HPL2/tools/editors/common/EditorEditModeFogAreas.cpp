@@ -71,6 +71,11 @@ bool cEditorEditModeFogAreas::SetUpCreationData(iEntityWrapperData* apData)
 
 	cEditorWindowFogAreas* pWin = (cEditorWindowFogAreas*)mpWindow;
 	apData->SetColor(eFogAreaCol_Color, pWin->GetFogAreaColor());
+	apData->SetFloat(eFogAreaFloat_Start, pWin->GetStart());
+	apData->SetFloat(eFogAreaFloat_End, pWin->GetEnd());
+	apData->SetFloat(eFogAreaFloat_FalloffExp, pWin->GetFalloffExp());
+	apData->SetBool(eFogAreaBool_ShownBacksideWhenOutside, pWin->GetShownBacksideWhenOutside());
+	apData->SetBool(eFogAreaBool_ShownBacksideWhenInside, pWin->GetShownBacksideWhenInside());
 
 	return true;
 }

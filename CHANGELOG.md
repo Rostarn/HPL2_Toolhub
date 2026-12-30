@@ -1,5 +1,42 @@
 # Changelog
 
+## HPL2_Toolhub V1.6 (`v1.6.0`) — Full Conversion & UI Studio (WIP Preview), Non-Destructive Visual Nodes, Configurable Autosave, Tactile Scrub Wheels & Full UI Polish
+
+Major studio expansion introducing an early **Full Conversion & Menu/UI Studio** preview, **non-destructive Visual Nodes ↔ Raw HPS merging**, a **Configurable Autosave & Crash Recovery** system across all 6 document editors, **tactile bounded Scrub Wheels**, **optional UI Feedback Sounds**, **248 verified HPL2 AngelScript nodes**, **8 new Event Creator clip types**, a **redesigned Particle Editor & Level Editor sidebar**, and our refreshed **minimalist HPL2 Toolhub app icon**.
+
+> **Heads-Up — Full Conversion Tools Are Currently Work in Progress (WIP):**
+> The new **Full Conversion Settings** & **Menu / UI Studio** are still actively evolving. You are very welcome to test around, experiment, and send feedback, but **we do not recommend doing serious Full Conversion production work with it just yet**!
+>
+> **Heads-Up — Level Editor Lower Menu Moved to the Right Side:**
+> In the **Level Editor**, the old bottom toolbar (`Grid`, `Snap`, `Viewport`, `Lighting`, `Clip Planes`) has been moved to a **`Grid & View`** toggle button in the left sidebar that opens cleanly on the right side (freeing up viewport height), with a tall **`Play Dev`** button pinned at the bottom of the left rail. The **Model Editor** intentionally still keeps the classic bottom toolbar by default in case too many people prefer the traditional layout — let us know which one you prefer!
+
+### Full Conversion Settings & Menu / UI Studio (WIP Preview)
+- **Full Conversion Settings Tab (`Project -> Full Conversion Settings`)** — Configure `main_init.cfg`, `resources.cfg`, `game.cfg`, and `menu.cfg` across 4 clean sections: **Core & Resources**, **Player Settings**, **Inventory & Main Menu**, and **Menu & UI Studio**, plus standalone Windows/Linux launcher generation and Custom Story → FC upgrade scaffolding.
+- **Unified `Player Settings` Studio** — Edit player physics, FOV, movement speeds, sanity drain, darkness, lantern settings, and character sounds in one scrollable view, complete with **Daniel (TDD)**, **Justine** (reading real `config/ptest_game.cfg` & `sounds/ptest/player/` assets), **Oswald Mandus (AMFP)**, and **Custom Saved Presets**, plus a live **Lantern `.ent` Inventory Icon preview**, **"Open in Model Editor"** (with open-project safety warning), and dynamic **`Play` ↔ `Stop` / `Pause` / Preview Volume** audio controls.
+- **Visual Inventory Designer (`Menu & UI Studio -> Inventory Designer`)** — Dock-grid inventory editor with draggable 800×600 canvas, Left/Right/Hidden icon docking, 9-position resizable Tinderbox counter, custom `.tga`/`.dds` icons & 800×600 inventory backgrounds, 5 auto-scaling 9-slice frame styles (*Vanilla Vines, Clean, Metal, Stone, Parchment*), built-in **Modern** icon pack with 4-stage inspection (**All Stages** view), and bounded scrub wheels.
+- **Main Menu Studio & Journal / Notes Studio** — Visually position the Main Menu logo & button stack with optical 50%/50% magnetic center guides, edit fonts/music/zoom sounds & FOV, and customize Journal/Notes/Diaries/Mementos backgrounds (including unique per-note `.ent` style assignment and built-in paper presets).
+
+### Script Editor, Visual Nodes & Event Creator
+- **Non-Destructive Visual Nodes ↔ Raw HPS Merge (Critical Bug Fix)** — Visual Nodes now emit generated code & metadata inside a dedicated `// >>> TOOLHUB_NODES_CODE_BEGIN ... END` managed region with single-line `TH_Nodes_OnStart()` / `OnEnter()` / `OnLeave()` hooks. Hand-written Raw HPS code, custom functions, variables, and Event Creator sequences are now **100% preserved** whenever you switch between **Nodes**, **Event Creator**, and **Raw HPS**.
+- **248 Verified HPL2 AngelScript Nodes** — Audited the entire HPL2 Engine Scripts wiki & engine source (`LuxScriptHandler.cpp`), adding dozens of missing nodes (including `TeleportPlayer`, player/enemy/prop/inventory/audio/checkpoint/effect scripts) and fixing `GiveItem` (`Health`/`Sanity`) and `IfEnemyState` enum values.
+- **8 New Event Creator Clip Types** — Expanded the timeline with 8 additional gameplay & cinematic clips (including `MapFog`, `AudioSlowMo`, `LanternControl`, `EnemyCue`, `PropRotate`, `MapFinale` `ChangeMap`/`StartCredits`, and more).
+- **Redesigned Top Bars & Color-Coded Palette Cards** — Replaced cramped shortened buttons with full-word labels, distinct Action vs. Toggle visuals, grouped categories, and a **`Short` / `Full` Category** pill switch in both the Nodes and Event Creator lists.
+
+### Configurable Autosave, Crash Recovery & Tactile UI Sounds
+- **Configurable Autosave & Crash Recovery (`Settings -> Autosave`)** — Dirty-only revision tracking across all 6 document editors (Level, Model, Material, Particle, Script, Lang), atomic `.tmp`→rename writes, selectable interval (`1–30 min`), retention count, **Safe Backups Only** vs. **Direct Save + Backups** (with vanilla base-game asset protection across all editors), **Next to File / Central / Custom Folder** location modes, startup **Recover Unsaved Work** dialog (restoring original paths + dirty state), and subtle top-bar `Autosaved HH:MM` toast.
+- **Optional Tactile UI Feedback Sounds (`Settings -> UI Sounds`)** — Subtle audio feedback for button clicks, scrub-wheel ticks, placing Level Editor objects, and saves (**OFF by default**; opt-in anytime with volume control, live preview, and custom `.wav`/`.ogg`/`.snt` file swapping).
+
+### Studio-Wide UI Facelift — Tactile Scrub Wheels, Level & Particle Editors
+- **Tactile Bounded Scrub Wheels** — Replaced tiny spin arrows across Level, Model, Material, Particle, and Settings editors with chunkier knurled drag-scrub wheels featuring visible Min/Max gauges, **`Shift`-precision fine stepping**, zero reversal dead-zone at limits, and smooth focus-safe mouse capture.
+- **Level Editor Sidebar & Right-Panel Overhaul** — Moved **Patrol Paths**, **Sound Design**, **Map Doctor**, **Replace Asset**, **Level Settings**, and **`Grid & View`** into the left sidebar with a tall **`Play Dev`** button at the bottom (auto-compacting cleanly on 1280×720 or scaled displays), gave **Sounds**, **Decals**, and **FogAreas** (both pre- and post-placement, with 6 atmosphere presets & live gradient preview) spacious color-coded right panels, and fixed Patrol Path Designer overlaps.
+- **Particle Editor Redesign** — Upgraded to symmetrical 5-per-row multi-row studio tabs, moved **Quick VFX Presets** into its own dedicated **Presets** tab, modernized emitter action vs. Mute/Solo toggle controls, and applied bounded scrub wheels throughout.
+- **New Minimalist HPL2 Toolhub Icon** — Updated the application icon across Linux, Windows `.exe`, and shortcuts.
+
+### Stability & Pre-Release Audit Fixes
+- Fixed a shutdown texture double-free crash in the Inventory Designer & Lantern icon preview, fixed `cMusicHandler` Pause→Stop audio freeze and live preview volume updates, fixed `O`/`L` (Clip Plane) & `F8` (Fullbright) shortcuts in Level Editor side-panel mode, fixed Material Editor dirty tracking for UV animations / texture unit switches / material variables, fixed Joint EditBox card overlaps, fixed Model Editor lower toolbar initial height clipping, and excluded internal Toolhub cache folders from Release `.zip` exports.
+
+---
+
 ## HPL2_Toolhub V1.5.2 (`v1.5.2`) — Clean Windows Packaging & Defender False-Positive Fix
 
 Small packaging update eliminating Windows antivirus/Defender false-positive triggers in the Windows release archive and simplifying installation.

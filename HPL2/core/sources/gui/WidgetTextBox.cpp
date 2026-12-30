@@ -33,6 +33,10 @@
 #include "gui/GuiSet.h"
 #include "gui/GuiGfxElement.h"
 
+#include "input/Input.h"
+#include "input/Keyboard.h"
+#include "input/Mouse.h"
+
 #include "gui/WidgetButton.h"
 
 namespace hpl {
@@ -97,6 +101,14 @@ namespace hpl {
 
 		mbUIKeyboardOpen = false;
 		mfCaretBlinkTimer = 0.0f;
+
+		mbScrubDragging = false;
+		mbScrubHoverWheel = false;
+		mbScrubShiftMode = false;
+		mfScrubStartX = 0.0f;
+		mfScrubStartVal = 0.0f;
+		mfScrubTickPhase = 0.0f;
+		mfScrubLastAppliedVal = 0.0f;
 	}
 
 	//-----------------------------------------------------------------------
@@ -301,6 +313,13 @@ namespace hpl {
 
 	bool cWidgetTextBox::Widget_OnValueUp(iWidget* apWidget, const cGuiMessageData& aData)
 	{
+		if(UseScrubWheel())
+		{
+			if(mbEnabled==false || mbCanEdit==false) return false;
+			if(ApplyScrubStep(GetNumericValue() + mfNumericAdd))
+				mfScrubTickPhase += 5.0f;
+			return true;
+		}
 		ButtonPressed(mvButtons[0], cGuiMessageData());
 		return true;
 	}
@@ -310,6 +329,13 @@ namespace hpl {
 
 	bool cWidgetTextBox::Widget_OnValueDown(iWidget* apWidget, const cGuiMessageData& aData)
 	{
+		if(UseScrubWheel())
+		{
+			if(mbEnabled==false || mbCanEdit==false) return false;
+			if(ApplyScrubStep(GetNumericValue() - mfNumericAdd))
+				mfScrubTickPhase -= 5.0f;
+			return true;
+		}
 		ButtonPressed(mvButtons[1], cGuiMessageData());
 		return true;
 	}
@@ -430,6 +456,87 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	bool cWidgetTextBox::UseScrubWheel() const
+	{
+		return (mInputType == eWidgetTextBoxInputType_Numeric &&
+				mbShowButtons &&
+				mpSkin && mpSkin->IsModernDarkTheme());
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cWidgetTextBox::IsPointOnScrubWheel(const cVector2f& avWorldPos)
+	{
+		if(UseScrubWheel() == false) return false;
+		const cVector3f& vGPos = GetGlobalPosition();
+		cVector2f vLocal = avWorldPos - cVector2f(vGPos.x, vGPos.y);
+		return (vLocal.y >= mvSize.y - 15.5f && vLocal.y <= mvSize.y + 2.0f &&
+				vLocal.x >= -2.0f && vLocal.x <= mvSize.x + 2.0f);
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cWidgetTextBox::IsShiftHeld() const
+	{
+		if(mpGui == NULL || mpGui->GetInput() == NULL) return false;
+		iKeyboard* pKB = mpGui->GetInput()->GetKeyboard();
+		if(pKB == NULL) return false;
+		return pKB->KeyIsDown(eKey_LeftShift) || pKB->KeyIsDown(eKey_RightShift);
+	}
+
+	//-----------------------------------------------------------------------
+
+	float cWidgetTextBox::GetScrubStep(bool abFine) const
+	{
+		float fBase = (mfNumericAdd > 0.00001f) ? mfNumericAdd : 0.1f;
+		int lDec = (mlDecimals < 0) ? mlDefaultDecimals : mlDecimals;
+		if(lDec == 0)
+		{
+			float fIntBase = cMath::Max(1.0f, floorf(fBase + 0.5f));
+			if(abFine)
+				return 1.0f;
+			return fIntBase;
+		}
+
+		bool bSmallRange = (mbHasLowerBound && mbHasUpperBound && (mfUpperBound - mfLowerBound) <= 6.0f);
+		float fMinDecStep = powf(10.0f, (float)(-cMath::Min(lDec, 4)));
+
+		if(abFine)
+		{
+			if(bSmallRange) return cMath::Max(fMinDecStep, 0.01f);
+			if(fBase >= 5.0f) return 1.0f;
+			if(fBase >= 1.0f) return 0.1f;
+			return cMath::Max(fMinDecStep, cMath::RoundFloatToDecimals(fBase * 0.2f, cMath::Min(lDec, 4)));
+		}
+		else
+		{
+			if(bSmallRange)
+			{
+				float fRng = mfUpperBound - mfLowerBound;
+				float fNice = (fRng <= 2.5f) ? 0.1f : 0.25f;
+				return cMath::Min(fBase, fNice);
+			}
+			return fBase;
+		}
+	}
+
+	//-----------------------------------------------------------------------
+
+	bool cWidgetTextBox::ApplyScrubStep(float afNewValue)
+	{
+		if(mbHasLowerBound && afNewValue < mfLowerBound) afNewValue = mfLowerBound;
+		if(mbHasUpperBound && afNewValue > mfUpperBound) afNewValue = mfUpperBound;
+		afNewValue = cMath::RoundFloatToDecimals(afNewValue, GetDecimals());
+		if(fabsf(afNewValue) < 0.000001f) afNewValue = 0.0f;
+		if(fabsf(afNewValue - GetNumericValue()) < 0.00001f) return false;
+
+		SetNumericValue(afNewValue);
+		OnEnter(cGuiMessageData());
+		return true;
+	}
+
+	//-----------------------------------------------------------------------
+
 
 	int cWidgetTextBox::WorldToCharPos(const cVector2f &avWorldPos)
 	{
@@ -489,13 +596,15 @@ namespace hpl {
 	void cWidgetTextBox::OnChangeSize()
 	{
 		bool bModern = (mpSkin && mpSkin->IsModernDarkTheme());
+		bool bWheel = UseScrubWheel();
 		float fVPad = bModern ? 3.0f : 2.0f;
+		float fWheelH = bWheel ? 14.0f : 0.0f;
 		mvSize.y =	mvGfxBorders[0]->GetActiveSize().y +
 					mvGfxBorders[2]->GetActiveSize().y +
-					mvDefaultFontSize.y + fVPad * 2.0f;
+					mvDefaultFontSize.y + fVPad * 2.0f + fWheelH;
 
 		float fButtonWidth = 0;
-		if(mInputType==eWidgetTextBoxInputType_Numeric && mvButtons[0])
+		if(mInputType==eWidgetTextBoxInputType_Numeric && mvButtons[0] && !bWheel)
 		{
 			if(bModern)
 			{
@@ -559,17 +668,20 @@ namespace hpl {
 		AddCallback(eGuiMessage_TextBoxValueUp, this, kGuiCallback(Widget_OnValueUp));
 		AddCallback(eGuiMessage_TextBoxValueDown, this, kGuiCallback(Widget_OnValueDown));
 
-        for(int i=0;i<2;++i)
+		if(UseScrubWheel() == false)
 		{
-			mvButtons[i] = mpSet->CreateWidgetButton(cVector3f(mvSize.x-10,1 + i*10.0f,0.1f), cVector2f(10), _W(""), this);
-			mvButtons[i]->SetDefaultFontSize(12);
-			mvButtons[i]->SetRepeatActive(true);
-			mvButtons[i]->SetRepeatFreq(3);
-			mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(ButtonPressed));
-		}
+			for(int i=0;i<2;++i)
+			{
+				mvButtons[i] = mpSet->CreateWidgetButton(cVector3f(mvSize.x-10,1 + i*10.0f,0.1f), cVector2f(10), _W(""), this);
+				mvButtons[i]->SetDefaultFontSize(12);
+				mvButtons[i]->SetRepeatActive(true);
+				mvButtons[i]->SetRepeatFreq(3);
+				mvButtons[i]->AddCallback(eGuiMessage_ButtonPressed,this,kGuiCallback(ButtonPressed));
+			}
 
-		mvButtons[0]->SetText(_W("+"));
-		mvButtons[1]->SetText(_W("-"));
+			mvButtons[0]->SetText(_W("+"));
+			mvButtons[1]->SetText(_W("-"));
+		}
 
 		// Init numeric value + text
 		mfNumericValue = -1;
@@ -603,6 +715,20 @@ namespace hpl {
 
 	void cWidgetTextBox::OnUpdate(float afTimeStep)
 	{
+		// Safety: if LMB was released outside the OS window during scrub drag, release attention cleanly
+		if(mbScrubDragging && mpGui && mpGui->GetInput() && mpGui->GetInput()->GetMouse())
+		{
+			if(!mpGui->GetInput()->GetMouse()->ButtonIsDown(eMouseButton_Left))
+			{
+				mbScrubDragging = false;
+				mbScrubHoverWheel = false;
+				if(mpSet && mpSet->GetAttentionWidget() == this)
+					mpSet->SetAttentionWidget(mpPrevAttention, false);
+				if(mbCanEdit && mpSkin)
+					mpPointerGfx = mpSkin->GetGfx(eGuiSkinGfx_PointerText);
+			}
+		}
+
 		if(mlMarkerCharPos >= 0)
 		{
 			mfCaretBlinkTimer += afTimeStep;
@@ -679,21 +805,150 @@ namespace hpl {
 		DrawBordersAndCorners(	mpGfxBackground, mvGfxBorders, mvGfxCorners, 
 								GetGlobalPosition(), mvSize);
 
-		// Modern focus ring & subtle hover border
-		if(bModern && IsEnabled() && mbCanEdit)
+		// Modern focus ring, subtle hover border & Tactile Knurled Scrub Wheel
+		if(bModern)
 		{
-			bool bFocused = (HasFocus() || mlMarkerCharPos >= 0);
-			bool bHovered = GetMouseIsOver();
-			if(bFocused || bHovered)
+			const cGuiSkinThemeColors& tc = mpSkin->GetThemeColors();
+			bool bWheel = UseScrubWheel();
+
+			if(bWheel && mvSize.x > 16.0f && mvSize.y > 20.0f)
 			{
-				cColor ringCol = bFocused
-					? cColor(0.231f, 0.510f, 0.965f, 1.0f)
-					: cColor(0.320f, 0.365f, 0.455f, 1.0f);
-				cVector3f vPos = GetGlobalPosition() + cVector3f(0, 0, 0.18f);
-				mpSet->DrawGfx(cGui::mpGfxRect, vPos, cVector2f(mvSize.x, 1), ringCol);
-				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(0, mvSize.y - 1, 0), cVector2f(mvSize.x, 1), ringCol);
-				mpSet->DrawGfx(cGui::mpGfxRect, vPos, cVector2f(1, mvSize.y), ringCol);
-				mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(mvSize.x - 1, 0, 0), cVector2f(1, mvSize.y), ringCol);
+				cVector3f vPos = GetGlobalPosition();
+				float fZ = vPos.z + 0.14f;
+				float fTrackH = 12.5f;
+				float fTrackX = vPos.x + 2.0f;
+				float fTrackY = vPos.y + mvSize.y - fTrackH - 1.5f;
+				float fTrackW = cMath::Max(6.0f, mvSize.x - 4.0f);
+				bool bEnabledEdit = IsEnabled() && mbCanEdit;
+				bool bWheelHot = bEnabledEdit && (mbScrubDragging || mbScrubHoverWheel);
+				bool bFineActive = mbScrubDragging && mbScrubShiftMode;
+
+				// Subtle hairline divider between text readout and wheel track
+				cColor divCol = bFineActive
+					? cColor(0.98f, 0.78f, 0.24f, 0.85f)
+					: (mbScrubDragging
+						? cColor(tc.mAccent.r, tc.mAccent.g, tc.mAccent.b, 0.75f)
+						: (tc.mbLightMode ? cColor(0.0f, 0.0f, 0.0f, 0.14f) : cColor(1.0f, 1.0f, 1.0f, 0.09f)));
+				mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fTrackX, fTrackY - 1.0f, fZ), cVector2f(fTrackW, 1.0f), divCol);
+
+				// Recessed metallic wheel groove
+				cColor grooveCol = tc.mbLightMode
+					? cColor(0.78f, 0.81f, 0.86f, bEnabledEdit ? 0.95f : 0.45f)
+					: cColor(0.032f, 0.038f, 0.052f, bEnabledEdit ? 0.96f : 0.45f);
+				mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fTrackX, fTrackY, fZ + 0.01f), cVector2f(fTrackW, fTrackH), grooveCol);
+
+				float fCurVal = GetNumericValue();
+				bool bBoundedBoth = (mbHasLowerBound && mbHasUpperBound && mfUpperBound > mfLowerBound);
+
+				// Visible Min/Max gauge directly on the wheel!
+				if(bBoundedBoth)
+				{
+					float fNorm = cMath::Clamp((fCurVal - mfLowerBound) / (mfUpperBound - mfLowerBound), 0.0f, 1.0f);
+					float fFillW = fTrackW * fNorm;
+					bool bAtLimit = (fNorm <= 0.001f || fNorm >= 0.999f);
+
+					cColor fillCol = bAtLimit
+						? cColor(0.95f, 0.65f, 0.18f, bEnabledEdit ? (bWheelHot ? 0.58f : 0.40f) : 0.16f)
+						: (bFineActive
+							? cColor(0.96f, 0.76f, 0.22f, 0.52f)
+							: cColor(tc.mAccent.r, tc.mAccent.g, tc.mAccent.b, bEnabledEdit ? (bWheelHot ? 0.54f : 0.36f) : 0.14f));
+					if(fFillW > 0.5f)
+						mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fTrackX, fTrackY, fZ + 0.02f), cVector2f(fFillW, fTrackH), fillCol);
+
+					// Crisp min/max boundary wall caps
+					cColor capMinCol = (fNorm <= 0.001f) ? cColor(0.98f, 0.72f, 0.22f, 0.98f) : cColor(tc.mAccent.r, tc.mAccent.g, tc.mAccent.b, 0.65f);
+					cColor capMaxCol = (fNorm >= 0.999f) ? cColor(0.98f, 0.72f, 0.22f, 0.98f) : cColor(tc.mAccent.r, tc.mAccent.g, tc.mAccent.b, 0.65f);
+					mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fTrackX, fTrackY, fZ + 0.05f), cVector2f(2.0f, fTrackH), capMinCol);
+					mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fTrackX + fTrackW - 2.0f, fTrackY, fZ + 0.05f), cVector2f(2.0f, fTrackH), capMaxCol);
+
+					// Bright needle indicator at current normalized position
+					float fNeedleX = cMath::Clamp(fTrackX + fFillW - 1.0f, fTrackX, fTrackX + fTrackW - 2.0f);
+					cColor needleCol = bAtLimit ? cColor(1.0f, 0.80f, 0.30f, 0.98f) : (bFineActive ? cColor(1.0f, 0.88f, 0.42f, 0.98f) : tc.mAccentBright);
+					if(!bEnabledEdit) needleCol.a = 0.35f;
+					mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(floorf(fNeedleX), fTrackY, fZ + 0.06f), cVector2f(2.5f, fTrackH), needleCol);
+				}
+				else if(mbHasLowerBound)
+				{
+					bool bAtMin = (fCurVal <= mfLowerBound + 0.0001f);
+					cColor capCol = bAtMin ? cColor(0.98f, 0.72f, 0.22f, 0.98f) : cColor(tc.mAccent.r, tc.mAccent.g, tc.mAccent.b, 0.68f);
+					mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fTrackX, fTrackY, fZ + 0.05f), cVector2f(2.0f, fTrackH), capCol);
+				}
+				else if(mbHasUpperBound)
+				{
+					bool bAtMax = (fCurVal >= mfUpperBound - 0.0001f);
+					cColor capCol = bAtMax ? cColor(0.98f, 0.72f, 0.22f, 0.98f) : cColor(tc.mAccent.r, tc.mAccent.g, tc.mAccent.b, 0.68f);
+					mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(fTrackX + fTrackW - 2.0f, fTrackY, fZ + 0.05f), cVector2f(2.0f, fTrackH), capCol);
+				}
+
+				// Chunkier tactile scrolling knurled wheel notches
+				float fStepPx = 6.5f;
+				float fPhase = fmodf(mfScrubTickPhase, fStepPx);
+				if(fPhase < 0.0f) fPhase += fStepPx;
+				for(float fTX = fTrackX + 3.5f + fPhase; fTX < fTrackX + fTrackW - 3.5f; fTX += fStepPx)
+				{
+					float fNormX = ((fTX - fTrackX) / fTrackW) * 2.0f - 1.0f;
+					float fShade = cMath::Clamp(1.0f - fNormX * fNormX * 0.65f, 0.28f, 1.0f);
+					cColor notchCol;
+					if(bFineActive)
+						notchCol = cColor(1.0f, 0.84f, 0.34f, 0.95f * fShade);
+					else if(mbScrubDragging)
+						notchCol = cColor(tc.mAccentBright.r, tc.mAccentBright.g, tc.mAccentBright.b, 0.95f * fShade);
+					else if(bWheelHot)
+						notchCol = cColor(0.84f, 0.90f, 0.98f, 0.76f * fShade);
+					else
+						notchCol = tc.mbLightMode
+							? cColor(0.32f, 0.36f, 0.44f, (bEnabledEdit ? 0.56f : 0.22f) * fShade)
+							: cColor(0.68f, 0.75f, 0.86f, (bEnabledEdit ? 0.48f : 0.18f) * fShade);
+
+					mpSet->DrawGfx(cGui::mpGfxRect, cVector3f(floorf(fTX), fTrackY + 2.0f, fZ + 0.04f), cVector2f(2.0f, fTrackH - 4.0f), notchCol);
+				}
+
+				// Subtle right-aligned range hint (or FINE cue while holding Shift)
+				if(bWheelHot && mlMarkerCharPos < 0 && mvSize.x >= 78.0f && mpDefaultFontType)
+				{
+					tWString sBadge;
+					cColor badgeCol = cColor(tc.mTextMuted.r, tc.mTextMuted.g, tc.mTextMuted.b, 0.85f);
+					if(bFineActive)
+					{
+						sBadge = _W("FINE");
+						badgeCol = cColor(1.0f, 0.82f, 0.30f, 0.96f);
+					}
+					else if(bBoundedBoth && mvSize.x >= 96.0f)
+					{
+						int lRngDec = ((mfUpperBound - mfLowerBound) < 0.5f) ? 2 : 1;
+						sBadge = cString::ToStringW(mfLowerBound, lRngDec, true) + _W("..") + cString::ToStringW(mfUpperBound, lRngDec, true);
+					}
+
+					if(!sBadge.empty())
+					{
+						cVector2f vSmallFont(8.5f, 8.5f);
+						float fRngW = mpDefaultFontType->GetLength(vSmallFont, sBadge.c_str());
+						float fValW = mpDefaultFontType->GetLength(mvDefaultFontSize, msText.c_str());
+						if(fValW + fRngW + 12.0f < mvSize.x)
+						{
+							mpSet->DrawFont(sBadge, mpDefaultFontType,
+								cVector3f(vPos.x + mvSize.x - 5.0f, vPos.y + 4.5f, vPos.z + 0.22f),
+								vSmallFont, badgeCol, eFontAlign_Right);
+						}
+					}
+				}
+			}
+
+			if(IsEnabled() && mbCanEdit)
+			{
+				bool bFocused = (HasFocus() || mlMarkerCharPos >= 0 || mbScrubDragging);
+				bool bHovered = GetMouseIsOver();
+				if(bFocused || bHovered)
+				{
+					cColor ringCol = bFocused
+						? tc.mAccent
+						: (mbScrubHoverWheel ? tc.mAccentBright : cColor(0.320f, 0.365f, 0.455f, 1.0f));
+					cVector3f vPos = GetGlobalPosition() + cVector3f(0, 0, 0.18f);
+					mpSet->DrawGfx(cGui::mpGfxRect, vPos, cVector2f(mvSize.x, 1), ringCol);
+					mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(0, mvSize.y - 1, 0), cVector2f(mvSize.x, 1), ringCol);
+					mpSet->DrawGfx(cGui::mpGfxRect, vPos, cVector2f(1, mvSize.y), ringCol);
+					mpSet->DrawGfx(cGui::mpGfxRect, vPos + cVector3f(mvSize.x - 1, 0, 0), cVector2f(1, mvSize.y), ringCol);
+				}
 			}
 		}
 	}
@@ -702,6 +957,67 @@ namespace hpl {
 	
 	bool cWidgetTextBox::OnMouseMove(const cGuiMessageData& aData)
 	{
+		if(mbScrubDragging)
+		{
+			if(mpGui && mpGui->GetInput() && mpGui->GetInput()->GetMouse() &&
+			   !mpGui->GetInput()->GetMouse()->ButtonIsDown(eMouseButton_Left))
+			{
+				mbScrubDragging = false;
+				mbScrubHoverWheel = false;
+				if(mpSet && mpSet->GetAttentionWidget() == this)
+					mpSet->SetAttentionWidget(mpPrevAttention, false);
+				return true;
+			}
+
+			bool bShiftNow = IsShiftHeld();
+			if(bShiftNow != mbScrubShiftMode)
+			{
+				// Seamless mid-drag re-anchor when pressing/releasing Shift so value never jumps!
+				mbScrubShiftMode = bShiftNow;
+				mfScrubStartX = aData.mvPos.x;
+				mfScrubStartVal = GetNumericValue();
+			}
+
+			float fDx = aData.mvPos.x - mfScrubStartX;
+			float fStep = GetScrubStep(mbScrubShiftMode);
+			float fPxPerStep = mbScrubShiftMode ? 7.0f : 8.0f;
+			float fSteps = floorf(fDx / fPxPerStep + (fDx >= 0.0f ? 0.5f : -0.5f));
+			float fTarget = mfScrubStartVal + fSteps * fStep;
+
+			// In fast whole-number drag, snap cleanly onto even step multiples when stepping
+			if(!mbScrubShiftMode && fStep >= 1.0f && fabs(fSteps) >= 1.0f)
+				fTarget = floorf(fTarget / fStep + (fTarget >= 0.0f ? 0.5f : -0.5f)) * fStep;
+
+			// Re-anchor drag origin when clamping hits a bound so reversing never has a dead zone!
+			bool bHitBound = false;
+			if(mbHasLowerBound && fTarget < mfLowerBound) { fTarget = mfLowerBound; bHitBound = true; }
+			if(mbHasUpperBound && fTarget > mfUpperBound) { fTarget = mfUpperBound; bHitBound = true; }
+
+			float fPrevVal = GetNumericValue();
+			if(ApplyScrubStep(fTarget))
+			{
+				float fCurVal = GetNumericValue();
+				mfScrubTickPhase += (fCurVal > fPrevVal ? 1.0f : -1.0f) * (mbScrubShiftMode ? 3.5f : 6.0f);
+				cGui::TriggerUiSound(eGuiUiSound_WheelTick);
+			}
+			if(bHitBound)
+			{
+				mfScrubStartX = aData.mvPos.x;
+				mfScrubStartVal = GetNumericValue();
+			}
+			return true;
+		}
+
+		if(UseScrubWheel() && mbCanEdit)
+		{
+			bool bOverWheel = IsPointOnScrubWheel(aData.mvPos);
+			if(bOverWheel != mbScrubHoverWheel)
+			{
+				mbScrubHoverWheel = bOverWheel;
+				mpPointerGfx = mpSkin->GetGfx(bOverWheel ? eGuiSkinGfx_PointerNormal : eGuiSkinGfx_PointerText);
+			}
+		}
+
 		if(mbPressed)
 		{
 			int lPos = WorldToCharPos(aData.mvPos);
@@ -719,8 +1035,48 @@ namespace hpl {
 
 	bool cWidgetTextBox::OnMouseDown(const cGuiMessageData& aData)
 	{
-		if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
 		if(mbCanEdit==false) return false;
+
+		// Mouse wheel scrolling on numeric scrub-wheel textboxes (only when focused or hovering the wheel strip!)
+		if(UseScrubWheel())
+		{
+			bool bFine = IsShiftHeld();
+			bool bOverWheel = IsPointOnScrubWheel(aData.mvPos);
+			float fWheelStep = GetScrubStep(bFine);
+			if((aData.mlVal & eGuiMouseButton_WheelUp) && (HasFocus() || bOverWheel))
+			{
+				if(ApplyScrubStep(GetNumericValue() + fWheelStep))
+				{
+					mfScrubTickPhase += 5.0f;
+					cGui::TriggerUiSound(eGuiUiSound_WheelTick);
+				}
+				return true;
+			}
+			if((aData.mlVal & eGuiMouseButton_WheelDown) && (HasFocus() || bOverWheel))
+			{
+				if(ApplyScrubStep(GetNumericValue() - fWheelStep))
+				{
+					mfScrubTickPhase -= 5.0f;
+					cGui::TriggerUiSound(eGuiUiSound_WheelTick);
+				}
+				return true;
+			}
+			if((aData.mlVal & eGuiMouseButton_Left) && bOverWheel)
+			{
+				mbScrubDragging = true;
+				mbScrubHoverWheel = true;
+				mbScrubShiftMode = bFine;
+				mfScrubStartX = aData.mvPos.x;
+				mfScrubStartVal = GetNumericValue();
+				mlMarkerCharPos = -1;
+				mlSelectedTextEnd = -1;
+				mpPrevAttention = mpSet->GetAttentionWidget();
+				mpSet->SetAttentionWidget(this);
+				return true;
+			}
+		}
+
+		if((aData.mlVal & eGuiMouseButton_Left) == 0) return false;
 
 		SetMarkerPos(WorldToCharPos(aData.mvPos));
 		mlSelectedTextEnd=-1;
@@ -737,6 +1093,16 @@ namespace hpl {
 
 	bool cWidgetTextBox::OnMouseUp(const cGuiMessageData& aData)
 	{
+		if(mbScrubDragging && (aData.mlVal & eGuiMouseButton_Left))
+		{
+			mbScrubDragging = false;
+			mbScrubHoverWheel = IsPointOnScrubWheel(aData.mvPos);
+			if(!mbScrubHoverWheel && mbCanEdit && mpSkin)
+				mpPointerGfx = mpSkin->GetGfx(eGuiSkinGfx_PointerText);
+			mpSet->SetAttentionWidget(mpPrevAttention, false);
+			return true;
+		}
+
 		if((aData.mlVal &  eGuiMouseButton_Left) == 0) return true;
 		if(mbCanEdit==false) return true;
 
@@ -774,6 +1140,7 @@ namespace hpl {
 	{
 		if((aData.mlVal & eGuiMouseButton_Left) == 0) return true;
 		if(mbCanEdit==false) return true;
+		if(UseScrubWheel() && IsPointOnScrubWheel(aData.mvPos)) return true;
 
         SetMarkerPos(WorldToCharPos(aData.mvPos));
 
@@ -815,8 +1182,11 @@ namespace hpl {
 	
 	bool cWidgetTextBox::OnMouseLeave(const cGuiMessageData& aData)
 	{
-		//mbPressed = false;
-
+		if(!mbScrubDragging)
+		{
+			mbScrubHoverWheel = false;
+			if(mbCanEdit && mpSkin) mpPointerGfx = mpSkin->GetGfx(eGuiSkinGfx_PointerText);
+		}
 		return false;
 	}
 
@@ -847,6 +1217,13 @@ namespace hpl {
 
 	bool cWidgetTextBox::OnLostFocus(const cGuiMessageData& aData)
 	{
+		if(mbScrubDragging)
+		{
+			mbScrubDragging = false;
+			mbScrubHoverWheel = false;
+			if(mpSet && mpSet->GetAttentionWidget() == this)
+				mpSet->SetAttentionWidget(mpPrevAttention, false);
+		}
 		// TODO : better change this to call some OnLostFocus callback
 		if(mbCallbackOnLostFocus)
 			OnEnter(aData);
@@ -1248,7 +1625,11 @@ namespace hpl {
 	{
 		if(mInputType==eWidgetTextBoxInputType_Numeric)
 		{
-			SetText(cString::ToStringW(GetNumericValue(), GetDecimals(), true));
+			float fVal = GetNumericValue();
+			if(mbHasLowerBound && fVal < mfLowerBound) fVal = mfLowerBound;
+			if(mbHasUpperBound && fVal > mfUpperBound) fVal = mfUpperBound;
+			mfNumericValue = fVal;
+			SetText(cString::ToStringW(mfNumericValue, GetDecimals(), true));
 			mbNumericValueUpdated = false;
 		}
 

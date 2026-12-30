@@ -42,11 +42,20 @@ protected:
 	
 	bool WindowSpecificInputCallback(iEditorInput* apInput);
 
+	bool PresetBtn_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PresetBtn_Pressed);
+
+	bool FogPreview_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(FogPreview_OnDraw);
+
 	///////////////////////////////////////////////////
 	// Data
 	cEntityWrapperFogArea* mpFogArea;
 
 	// Layout
+	cWidgetButton* mvPresetBtns[6];
+	cWidgetFrame* mpFogPreviewFrame;
+	cGuiGfxElement* mpWhiteGfx;
 	cEditorInputColorFrame* mpInpColor;
 	cEditorInputNumber* mpInpStart;
 	cEditorInputNumber* mpInpEnd;

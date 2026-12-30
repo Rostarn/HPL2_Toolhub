@@ -31,6 +31,7 @@ using namespace hpl;
 enum eScriptNodeCategory
 {
 	eScriptNodeCat_Events = 0,
+	eScriptNodeCat_Player,
 	eScriptNodeCat_DoorsEntities,
 	eScriptNodeCat_AudioAtmosphere,
 	eScriptNodeCat_MessagesQuests,
@@ -181,6 +182,9 @@ public:
 	void SetDebugTraceEnabled(bool abX) { mbDebugTraceEnabled = abX; }
 	bool IsDebugTraceEnabled() const { return mbDebugTraceEnabled; }
 	tString CompileToHps(int alTabSpaces = 4, bool abEmbedMetadata = true) const;
+	tString CompileRegionToHps(int alTabSpaces, bool abEmbedMetadata,
+							   bool& abOutHasStart, bool& abOutHasEnter, bool& abOutHasLeave) const;
+	tString MergeIntoHpsDocument(const tString& asCurrentDoc, int alTabSpaces = 4) const;
 	tString PreviewNodeCode(int alNodeId) const;
 	tString PreviewChainCode(int alNodeId) const;
 	tString GetNodeCodeSearchNeedle(int alNodeId) const;

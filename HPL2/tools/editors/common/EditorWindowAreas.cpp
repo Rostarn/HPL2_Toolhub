@@ -327,6 +327,7 @@ void cEditorWindowAreas::OnInitLayout()
 	mpBGFrame->SetClipActive(false);
 
 	mpGroupTypeSelector = mpSet->CreateWidgetGroup(cVector3f(5, 8, 0.1f), cVector2f(190, 354), _W("Areas"), mpBGFrame);
+	mpGroupTypeSelector->SetAccentColor(cColor(0.20f, 0.84f, 0.56f, 1.0f));
 
 	mpFilterSets = mpSet->CreateWidgetComboBox(cVector3f(8, 12, 0.2f), cVector2f(174, 25), _W(""), mpGroupTypeSelector);
 	mpFilterSets->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(FilterSet_OnChange));
@@ -344,9 +345,11 @@ void cEditorWindowAreas::OnInitLayout()
 	mpListAreaTypes->AddCallback(eGuiMessage_SelectionChange, this, kGuiCallback(AreaList_OnChange));
 
 	mpButtonFav = mpSet->CreateWidgetButton(cVector3f(8, 289, 0.1f), cVector2f(84, 25), _W("+ Fav"), mpGroupTypeSelector);
+	mpButtonFav->SetAccentColor(cColor(0.96f, 0.72f, 0.20f, 1.0f));
 	mpButtonFav->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(Fav_OnPressed));
 
 	mpButtonAddToGroup = mpSet->CreateWidgetButton(cVector3f(96, 289, 0.1f), cVector2f(86, 25), _W("+ Grp"), mpGroupTypeSelector);
+	mpButtonAddToGroup->SetAccentColor(cColor(0.22f, 0.78f, 0.92f, 1.0f));
 	mpButtonAddToGroup->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(AddToGroup_OnPressed));
 
 	mpGroupNameBox = mpSet->CreateWidgetTextBox(cVector3f(8, 319, 0.1f), cVector2f(94, 24), _W(""), mpGroupTypeSelector);
@@ -354,9 +357,11 @@ void cEditorWindowAreas::OnInitLayout()
 	mpGroupNameBox->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(NewGroup_OnPressed));
 
 	mpButtonNewGroup = mpSet->CreateWidgetButton(cVector3f(105, 319, 0.1f), cVector2f(40, 24), _W("+New"), mpGroupTypeSelector);
+	mpButtonNewGroup->SetAccentColor(cColor(0.18f, 0.82f, 0.52f, 1.0f));
 	mpButtonNewGroup->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(NewGroup_OnPressed));
 
 	mpButtonDelGroup = mpSet->CreateWidgetButton(cVector3f(148, 319, 0.1f), cVector2f(34, 24), _W("Del"), mpGroupTypeSelector);
+	mpButtonDelGroup->SetAccentColor(cColor(0.90f, 0.30f, 0.36f, 1.0f));
 	mpButtonDelGroup->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(DelGroup_OnPressed));
 
 	mvAreaTypes.clear();

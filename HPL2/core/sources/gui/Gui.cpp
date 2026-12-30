@@ -49,6 +49,7 @@ namespace hpl {
 	//////////////////////////////////////////////////////////////////////////
 
 	cGuiGfxElement* cGui::mpGfxRect = NULL;
+	tGuiUiSoundCallback cGui::mpUiSoundCallback = NULL;
 
 	//-----------------------------------------------------------------------
 

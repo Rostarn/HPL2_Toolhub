@@ -20,6 +20,7 @@
 
 #include "ToolhubApp.h"
 #include "ToolhubTheme.h"
+#include "ToolhubUiSounds.h"
 #include "../common/EditorWorld.h"
 #include "../common/EditorSelection.h"
 #include "../common/EditorWindowViewport.h"
@@ -32,6 +33,8 @@
 #include "LangEditorWindow.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <ctime>
 
 #include "../leveleditor/LevelEditor.h"
 #include "../modeleditor/ModelEditor.h"
@@ -48,6 +51,7 @@
 
 #ifdef WIN32
 #include <windows.h>
+#include <shellapi.h>
 #include <direct.h>
 #ifdef LoadBitmap
 #undef LoadBitmap
@@ -57,7 +61,7 @@
 #include <limits.h>
 #endif
 
-#define HPL2_TOOLHUB_VERSION "1.5.2"
+#define HPL2_TOOLHUB_VERSION "1.6.0"
 #define HPL2_TOOLHUB_BUILD_DATE __DATE__ " " __TIME__
 
 static const float kfCompactTabWidth = 126.0f;
@@ -137,11 +141,29 @@ cToolhubApp::cToolhubApp() : iUpdateable("HPL2_Toolhub")
 	mbPendingCloseSettings = false;
 	mfTabGlowTime = 0.0f;
 
+	mbAutosaveEnabled = true;
+	mlAutosaveIntervalMin = 5;
+	mlAutosaveMode = 0;
+	mlAutosaveMaxBackups = 5;
+	mlAutosaveLocationMode = 0;
+	msAutosaveCustomDir = _W("");
+	mbAutosaveNotify = true;
+	cToolhubUiSounds::Get().ResetToDefaults();
+	mfAutosaveTimer = 0.0f;
+	mfAutosaveIdleDelay = 0.0f;
+	mfAutosaveNoticeTimer = 0.0f;
+	mpRecoveryWindow = NULL;
+	mpRecoverySet = NULL;
+	mpRecoveryList = NULL;
+	mbPendingCloseRecovery = false;
+
 	for(int i=0; i<eToolhubTab_LastEnum; ++i)
 	{
 		mvEditors[i] = NULL;
 		mvTabWasDirty[i] = false;
 		mvTabSaveFlash[i] = 0.0f;
+		mvLastAutosaveRev[i] = 0;
+		mvLastAutosaveHadDirty[i] = false;
 	}
 }
 
@@ -149,7 +171,10 @@ cToolhubApp::cToolhubApp() : iUpdateable("HPL2_Toolhub")
 
 cToolhubApp::~cToolhubApp()
 {
+	cToolhubUiSounds::Get().Shutdown();
+	CloseRecoveryWindowNow();
 	CloseSettingsWindowNow();
+	MarkAutosaveSessionClean();
 	SaveConfig();
 	if(mpConfig)
 	{
@@ -296,6 +321,9 @@ void cToolhubApp::LoadConfig()
 
 	msHomeDir = sPersonalDir + PERSONAL_RELATIVEROOT + _W("HPL2/");
 	msThemesDir = msHomeDir + _W("ToolhubThemes/");
+	msAutosaveDir = msHomeDir + _W("ToolhubAutosaves/");
+	if(!cPlatform::FolderExists(msAutosaveDir))
+		cPlatform::CreateFolder(msAutosaveDir);
 	cToolhubTheme::LoadUserThemesFromDir(msThemesDir);
 #ifdef USERDIR_RESOURCES
 	msUserResourceDir = sPersonalDir + PERSONAL_RELATIVEROOT + PERSONAL_RELATIVEGAME_PARENT + PERSONAL_RESOURCES;
@@ -346,6 +374,14 @@ void cToolhubApp::LoadConfig()
 	mbVsync = mpConfig->GetBool("Performance", "VSync", true);
 	mlDevModeWidth = cMath::Clamp(mpConfig->GetInt("DevMode", "Width", 1280), 640, 3840);
 	mlDevModeHeight = cMath::Clamp(mpConfig->GetInt("DevMode", "Height", 720), 480, 2160);
+	mbAutosaveEnabled = mpConfig->GetBool("Autosave", "Enabled", true);
+	mlAutosaveIntervalMin = cMath::Clamp(mpConfig->GetInt("Autosave", "IntervalMinutes", 5), 1, 60);
+	mlAutosaveMode = cMath::Clamp(mpConfig->GetInt("Autosave", "Mode", 0), 0, 1);
+	mlAutosaveMaxBackups = cMath::Clamp(mpConfig->GetInt("Autosave", "MaxBackups", 5), 1, 50);
+	mlAutosaveLocationMode = cMath::Clamp(mpConfig->GetInt("Autosave", "LocationMode", 0), 0, 2);
+	msAutosaveCustomDir = mpConfig->GetStringW("Autosave", "CustomDir", _W(""));
+	mbAutosaveNotify = mpConfig->GetBool("Autosave", "ShowNotice", true);
+	cToolhubUiSounds::Get().LoadFromConfig(mpConfig);
 	msLastCustomStory = mpConfig->GetStringW("Project", "LastCustomStory", _W(""));
 
 	// Load Asset Packs (AMFP / Custom Pack) config
@@ -419,6 +455,14 @@ void cToolhubApp::SaveConfig()
 	mpConfig->SetBool("Performance", "VSync", mbVsync);
 	mpConfig->SetInt("DevMode", "Width", mlDevModeWidth);
 	mpConfig->SetInt("DevMode", "Height", mlDevModeHeight);
+	mpConfig->SetBool("Autosave", "Enabled", mbAutosaveEnabled);
+	mpConfig->SetInt("Autosave", "IntervalMinutes", mlAutosaveIntervalMin);
+	mpConfig->SetInt("Autosave", "Mode", mlAutosaveMode);
+	mpConfig->SetInt("Autosave", "MaxBackups", mlAutosaveMaxBackups);
+	mpConfig->SetInt("Autosave", "LocationMode", mlAutosaveLocationMode);
+	mpConfig->SetString("Autosave", "CustomDir", cString::To8Char(msAutosaveCustomDir));
+	mpConfig->SetBool("Autosave", "ShowNotice", mbAutosaveNotify);
+	cToolhubUiSounds::Get().SaveToConfig(mpConfig);
 	if(mvEditors[eToolhubTab_Project])
 	{
 		cProjectEditor* pProj = (cProjectEditor*)mvEditors[eToolhubTab_Project];
@@ -536,7 +580,19 @@ void cToolhubApp::InitEngine()
 				break;
 			}
 		}
+		for(int i = 0; i < 3; ++i)
+		{
+			tWString sSoundsDir = cString::To16Char(sBinDir + kAssetPrefixes[i] + "sounds");
+			if(cPlatform::FolderExists(sSoundsDir))
+			{
+				mpEngine->GetResources()->AddResourceDir(sSoundsDir, true);
+				Log("HPL2_Toolhub: Registered UI sounds dir '%ls'\n", sSoundsDir.c_str());
+				break;
+			}
+		}
 	}
+
+	cToolhubUiSounds::Get().Init(mpEngine);
 
 	// Set official HPL2 Toolhub SDL2 window/taskbar icon (Linux & Windows)
 	{
@@ -636,6 +692,8 @@ bool cToolhubApp::Init(const tString& asCommandLine)
 	{
 		OpenFileInToolhub(cString::To16Char(msInitialFile));
 	}
+
+	CheckCrashRecoveryOnStartup();
 
 	return (mpEngine != NULL && mpActiveEditor != NULL);
 }
@@ -890,7 +948,7 @@ void cToolhubApp::OnEditorPostInitLayout(iEditorBase* apEditor)
 
 	bar.mpHintLabel = pSet->CreateWidgetLabel(
 		cVector3f(0, 10.0f, 1.0f),
-		cVector2f(66.0f, 16.0f),
+		cVector2f(112.0f, 16.0f),
 		_W("Ctrl+1-7"),
 		bar.mpBarFrame);
 	bar.mpHintLabel->SetDefaultFontColor(cToolhubTheme::kTextMuted);
@@ -936,7 +994,7 @@ void cToolhubApp::LayoutTabBar(int alTabIdx)
 	const float fSettingsW = 90.0f;
 	const float fScaleW = 62.0f;
 	const float fScaleLabelW = 42.0f;
-	const float fHintW = 64.0f;
+	const float fHintW = 112.0f;
 
 	fRightX -= fQuitW;
 	if(bar.mpQuitButton)
@@ -1326,6 +1384,551 @@ void cToolhubApp::SetDevModeResolution(int alWidth, int alHeight)
 	mlDevModeHeight = cMath::Clamp(alHeight, 480, 2160);
 }
 
+void cToolhubApp::SetAutosaveEnabled(bool abX)
+{
+	mbAutosaveEnabled = abX;
+	if(!abX) mfAutosaveTimer = 0.0f;
+}
+
+void cToolhubApp::SetAutosaveIntervalMin(int alMinutes)
+{
+	mlAutosaveIntervalMin = cMath::Clamp(alMinutes, 1, 60);
+	if(mfAutosaveTimer > (float)(mlAutosaveIntervalMin * 60))
+		mfAutosaveTimer = (float)(mlAutosaveIntervalMin * 60);
+}
+
+void cToolhubApp::SetAutosaveMode(int alMode)
+{
+	mlAutosaveMode = cMath::Clamp(alMode, 0, 1);
+}
+
+void cToolhubApp::SetAutosaveMaxBackups(int alMax)
+{
+	mlAutosaveMaxBackups = cMath::Clamp(alMax, 1, 50);
+}
+
+void cToolhubApp::SetAutosaveLocationMode(int alLocMode)
+{
+	mlAutosaveLocationMode = cMath::Clamp(alLocMode, 0, 2);
+}
+
+void cToolhubApp::SetAutosaveCustomDir(const tWString& asDir)
+{
+	msAutosaveCustomDir = cString::ReplaceCharToW(asDir, _W("\\"), _W("/"));
+	if(!msAutosaveCustomDir.empty())
+		msAutosaveCustomDir = cString::AddSlashAtEndW(msAutosaveCustomDir);
+}
+
+void cToolhubApp::SetAutosaveNotify(bool abX)
+{
+	mbAutosaveNotify = abX;
+	if(!abX) mfAutosaveNoticeTimer = 0.0f;
+}
+
+tWString cToolhubApp::GetAutosaveStatusSummary() const
+{
+	tWString sOut;
+	if(!mbAutosaveEnabled)
+	{
+		sOut = _W("Autosave is currently paused.");
+	}
+	else
+	{
+		int lRemSec = cMath::Max(0, (int)((float)(mlAutosaveIntervalMin * 60) - mfAutosaveTimer));
+		int lM = lRemSec / 60;
+		int lS = lRemSec % 60;
+		char sBuf[64];
+		snprintf(sBuf, sizeof(sBuf), "Active (next check in %dm %02ds)", lM, lS);
+		sOut = cString::To16Char(sBuf);
+	}
+
+	if(!msLastAutosaveSummary.empty())
+		sOut += _W("  |  Last: ") + msLastAutosaveSummary;
+	else
+		sOut += _W("  |  Last: No dirty edits backed up yet");
+	return sOut;
+}
+
+void cToolhubApp::OpenAutosavesFolder()
+{
+	tWString sDir = (mlAutosaveLocationMode == 2 && !msAutosaveCustomDir.empty()) ? msAutosaveCustomDir : msAutosaveDir;
+	iEditorBase::EnsureDirectoryTree(sDir);
+
+#ifdef WIN32
+	ShellExecuteW(NULL, L"open", sDir.c_str(), NULL, NULL, SW_SHOWNORMAL);
+#else
+	tString sDir8 = cString::To8Char(sDir);
+	pid_t pid = fork();
+	if(pid == 0)
+	{
+		execlp("xdg-open", "xdg-open", sDir8.c_str(), (char*)NULL);
+		_exit(0);
+	}
+#endif
+}
+
+void cToolhubApp::PruneOldAutosaves(const tWString& asDir, const tWString& asBaseName, const tWString& asExt)
+{
+	tWString sSlashDir = cString::AddSlashAtEndW(asDir);
+	tWString sMask = asBaseName + _W("_autosave_*.") + asExt;
+	tWStringList lstFiles;
+	cPlatform::FindFilesInDir(lstFiles, sSlashDir, sMask, false);
+	if((int)lstFiles.size() <= mlAutosaveMaxBackups)
+		return;
+
+	tWStringVec vSorted(lstFiles.begin(), lstFiles.end());
+	std::sort(vSorted.begin(), vSorted.end());
+	int lToDelete = (int)vSorted.size() - mlAutosaveMaxBackups;
+	for(int i = 0; i < lToDelete; ++i)
+	{
+		cPlatform::RemoveFile(sSlashDir + vSorted[i]);
+	}
+}
+
+void cToolhubApp::WriteAutosaveSessionManifest(bool abCleanExit)
+{
+	if(mpEngine == NULL || msAutosaveDir.empty())
+		return;
+	if(!cPlatform::FolderExists(msAutosaveDir))
+		cPlatform::CreateFolder(msAutosaveDir);
+
+	iXmlDocument* pDoc = mpEngine->GetResources()->GetLowLevel()->CreateXmlDocument();
+	if(pDoc == NULL) return;
+	pDoc->SetValue("AutosaveSession");
+	pDoc->SetAttributeBool("CleanExit", abCleanExit);
+
+	if(!abCleanExit)
+	{
+		for(size_t i = 0; i < mvSessionAutosaves.size(); ++i)
+		{
+			const sAutosaveRecoveryEntry& e = mvSessionAutosaves[i];
+			cXmlElement* pEl = pDoc->CreateChildElement("Entry");
+			pEl->SetAttributeInt("Tab", e.mlTabIdx);
+			pEl->SetAttributeString("Source", cString::To8Char(e.msSourcePath));
+			pEl->SetAttributeString("Backup", cString::To8Char(e.msBackupPath));
+			pEl->SetAttributeString("Timestamp", cString::To8Char(e.msTimestamp));
+		}
+	}
+
+	tWString sPath = msAutosaveDir + _W("autosave_session.xml");
+	tWString sTmp = sPath + _W(".tmp");
+	if(pDoc->SaveToFile(sTmp))
+	{
+		if(!iEditorBase::ReplaceFileAtomically(sTmp, sPath))
+			cPlatform::RemoveFile(sTmp);
+	}
+	mpEngine->GetResources()->DestroyXmlDocument(pDoc);
+}
+
+void cToolhubApp::MarkAutosaveSessionClean()
+{
+	mvSessionAutosaves.clear();
+	WriteAutosaveSessionManifest(true);
+}
+
+int cToolhubApp::TriggerAutosaveNow(bool abForceAllDirty)
+{
+	if(mpEngine == NULL) return 0;
+	if(!cPlatform::FolderExists(msAutosaveDir))
+		cPlatform::CreateFolder(msAutosaveDir);
+
+	time_t tNow = time(NULL);
+	struct tm* pTm = localtime(&tNow);
+	char sStamp[32] = "00000000_000000";
+	char sPretty[32] = "0000-00-00 00:00:00";
+	char sHHMM[16] = "00:00";
+	if(pTm)
+	{
+		strftime(sStamp, sizeof(sStamp), "%Y%m%d_%H%M%S", pTm);
+		strftime(sPretty, sizeof(sPretty), "%Y-%m-%d %H:%M:%S", pTm);
+		strftime(sHHMM, sizeof(sHHMM), "%H:%M", pTm);
+	}
+	tWString sStampW = cString::To16Char(sStamp);
+	tWString sPrettyW = cString::To16Char(sPretty);
+	tWString sHHMMW = cString::To16Char(sHHMM);
+
+	int lSavedCount = 0;
+	tWString sSavedTabs;
+
+	static const wchar_t* kUntitledBases[eToolhubTab_LastEnum] = {
+		L"Untitled_Level",
+		L"Untitled_Model",
+		L"Untitled_Material",
+		L"Untitled_Particle",
+		L"Untitled_Script",
+		L"Untitled_Lang",
+		L"Untitled_Project"
+	};
+
+	for(int i = 0; i < eToolhubTab_LastEnum; ++i)
+	{
+		if(i == eToolhubTab_Project) continue;
+		iEditorBase* pEd = mvEditors[i];
+		if(pEd == NULL || !pEd->HasUnsavedChanges())
+			continue;
+
+		unsigned int lRev = pEd->GetAutosaveRevision();
+		if(!abForceAllDirty && mvLastAutosaveHadDirty[i] && lRev == mvLastAutosaveRev[i])
+			continue;
+
+		tWString sSource = pEd->GetAutosaveSourceFile();
+		tWString sExt = pEd->GetAutosaveFileExt();
+		if(sExt.empty()) sExt = _W("bak");
+
+		tWString sBackupDir = msAutosaveDir;
+		if(mlAutosaveLocationMode == 2 && !msAutosaveCustomDir.empty())
+		{
+			if(iEditorBase::EnsureDirectoryTree(msAutosaveCustomDir))
+				sBackupDir = msAutosaveCustomDir;
+		}
+		tWString sBaseName = kUntitledBases[i];
+
+		if(!sSource.empty())
+		{
+			tWString sFileName = cString::GetFileNameW(sSource);
+			tWString sStem = cString::SetFileExtW(sFileName, _W(""));
+			if(!sStem.empty()) sBaseName = sStem;
+
+			if(mlAutosaveLocationMode == 0)
+			{
+				tWString sSrcDir = cString::GetFilePathW(sSource);
+				if(!sSrcDir.empty() && cPlatform::FolderExists(sSrcDir))
+				{
+					tWString sLocalAuto = cString::AddSlashAtEndW(sSrcDir) + _W("_autosave/");
+					if(iEditorBase::EnsureDirectoryTree(sLocalAuto))
+						sBackupDir = sLocalAuto;
+				}
+			}
+		}
+
+		tWString sBackupPath = cString::AddSlashAtEndW(sBackupDir) + sBaseName + _W("_autosave_") + sStampW + _W(".") + sExt;
+
+		iEditorBase* pPrevHelper = cEditorHelper::mpEditor;
+		cEditorHelper::mpEditor = pEd;
+		bool bSnapOk = pEd->SaveAutosaveSnapshot(sBackupPath);
+		if(bSnapOk)
+		{
+			PruneOldAutosaves(sBackupDir, sBaseName, sExt);
+
+			// Optional Direct Save mode (always skips unsaved files and vanilla game assets)
+			bool bDirectSaved = false;
+			if(mlAutosaveMode == 1 && !sSource.empty())
+			{
+				bDirectSaved = pEd->SaveDirectAutosave();
+			}
+
+			mvLastAutosaveRev[i] = pEd->GetAutosaveRevision();
+			mvLastAutosaveHadDirty[i] = pEd->HasUnsavedChanges();
+			++lSavedCount;
+
+			if(!sSavedTabs.empty()) sSavedTabs += _W(", ");
+			sSavedTabs += gsTabLabels[i];
+
+			// Only track unrecovered crash backup if the tab still has unsaved changes on disk!
+			if(!bDirectSaved || pEd->HasUnsavedChanges())
+			{
+				bool bUpdated = false;
+				for(size_t k = 0; k < mvSessionAutosaves.size(); ++k)
+				{
+					if(mvSessionAutosaves[k].mlTabIdx == i)
+					{
+						mvSessionAutosaves[k].msSourcePath = sSource;
+						mvSessionAutosaves[k].msBackupPath = sBackupPath;
+						mvSessionAutosaves[k].msTimestamp = sPrettyW;
+						bUpdated = true;
+						break;
+					}
+				}
+				if(!bUpdated)
+				{
+					sAutosaveRecoveryEntry entry;
+					entry.mlTabIdx = i;
+					entry.msSourcePath = sSource;
+					entry.msBackupPath = sBackupPath;
+					entry.msTimestamp = sPrettyW;
+					mvSessionAutosaves.push_back(entry);
+				}
+			}
+
+			Log("HPL2_Toolhub Autosave: [%ls] -> %ls\n", gsTabLabels[i].c_str(), sBackupPath.c_str());
+		}
+		cEditorHelper::mpEditor = pPrevHelper;
+	}
+
+	mfAutosaveTimer = 0.0f;
+
+	if(lSavedCount > 0)
+	{
+		WriteAutosaveSessionManifest(false);
+		msLastAutosaveSummary = sHHMMW + _W(" (") + sSavedTabs + _W(")");
+		cGui::TriggerUiSound(eGuiUiSound_Save);
+		if(mbAutosaveNotify)
+		{
+			msAutosaveNotice = _W("Autosaved ") + sHHMMW;
+			mfAutosaveNoticeTimer = 4.0f;
+		}
+	}
+
+	return lSavedCount;
+}
+
+void cToolhubApp::UpdateAutosave(float afTimeStep)
+{
+	if(mfAutosaveNoticeTimer > 0.0f)
+	{
+		mfAutosaveNoticeTimer -= cMath::Min(afTimeStep, 0.1f);
+		if(mfAutosaveNoticeTimer < 0.0f) mfAutosaveNoticeTimer = 0.0f;
+	}
+
+	if(!mbAutosaveEnabled || mpEngine == NULL)
+		return;
+
+	cInput* pInput = mpEngine->GetInput();
+	bool bMouseHeld = false;
+	if(pInput && pInput->GetMouse())
+	{
+		iMouse* pM = pInput->GetMouse();
+		bMouseHeld = pM->ButtonIsDown(eMouseButton_Left) ||
+					 pM->ButtonIsDown(eMouseButton_Middle) ||
+					 pM->ButtonIsDown(eMouseButton_Right);
+	}
+
+	if(bMouseHeld)
+		mfAutosaveIdleDelay = 0.0f;
+	else
+		mfAutosaveIdleDelay = cMath::Min(5.0f, mfAutosaveIdleDelay + cMath::Min(afTimeStep, 0.1f));
+
+	float fIntervalSec = (float)(cMath::Max(1, mlAutosaveIntervalMin) * 60);
+	mfAutosaveTimer += cMath::Min(afTimeStep, 0.25f);
+	if(mfAutosaveTimer < fIntervalSec)
+		return;
+
+	// Safe-moment guard: wait cleanly until mouse released & no active drag/placement/popup/playback
+	if(bMouseHeld || mfAutosaveIdleDelay < 0.75f)
+		return;
+	if(mpSettingsWindow && mpSettingsWindow->IsCapturingKey())
+		return;
+	if(mpRecoveryWindow != NULL)
+		return;
+	if(mpActiveEditor && !mpActiveEditor->IsSafeForAutosave())
+		return;
+
+	TriggerAutosaveNow(false);
+}
+
+void cToolhubApp::CheckCrashRecoveryOnStartup()
+{
+	if(mpEngine == NULL || msAutosaveDir.empty())
+		return;
+
+	tWString sManifest = msAutosaveDir + _W("autosave_session.xml");
+	if(!cPlatform::FileExists(sManifest))
+		return;
+
+	iXmlDocument* pDoc = mpEngine->GetResources()->GetLowLevel()->CreateXmlDocument();
+	if(pDoc == NULL) return;
+	if(!pDoc->CreateFromFile(sManifest))
+	{
+		mpEngine->GetResources()->DestroyXmlDocument(pDoc);
+		return;
+	}
+
+	bool bCleanExit = pDoc->GetAttributeBool("CleanExit", true);
+	mvPendingRecovery.clear();
+	if(!bCleanExit)
+	{
+		cXmlNodeListIterator it = pDoc->GetChildIterator();
+		while(it.HasNext())
+		{
+			cXmlElement* pEl = it.Next()->ToElement();
+			if(pEl == NULL || pEl->GetValue() != "Entry") continue;
+
+			sAutosaveRecoveryEntry e;
+			e.mlTabIdx = pEl->GetAttributeInt("Tab", -1);
+			e.msSourcePath = cString::To16Char(pEl->GetAttributeString("Source", ""));
+			e.msBackupPath = cString::To16Char(pEl->GetAttributeString("Backup", ""));
+			e.msTimestamp = cString::To16Char(pEl->GetAttributeString("Timestamp", ""));
+			if(e.mlTabIdx >= 0 && e.mlTabIdx < eToolhubTab_LastEnum &&
+			   !e.msBackupPath.empty() && cPlatform::FileExists(e.msBackupPath))
+			{
+				mvPendingRecovery.push_back(e);
+			}
+		}
+	}
+	mpEngine->GetResources()->DestroyXmlDocument(pDoc);
+
+	if(!mvPendingRecovery.empty())
+	{
+		ShowRecoveryDialog();
+	}
+}
+
+void cToolhubApp::ShowRecoveryDialog()
+{
+	if(mpActiveEditor == NULL || mpActiveEditor->GetSet() == NULL || mvPendingRecovery.empty())
+		return;
+
+	CloseRecoveryWindowNow();
+	mpRecoverySet = mpActiveEditor->GetSet();
+	const cToolhubThemePalette& pal = cToolhubTheme::GetActivePalette();
+	cVector2f vScreen = mpRecoverySet->GetVirtualSize();
+
+	const float fW = 540.0f;
+	const float fH = 304.0f;
+	float fX = floorf((vScreen.x - fW) * 0.5f);
+	float fY = floorf((vScreen.y - fH) * 0.5f);
+
+	mpRecoveryWindow = mpRecoverySet->CreateWidgetWindow(
+		eWidgetWindowButtonFlag_ButtonClose,
+		cVector3f(fX, fY, 15.0f),
+		cVector2f(fW, fH),
+		_W("Recover Unsaved Work"),
+		NULL,
+		"AutosaveRecoveryWindow");
+	mpRecoveryWindow->AddCallback(eGuiMessage_WindowClose, this, kGuiCallback(RecoveryWindow_Close));
+
+	cWidgetFrame* pBanner = mpRecoverySet->CreateWidgetFrame(cVector3f(14.0f, 34.0f, 1.0f), cVector2f(fW - 28.0f, 44.0f), false, mpRecoveryWindow);
+	pBanner->SetDrawBackground(true);
+	pBanner->SetBackGroundColor(pal.mCardSurface);
+
+	cWidgetFrame* pStripe = mpRecoverySet->CreateWidgetFrame(cVector3f(0.0f, 0.0f, 0.2f), cVector2f(4.0f, 44.0f), false, pBanner);
+	pStripe->SetDrawBackground(true);
+	pStripe->SetBackGroundColor(cColor(0.96f, 0.68f, 0.20f, 1.0f));
+
+	cWidgetLabel* pLblTitle = mpRecoverySet->CreateWidgetLabel(cVector3f(14.0f, 6.0f, 0.2f), cVector2f(fW - 50.0f, 16.0f),
+		_W("Autosave backups were found from an unexpected shutdown:"), pBanner);
+	pLblTitle->SetDefaultFontSize(cVector2f(12.0f));
+	pLblTitle->SetDefaultFontColor(pal.mTextTitle);
+
+	cWidgetLabel* pLblSub = mpRecoverySet->CreateWidgetLabel(cVector3f(14.0f, 23.0f, 0.2f), cVector2f(fW - 50.0f, 16.0f),
+		_W("Select a backup to open it in its editor tab, then use Save As to keep your work."), pBanner);
+	pLblSub->SetDefaultFontSize(cVector2f(11.0f));
+	pLblSub->SetDefaultFontColor(pal.mTextMuted);
+
+	mpRecoveryList = mpRecoverySet->CreateWidgetListBox(cVector3f(14.0f, 88.0f, 1.0f), cVector2f(fW - 28.0f, 152.0f), mpRecoveryWindow);
+	for(size_t i = 0; i < mvPendingRecovery.size(); ++i)
+	{
+		const sAutosaveRecoveryEntry& e = mvPendingRecovery[i];
+		tWString sTab = (e.mlTabIdx >= 0 && e.mlTabIdx < eToolhubTab_LastEnum) ? gsTabLabels[e.mlTabIdx] : _W("Editor");
+		tWString sName = !e.msSourcePath.empty() ? cString::GetFileNameW(e.msSourcePath) : cString::GetFileNameW(e.msBackupPath);
+		mpRecoveryList->AddItem(_W("[") + sTab + _W("]  ") + sName + _W("   (") + e.msTimestamp + _W(")"));
+	}
+	mpRecoveryList->SetSelectedItem(0);
+
+	float fBtnY = fH - 46.0f;
+	cWidgetButton* pBtnRec = mpRecoverySet->CreateWidgetButton(cVector3f(14.0f, fBtnY, 1.0f), cVector2f(152.0f, 28.0f), _W("Recover Selected"), mpRecoveryWindow);
+	pBtnRec->SetAccentColor(cColor(0.18f, 0.82f, 0.50f, 1.0f));
+	pBtnRec->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(RecoveryRecover_Pressed));
+
+	cWidgetButton* pBtnDir = mpRecoverySet->CreateWidgetButton(cVector3f(174.0f, fBtnY, 1.0f), cVector2f(164.0f, 28.0f), _W("Open Backups Folder"), mpRecoveryWindow);
+	pBtnDir->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(RecoveryOpenDir_Pressed));
+
+	cWidgetButton* pBtnDis = mpRecoverySet->CreateWidgetButton(cVector3f(fW - 14.0f - 104.0f, fBtnY, 1.0f), cVector2f(104.0f, 28.0f), _W("Dismiss"), mpRecoveryWindow);
+	pBtnDis->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(RecoveryDismiss_Pressed));
+}
+
+void cToolhubApp::CloseRecoveryWindowNow()
+{
+	mbPendingCloseRecovery = false;
+	if(mpRecoveryWindow && mpRecoverySet)
+	{
+		mpRecoverySet->DestroyWidget(mpRecoveryWindow, true);
+	}
+	mpRecoveryWindow = NULL;
+	mpRecoverySet = NULL;
+	mpRecoveryList = NULL;
+}
+
+void cToolhubApp::RecoverAutosaveEntry(int alEntryIdx)
+{
+	if(alEntryIdx < 0 || alEntryIdx >= (int)mvPendingRecovery.size())
+		return;
+	sAutosaveRecoveryEntry e = mvPendingRecovery[alEntryIdx];
+
+	// Load backup into target tab directly without overwriting msSaveFilename with _autosave_ path or closing dialog!
+	if(e.mlTabIdx >= 0 && e.mlTabIdx < eToolhubTab_LastEnum && e.mlTabIdx != eToolhubTab_Project)
+	{
+		eToolhubTab tab = (eToolhubTab)e.mlTabIdx;
+		iEditorBase* pEd = (tab == mActiveTab) ? mpActiveEditor : EnsureBackgroundEditor(tab);
+		if(pEd)
+		{
+			iEditorBase* pPrev = cEditorHelper::mpEditor;
+			cEditorHelper::mpEditor = pEd;
+			pEd->RestoreRecoveredAutosave(e.msBackupPath, e.msSourcePath);
+			cEditorHelper::mpEditor = pPrev;
+		}
+	}
+
+	mvPendingRecovery.erase(mvPendingRecovery.begin() + alEntryIdx);
+
+	if(mvPendingRecovery.empty())
+	{
+		MarkAutosaveSessionClean();
+		mbPendingCloseRecovery = true;
+		if(e.mlTabIdx >= 0 && e.mlTabIdx < eToolhubTab_LastEnum)
+			RequestSwitchTab((eToolhubTab)e.mlTabIdx);
+	}
+	else if(mpRecoveryList)
+	{
+		mpRecoveryList->ClearItems();
+		for(size_t i = 0; i < mvPendingRecovery.size(); ++i)
+		{
+			const sAutosaveRecoveryEntry& cur = mvPendingRecovery[i];
+			tWString sTab = (cur.mlTabIdx >= 0 && cur.mlTabIdx < eToolhubTab_LastEnum) ? gsTabLabels[cur.mlTabIdx] : _W("Editor");
+			tWString sName = !cur.msSourcePath.empty() ? cString::GetFileNameW(cur.msSourcePath) : cString::GetFileNameW(cur.msBackupPath);
+			mpRecoveryList->AddItem(_W("[") + sTab + _W("]  ") + sName + _W("   (") + cur.msTimestamp + _W(")"));
+		}
+		mpRecoveryList->SetSelectedItem(0);
+	}
+}
+
+bool cToolhubApp::RecoveryWindow_Close(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	mbPendingCloseRecovery = true;
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubApp, RecoveryWindow_Close);
+
+bool cToolhubApp::RecoveryRecover_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	int lSel = mpRecoveryList ? mpRecoveryList->GetSelectedItem() : 0;
+	if(lSel < 0) lSel = 0;
+	RecoverAutosaveEntry(lSel);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubApp, RecoveryRecover_Pressed);
+
+bool cToolhubApp::RecoveryOpenDir_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	int lSel = mpRecoveryList ? mpRecoveryList->GetSelectedItem() : 0;
+	if(lSel >= 0 && lSel < (int)mvPendingRecovery.size())
+	{
+		tWString sDir = cString::GetFilePathW(mvPendingRecovery[lSel].msBackupPath);
+		if(!sDir.empty() && cPlatform::FolderExists(sDir))
+		{
+#ifdef WIN32
+			ShellExecuteW(NULL, L"open", sDir.c_str(), NULL, NULL, SW_SHOWNORMAL);
+#else
+			tString sDir8 = cString::To8Char(sDir);
+			pid_t pid = fork();
+			if(pid == 0) { execlp("xdg-open", "xdg-open", sDir8.c_str(), (char*)NULL); _exit(0); }
+#endif
+			return true;
+		}
+	}
+	OpenAutosavesFolder();
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubApp, RecoveryOpenDir_Pressed);
+
+bool cToolhubApp::RecoveryDismiss_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	MarkAutosaveSessionClean();
+	mbPendingCloseRecovery = true;
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubApp, RecoveryDismiss_Pressed);
+
 void cToolhubApp::GetDevModeResolution(int& alWidth, int& alHeight) const
 {
 	alWidth = mlDevModeWidth;
@@ -1358,6 +1961,14 @@ void cToolhubApp::ResetPreferencesToDefaults()
 	mbVsync = true;
 	mlDevModeWidth = 1280;
 	mlDevModeHeight = 720;
+	mbAutosaveEnabled = true;
+	mlAutosaveIntervalMin = 5;
+	mlAutosaveMode = 0;
+	mlAutosaveMaxBackups = 5;
+	mlAutosaveLocationMode = 0;
+	msAutosaveCustomDir = _W("");
+	mbAutosaveNotify = true;
+	cToolhubUiSounds::Get().ResetToDefaults();
 	if(cMath::Abs(mfUiScale - 1.0f) > 0.001f)
 		mfPendingUiScale = 1.0f;
 
@@ -1382,6 +1993,11 @@ bool cToolhubApp::HasTabOpenFile(int alTabIdx) const
 	{
 		cLangEditor* pLang = static_cast<cLangEditor*>(mvEditors[alTabIdx]);
 		return pLang->GetLangWindow() && !pLang->GetLangWindow()->GetCurrentFilePath().empty();
+	}
+	if(alTabIdx == eToolhubTab_Material)
+	{
+		cMaterialEditor* pMat = static_cast<cMaterialEditor*>(mvEditors[alTabIdx]);
+		return pMat->GetMaterialEditorWindow() && !pMat->GetMaterialEditorWindow()->GetMaterialFile().empty();
 	}
 	return !mvEditors[alTabIdx]->GetSaveFilename().empty();
 }
@@ -1509,7 +2125,46 @@ void cToolhubApp::UpdateTabBarState(float afTimeStep)
 			if(pBtn->GetText() != sLabel)
 				pBtn->SetText(sLabel);
 		}
+
+		// Subtle autosave toast in top-bar hint slot (fades cleanly back to Ctrl+1-7)
+		if(mvTabBars[t].mpHintLabel)
+		{
+			if(mfAutosaveNoticeTimer > 0.0f && mbAutosaveNotify && !msAutosaveNotice.empty())
+			{
+				float fAlpha = cMath::Clamp(mfAutosaveNoticeTimer / 0.8f, 0.0f, 1.0f);
+				mvTabBars[t].mpHintLabel->SetText(msAutosaveNotice);
+				mvTabBars[t].mpHintLabel->SetDefaultFontColor(cColor(0.24f, 0.88f, 0.56f, fAlpha));
+			}
+			else
+			{
+				if(mvTabBars[t].mpHintLabel->GetText() != _W("Ctrl+1-7"))
+					mvTabBars[t].mpHintLabel->SetText(_W("Ctrl+1-7"));
+				mvTabBars[t].mpHintLabel->SetDefaultFontColor(pal.mTextMuted);
+			}
+		}
 	}
+
+	// Reset autosave tracking and purge stale recovery entry when a tab is manually saved clean
+	bool bRemovedManifestEntry = false;
+	for(int i = 0; i < eToolhubTab_LastEnum; ++i)
+	{
+		if(!vDirty[i])
+		{
+			mvLastAutosaveHadDirty[i] = false;
+			mvLastAutosaveRev[i] = 0;
+			for(size_t k = 0; k < mvSessionAutosaves.size(); )
+			{
+				if(mvSessionAutosaves[k].mlTabIdx == i)
+				{
+					mvSessionAutosaves.erase(mvSessionAutosaves.begin() + k);
+					bRemovedManifestEntry = true;
+				}
+				else ++k;
+			}
+		}
+	}
+	if(bRemovedManifestEntry)
+		WriteAutosaveSessionManifest(mvSessionAutosaves.empty());
 }
 
 //--------------------------------------------------------------------
@@ -1539,6 +2194,7 @@ void cToolhubApp::SwitchToTab(eToolhubTab aTab)
 	}
 
 	CloseSettingsWindowNow();
+	CloseRecoveryWindowNow();
 
 	if(mpActiveEditor)
 	{
@@ -1622,6 +2278,12 @@ void cToolhubApp::Update(float afTimeStep)
 		CloseSettingsWindowNow();
 	}
 
+	// Close recovery dialog safely outside widget callbacks
+	if(mbPendingCloseRecovery)
+	{
+		CloseRecoveryWindowNow();
+	}
+
 	// Apply deferred theme switch safely outside ComboBox/Button callbacks
 	if(mlPendingThemeIndex >= 0 || mbForceReapplyTheme)
 	{
@@ -1685,6 +2347,10 @@ void cToolhubApp::Update(float afTimeStep)
 		mpActiveEditor->Update(afTimeStep);
 	}
 
+	UpdateAutosave(afTimeStep);
+	cToolhubUiSounds::Get().UpdatePreviewState();
+	if(mpSettingsWindow)
+		mpSettingsWindow->Update(afTimeStep);
 	UpdateTabBarState(afTimeStep);
 }
 
@@ -2082,6 +2748,8 @@ bool cToolhubApp::ExitConfirm_Callback(iWidget* apWidget, const cGuiMessageData&
 	mbExitDialogOpen = false;
 	if(aData.mlVal == 0)
 	{
+		if(mvPendingRecovery.empty())
+			MarkAutosaveSessionClean();
 		for(int i=0; i<eToolhubTab_LastEnum; ++i)
 		{
 			if(mvEditors[i])

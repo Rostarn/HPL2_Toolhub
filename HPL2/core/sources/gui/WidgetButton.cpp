@@ -50,6 +50,7 @@ namespace hpl {
 		mbRepeatActive = false;
 		mfRepeatPeriod = 1;
 		mlRepeatTimes = 0;
+		mAccentColor = cColor(0.0f, 0.0f, 0.0f, 0.0f);
 	}
 
 	//-----------------------------------------------------------------------
@@ -232,21 +233,64 @@ namespace hpl {
 									GetGlobalPosition(), mvSize);
 		}
 
-		// Sleek left accent bar on active labeled toggle buttons
-		if(bIconAndText && mbToggleable && mbPressed)
+		// Modern studio styling: subtle top specular sheen, optional colored left accent strip & crisp hover glow
+		if(bModern)
 		{
-			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(1, 4, 0.18f),
-							cVector2f(3, cMath::Max(4.0f, mvSize.y - 8.0f)),
-							mpSkin->GetThemeColors().mAccentBright);
-		}
+			const bool bHovered = IsEnabled() && GetMouseIsOver();
+			const bool bLight = mpSkin->GetThemeColors().mbLightMode;
+			const bool bHasAccent = (mAccentColor.a > 0.01f);
+			cVector3f vP = GetGlobalPosition();
 
-		// Modern subtle hover highlight
-		if(bModern && IsEnabled() && GetMouseIsOver())
-		{
-			bool bLight = mpSkin->GetThemeColors().mbLightMode;
-			cColor hovCol = (bLight && !mbPressed) ? cColor(0.0f, 0.0f, 0.0f, 0.06f) : cColor(1.0f, 1.0f, 1.0f, 0.08f);
-			mpSet->DrawGfx(cGui::mpGfxRect, GetGlobalPosition() + cVector3f(1, 1, 0.12f),
-							mvSize - cVector2f(2, 2), hovCol);
+			// Crisp 1px top specular bevel sheen on unpressed buttons
+			if(!mbPressed && mvSize.x > 6.0f && mvSize.y > 6.0f)
+			{
+				cColor sheen = bLight ? cColor(1.0f, 1.0f, 1.0f, 0.35f) : cColor(1.0f, 1.0f, 1.0f, 0.065f);
+				mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(2.0f, 1.0f, 0.11f), cVector2f(mvSize.x - 4.0f, 1.0f), sheen);
+			}
+
+			// Optional studio left colored accent bar + tinted wash (Button Reference style!)
+			if(bHasAccent && mvSize.y >= 12.0f)
+			{
+				float fStripAlpha = IsEnabled() ? (mbPressed ? 1.0f : (bHovered ? 0.96f : 0.80f)) : 0.32f;
+				cColor stripCol(mAccentColor.r, mAccentColor.g, mAccentColor.b, fStripAlpha);
+				mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(1.0f, 3.0f, 0.18f),
+								cVector2f(3.0f, cMath::Max(4.0f, mvSize.y - 6.0f)), stripCol);
+
+				if(IsEnabled() && (bHovered || mbPressed))
+				{
+					cColor washCol(mAccentColor.r, mAccentColor.g, mAccentColor.b, mbPressed ? 0.22f : 0.13f);
+					mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(4.0f, 1.0f, 0.12f),
+									cVector2f(cMath::Max(1.0f, mvSize.x - 5.0f), mvSize.y - 2.0f), washCol);
+
+					cColor rimCol(mAccentColor.r, mAccentColor.g, mAccentColor.b, mbPressed ? 0.88f : 0.55f);
+					mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(0, 0, 0.17f), cVector2f(mvSize.x, 1.0f), rimCol);
+					mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(0, mvSize.y - 1.0f, 0.17f), cVector2f(mvSize.x, 1.0f), rimCol);
+					mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(mvSize.x - 1.0f, 0, 0.17f), cVector2f(1.0f, mvSize.y), rimCol);
+				}
+			}
+			else if(bIconAndText && mbToggleable && mbPressed)
+			{
+				mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(1, 4, 0.18f),
+								cVector2f(3, cMath::Max(4.0f, mvSize.y - 8.0f)),
+								mpSkin->GetThemeColors().mAccentBright);
+			}
+
+			// Modern subtle hover highlight
+			if(bHovered && !bHasAccent)
+			{
+				cColor hovCol = (bLight && !mbPressed) ? cColor(0.0f, 0.0f, 0.0f, 0.06f) : cColor(1.0f, 1.0f, 1.0f, 0.08f);
+				mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(1, 1, 0.12f),
+								mvSize - cVector2f(2, 2), hovCol);
+				if(!mbPressed)
+				{
+					const cColor& acc = mpSkin->GetThemeColors().mAccent;
+					cColor hovRim(acc.r, acc.g, acc.b, 0.38f);
+					mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(0, 0, 0.16f), cVector2f(mvSize.x, 1.0f), hovRim);
+					mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(0, mvSize.y - 1.0f, 0.16f), cVector2f(mvSize.x, 1.0f), hovRim);
+					mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(0, 0, 0.16f), cVector2f(1.0f, mvSize.y), hovRim);
+					mpSet->DrawGfx(cGui::mpGfxRect, vP + cVector3f(mvSize.x - 1.0f, 0, 0.16f), cVector2f(1.0f, mvSize.y), hovRim);
+				}
+			}
 		}
 	}
 
@@ -285,6 +329,7 @@ namespace hpl {
 			if(mbToggleable)
 			{
 				mbPressed = !mbPressed;
+				cGui::TriggerUiSound(eGuiUiSound_Click);
 				ProcessMessage(eGuiMessage_ButtonPressed,aData);
 			}
 			else
@@ -307,7 +352,11 @@ namespace hpl {
 
 			if(mbToggleable==false)
 			{
-				if(mbPressed && mlRepeatTimes==0) ProcessMessage(eGuiMessage_ButtonPressed,aData);
+				if(mbPressed && mlRepeatTimes==0)
+				{
+					cGui::TriggerUiSound(eGuiUiSound_Click);
+					ProcessMessage(eGuiMessage_ButtonPressed,aData);
+				}
 				mbPressed = false;
 				mlRepeatTimes = 0;
 			}

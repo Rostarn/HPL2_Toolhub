@@ -223,6 +223,7 @@ bool cEntityWrapperFogArea::SetProperty(int alPropID, const float& afX)
 		break;
 	case eFogAreaFloat_FalloffExp:
 		SetFalloffExp(afX);
+		break;
 	default:
 		return false;
 	}

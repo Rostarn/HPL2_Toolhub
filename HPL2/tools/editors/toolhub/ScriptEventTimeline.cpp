@@ -48,12 +48,15 @@ namespace
 		{ eEventClip_TeleportPlayer,  eEventTrack_CameraPlayer, "teleport",      "Teleport Player",    false, 0.5f },
 		{ eEventClip_PlayerMotion,    eEventTrack_CameraPlayer, "player_motion", "Player Speed/Crouch",true,  3.5f },
 		{ eEventClip_PostFX,          eEventTrack_CameraPlayer, "post_fx",       "Radial Blur / Sepia",true,  3.0f },
+		{ eEventClip_MapFog,          eEventTrack_CameraPlayer, "map_fog",       "Map Fog Shift",      true,  4.0f },
+		{ eEventClip_LanternControl,  eEventTrack_CameraPlayer, "lantern_ctrl",  "Lantern On/Off/Lock",true,  3.0f },
 
 		// Audio & Music (all resizable with waveform & automation envelope!)
 		{ eEventClip_PlaySound,       eEventTrack_AudioMusic,   "play_sound",    "Play 3D Sound",     true,  2.5f },
 		{ eEventClip_PlayGuiSound,    eEventTrack_AudioMusic,   "play_gui_snd",  "Play GUI Sound",    true,  2.0f },
 		{ eEventClip_PlayMusic,       eEventTrack_AudioMusic,   "play_music",    "Play Music",        true,  6.0f },
 		{ eEventClip_VoiceLine,       eEventTrack_AudioMusic,   "voice_line",    "Voice + Subtitle",  true,  3.5f },
+		{ eEventClip_AudioSlowMo,     eEventTrack_AudioMusic,   "audio_slowmo",  "Audio Slow-Mo/Muffle",true, 3.5f },
 
 		// Subtitles & Text
 		{ eEventClip_Subtitle,        eEventTrack_Subtitles,    "subtitle",      "Subtitle / Text",   true,  3.5f },
@@ -63,12 +66,17 @@ namespace
 		{ eEventClip_DoorSlam,        eEventTrack_WorldScares,  "door_slam",     "Door Slam / Lock",  false, 0.75f },
 		{ eEventClip_DoorMotion,      eEventTrack_WorldScares,  "door_motion",   "Door Open / Close", true,  3.5f },
 		{ eEventClip_PropImpulse,     eEventTrack_WorldScares,  "prop_impulse",  "Fling Prop Impulse",false, 0.75f },
+		{ eEventClip_PropFade,        eEventTrack_WorldScares,  "prop_fade",     "Prop Fade In / Out",true,  2.0f },
+		{ eEventClip_PropAnim,        eEventTrack_WorldScares,  "prop_anim",     "Play Prop Animation",true, 2.0f },
+		{ eEventClip_PropRotate,      eEventTrack_WorldScares,  "prop_rotate",   "Spin / Rotate Prop",true,  3.0f },
 		{ eEventClip_MoveObject,      eEventTrack_WorldScares,  "move_object",   "Move Object / Gate",false, 1.0f },
 		{ eEventClip_EnemyPatrol,     eEventTrack_WorldScares,  "enemy_patrol",  "Enemy Patrol Path", false, 1.0f },
+		{ eEventClip_EnemyCue,        eEventTrack_WorldScares,  "enemy_cue",     "Enemy TP/Smoke/Hunt",false, 1.0f },
 		{ eEventClip_FadeLight,       eEventTrack_WorldScares,  "fade_light",    "Fade Light",        true,  1.5f },
 		{ eEventClip_ToggleLamp,      eEventTrack_WorldScares,  "toggle_lamp",   "Toggle Lamp",       false, 0.75f },
 		{ eEventClip_Particle,        eEventTrack_WorldScares,  "particle",      "Spawn Particle",    false, 1.0f },
 		{ eEventClip_SanityHit,       eEventTrack_WorldScares,  "sanity_hit",    "Sanity Hit",        false, 0.75f },
+		{ eEventClip_MapFinale,       eEventTrack_WorldScares,  "map_finale",    "Change Map/Credits",false, 1.0f },
 		{ eEventClip_CustomHps,       eEventTrack_WorldScares,  "custom_hps",    "Custom HPS Line",   false, 1.0f },
 
 		// Screen Overlays
@@ -206,6 +214,8 @@ bool cScriptEventClip::HasAutomationCurve() const
 		   mType == eEventClip_FlashbackFX ||
 		   mType == eEventClip_PlayerMotion ||
 		   mType == eEventClip_PostFX ||
+		   mType == eEventClip_MapFog ||
+		   mType == eEventClip_AudioSlowMo ||
 		   mType == eEventClip_FadeLight ||
 		   mType == eEventClip_DoorMotion ||
 		   mType == eEventClip_OverlayBlackBars ||
@@ -226,6 +236,8 @@ const char* cScriptEventClip::GetAutomationParamLabel() const
 	if(mType == eEventClip_FlashbackFX) return "Sepia";
 	if(mType == eEventClip_PlayerMotion) return "Speed";
 	if(mType == eEventClip_PostFX) return "FX";
+	if(mType == eEventClip_MapFog) return "Fog";
+	if(mType == eEventClip_AudioSlowMo) return "Speed";
 	if(mType == eEventClip_FadeLight) return "Light";
 	if(mType == eEventClip_DoorMotion) return "Open";
 	if(mType == eEventClip_OverlayBlackBars) return "Bars";
@@ -321,7 +333,7 @@ void cScriptEventClip::EnsureDefaultEnvelope()
 			mvEnvPoints.push_back(cAudioEnvPoint(t2,    1.00f));
 			mvEnvPoints.push_back(cAudioEnvPoint(1.00f, mbFlag2 ? 0.00f : 1.00f));
 		}
-		else if(mType == eEventClip_PlayerMotion)
+		else if(mType == eEventClip_PlayerMotion || mType == eEventClip_MapFog)
 		{
 			mvEnvPoints.push_back(cAudioEnvPoint(0.00f, 0.00f));
 			mvEnvPoints.push_back(cAudioEnvPoint(0.18f, 1.00f));
@@ -1014,6 +1026,24 @@ static void InitDefaultClipParams(cScriptEventClip& aClip)
 		aClip.mfVal3 = 0.60f;  // Image Trail (0..2)
 		aClip.mbFlag1 = true;  // Auto-clear FX at clip end
 		break;
+	case eEventClip_MapFog:
+		aClip.mColor  = cColor(0.24f, 0.05f, 0.06f, 1.0f);
+		aClip.mfVal1  = 1.5f;  // Fog Start Dist
+		aClip.mfVal2  = 16.0f; // Fog End Dist
+		aClip.mfVal3  = 1.0f;  // Falloff Exp
+		aClip.mbFlag1 = true;  // Enable Fog
+		aClip.mbFlag2 = true;  // Auto-disable fog at clip end
+		break;
+	case eEventClip_LanternControl:
+		aClip.mbFlag1 = false; // Lantern On/Off (false = snuff out!)
+		aClip.mbFlag2 = true;  // Lock lantern disabled during clip
+		break;
+	case eEventClip_AudioSlowMo:
+		aClip.mfVal1  = 0.55f; // Target Global Sound Speed (0.2..2.0)
+		aClip.mfVal2  = 0.45f; // Target Global Sound Volume (0..1)
+		aClip.mfVal3  = 1.0f;  // Fade Time (sec)
+		aClip.mbFlag1 = true;  // Auto-restore speed/volume to 1.0 at clip end
+		break;
 	case eEventClip_PlaySound:
 		aClip.msFile = "scare_slam_door.snt";
 		aClip.msTarget = "Player";
@@ -1069,6 +1099,24 @@ static void InitDefaultClipParams(cScriptEventClip& aClip)
 		aClip.mfVal2 = 3.5f;   // Impulse Y (upward kick)
 		aClip.mfVal3 = 8.0f;   // Impulse Z
 		break;
+	case eEventClip_PropFade:
+		aClip.msTarget = "chair_nice01_1";
+		aClip.mbFlag1  = true;  // Fade In (true) / Fade Out (false)
+		aClip.mbFlag2  = false; // Reverse fade at clip end
+		break;
+	case eEventClip_PropAnim:
+		aClip.msTarget = "prop_1";
+		aClip.msFile   = "Idle";
+		aClip.mfVal1   = 0.25f; // Blend Fade Time
+		aClip.mbFlag1  = false; // Loop
+		break;
+	case eEventClip_PropRotate:
+		aClip.msTarget    = "gear_1";
+		aClip.msTextEntry = "Y";    // Axis: X | Y | Z
+		aClip.mfVal1      = 2.0f;   // Acceleration
+		aClip.mfVal2      = 3.5f;   // Goal Speed
+		aClip.mbFlag1     = true;   // Auto StopPropMovement at clip end
+		break;
 	case eEventClip_MoveObject:
 		aClip.msTarget = "safety_normal_vert_1";
 		aClip.mfVal1 = 1.0f;   // Target State (0=Closed, 1=Open)
@@ -1079,6 +1127,12 @@ static void InitDefaultClipParams(cScriptEventClip& aClip)
 		aClip.mfVal1 = 0.0f;   // Wait sec per node
 		aClip.mbFlag1 = true;  // Clear existing patrol nodes first
 		aClip.mbFlag2 = false; // ShowEnemyPlayerPosition
+		break;
+	case eEventClip_EnemyCue:
+		aClip.msTarget    = "servant_grunt_1";
+		aClip.msTextEntry = "TeleportToNode";
+		aClip.msFile      = "PathNodeArea_1";
+		aClip.mbFlag1     = true;
 		break;
 	case eEventClip_FadeLight:
 		aClip.msTarget = "PointLight_1";
@@ -1097,6 +1151,14 @@ static void InitDefaultClipParams(cScriptEventClip& aClip)
 	case eEventClip_SanityHit:
 		aClip.mfVal1 = 15.0f;  // Amount
 		aClip.mbFlag1 = true;  // Show effect
+		break;
+	case eEventClip_MapFinale:
+		aClip.msTextEntry = "ChangeMap";
+		aClip.msFile      = "next_level.map";
+		aClip.msTarget    = "PlayerStartArea_1";
+		aClip.msTextCat   = "Ending";
+		aClip.msTextBody  = "MainCredits";
+		aClip.mbFlag1     = false;
 		break;
 	case eEventClip_CustomHps:
 		aClip.msFile = "AddDebugMessage(\"Event cue fired!\", false);";
@@ -1678,6 +1740,117 @@ static void EmitClipStartAndEndLines(const cScriptEventClip& aClip, const tStrin
 			FormatFloatCode(aClip.mfVal1) + ", " + FormatFloatCode(aClip.mfVal2) + ", " +
 			FormatFloatCode(aClip.mfVal3) + ", \"world\");");
 		break;
+
+	case eEventClip_MapFog:
+		avStartLines.push_back("SetFogActive(" + tString(aClip.mbFlag1 ? "true" : "false") + ");");
+		avStartLines.push_back("SetFogColor(" +
+			FormatFloatCode(aClip.mColor.r) + ", " + FormatFloatCode(aClip.mColor.g) + ", " +
+			FormatFloatCode(aClip.mColor.b) + ", " + FormatFloatCode(aClip.mColor.a) + ");");
+		avStartLines.push_back("SetFogProperties(" +
+			FormatFloatCode(aClip.mfVal1) + ", " + FormatFloatCode(cMath::Max(aClip.mfVal1 + 0.5f, aClip.mfVal2)) + ", " +
+			FormatFloatCode(cMath::Max(0.1f, aClip.mfVal3)) + ", true);");
+		if(aClip.mbFlag2)
+			avEndLines.push_back("SetFogActive(false);");
+		break;
+
+	case eEventClip_LanternControl:
+		avStartLines.push_back("SetLanternActive(" + tString(aClip.mbFlag1 ? "true" : "false") + ", true);");
+		if(aClip.mbFlag2)
+		{
+			avStartLines.push_back("SetLanternDisabled(true);");
+			avEndLines.push_back("SetLanternDisabled(false);");
+		}
+		break;
+
+	case eEventClip_AudioSlowMo:
+	{
+		float fFade = cMath::Max(0.05f, aClip.mfVal3);
+		avStartLines.push_back("FadeGlobalSoundSpeed(" + FormatFloatCode(cMath::Clamp(aClip.mfVal1, 0.1f, 3.0f)) + ", " + FormatFloatCode(fFade) + ");");
+		avStartLines.push_back("FadeGlobalSoundVolume(" + FormatFloatCode(cMath::Clamp(aClip.mfVal2, 0.0f, 1.5f)) + ", " + FormatFloatCode(fFade) + ");");
+		if(aClip.mbFlag1)
+		{
+			avEndLines.push_back("FadeGlobalSoundSpeed(1.00f, " + FormatFloatCode(fFade) + ");");
+			avEndLines.push_back("FadeGlobalSoundVolume(1.00f, " + FormatFloatCode(fFade) + ");");
+		}
+		break;
+	}
+
+	case eEventClip_PropFade:
+	{
+		float fDur = cMath::Max(0.05f, aClip.mfDuration);
+		avStartLines.push_back("SetPropActiveAndFade(\"" + EscapeHpsStr(aClip.msTarget) + "\", " +
+			(aClip.mbFlag1 ? "true" : "false") + ", " + FormatFloatCode(fDur) + ");");
+		if(aClip.mbFlag2)
+		{
+			avEndLines.push_back("SetPropActiveAndFade(\"" + EscapeHpsStr(aClip.msTarget) + "\", " +
+				(aClip.mbFlag1 ? "false" : "true") + ", " + FormatFloatCode(fDur) + ");");
+		}
+		break;
+	}
+
+	case eEventClip_PropAnim:
+		avStartLines.push_back("PlayPropAnimation(\"" + EscapeHpsStr(aClip.msTarget) + "\", \"" +
+			EscapeHpsStr(aClip.msFile) + "\", " + FormatFloatCode(cMath::Max(0.0f, aClip.mfVal1)) + ", " +
+			(aClip.mbFlag1 ? "true" : "false") + ", \"\");");
+		break;
+
+	case eEventClip_PropRotate:
+	{
+		float ax = (aClip.msTextEntry == "X") ? 1.0f : 0.0f;
+		float ay = (aClip.msTextEntry == "X" || aClip.msTextEntry == "Z") ? 0.0f : 1.0f;
+		float az = (aClip.msTextEntry == "Z") ? 1.0f : 0.0f;
+		avStartLines.push_back("RotatePropToSpeed(\"" + EscapeHpsStr(aClip.msTarget) + "\", " +
+			FormatFloatCode(aClip.mfVal1) + ", " + FormatFloatCode(aClip.mfVal2) + ", " +
+			FormatFloatCode(ax) + ", " + FormatFloatCode(ay) + ", " + FormatFloatCode(az) + ", false, \"\");");
+		if(aClip.mbFlag1)
+			avEndLines.push_back("StopPropMovement(\"" + EscapeHpsStr(aClip.msTarget) + "\");");
+		break;
+	}
+
+	case eEventClip_EnemyCue:
+	{
+		tString sEnemy = EscapeHpsStr(aClip.msTarget);
+		tString sMode  = aClip.msTextEntry.empty() ? "TeleportToNode" : aClip.msTextEntry;
+		if(sMode == "FadeToSmoke")
+			avStartLines.push_back("FadeEnemyToSmoke(\"" + sEnemy + "\", " + (aClip.mbFlag1 ? "true" : "false") + ");");
+		else if(sMode == "HuntPlayer")
+		{
+			avStartLines.push_back("SetEntityActive(\"" + sEnemy + "\", true);");
+			avStartLines.push_back("ShowEnemyPlayerPosition(\"" + sEnemy + "\");");
+		}
+		else if(sMode == "AlertInvestigate")
+		{
+			avStartLines.push_back("SetEntityActive(\"" + sEnemy + "\", true);");
+			avStartLines.push_back("AlertEnemyOfPlayerPresence(\"" + sEnemy + "\");");
+		}
+		else if(sMode == "DisableTriggers")
+			avStartLines.push_back("SetEnemyDisableTriggers(\"" + sEnemy + "\", " + (aClip.mbFlag1 ? "true" : "false") + ");");
+		else
+		{
+			if(aClip.mbFlag1) avStartLines.push_back("SetEntityActive(\"" + sEnemy + "\", true);");
+			avStartLines.push_back("TeleportEnemyToNode(\"" + sEnemy + "\", \"" + EscapeHpsStr(aClip.msFile) + "\", true);");
+		}
+		break;
+	}
+
+	case eEventClip_MapFinale:
+	{
+		tString sMode = aClip.msTextEntry.empty() ? "ChangeMap" : aClip.msTextEntry;
+		if(sMode == "AutoSave")
+			avStartLines.push_back("AutoSave();");
+		else if(sMode == "StartCredits")
+		{
+			avStartLines.push_back("StartCredits(\"" + EscapeHpsStr(aClip.msFile) + "\", " +
+				(aClip.mbFlag1 ? "true" : "false") + ", \"" + EscapeHpsStr(aClip.msTextCat) + "\", \"" +
+				EscapeHpsStr(aClip.msTextBody) + "\", 0);");
+		}
+		else
+		{
+			avStartLines.push_back("ChangeMap(\"" + EscapeHpsStr(aClip.msFile) + "\", \"" +
+				EscapeHpsStr(aClip.msTarget) + "\", \"\", \"\");");
+		}
+		break;
+	}
 
 	case eEventClip_MoveObject:
 		avStartLines.push_back("SetMoveObjectState(\"" + EscapeHpsStr(aClip.msTarget) + "\", " +
@@ -2447,17 +2620,39 @@ tString cScriptEventProject::MergeIntoHpsDocument(const tString& asExistingHps, 
 		}
 	}
 
-	if(bNeedsHook && sDoc.find("RegisterToolhubEvents();") == tString::npos)
+	if(!bNeedsHook)
 	{
+		size_t lHook = sDoc.find("RegisterToolhubEvents();");
+		while(lHook != tString::npos)
+		{
+			size_t lLineStart = lHook;
+			while(lLineStart > 0 && (sDoc[lLineStart - 1] == ' ' || sDoc[lLineStart - 1] == '\t')) --lLineStart;
+			if(lLineStart > 0 && sDoc[lLineStart - 1] == '\n') --lLineStart;
+			size_t lLineEnd = lHook + strlen("RegisterToolhubEvents();");
+			if(lLineEnd < sDoc.size() && sDoc[lLineEnd] == '\r') ++lLineEnd;
+			sDoc.erase(lLineStart, lLineEnd - lLineStart);
+			lHook = sDoc.find("RegisterToolhubEvents();");
+		}
+	}
+	else if(sDoc.find("RegisterToolhubEvents();") == tString::npos)
+	{
+		tString sInd(alTabSpaces == 2 ? "  " : "    ");
 		size_t lOnStart = sDoc.find("void OnStart()");
 		if(lOnStart != tString::npos)
 		{
 			size_t lBrace = sDoc.find('{', lOnStart);
 			if(lBrace != tString::npos)
 			{
-				tString sInd(alTabSpaces == 2 ? "  " : "\t");
-				sDoc.insert(lBrace + 1, "\n" + sInd + "RegisterToolhubEvents();");
+				bool bNeedsNl = (lBrace + 1 >= sDoc.size() || (sDoc[lBrace + 1] != '\n' && sDoc[lBrace + 1] != '\r'));
+				sDoc.insert(lBrace + 1, "\n" + sInd + "RegisterToolhubEvents();" + (bNeedsNl ? "\n" : ""));
 			}
+		}
+		else
+		{
+			while(!sDoc.empty() && (sDoc[sDoc.size() - 1] == '\n' || sDoc[sDoc.size() - 1] == '\r'))
+				sDoc.erase(sDoc.size() - 1);
+			if(!sDoc.empty()) sDoc += "\n\n";
+			sDoc += "void OnStart()\n{\n" + sInd + "RegisterToolhubEvents();\n}\n";
 		}
 	}
 

@@ -83,6 +83,9 @@ iEditorWorld::iEditorWorld(iEditorBase* apEditor, const tString& asElementName)
 	mvMaxPos = 10000;
 
 	mbShowLoadErrorPopUp = false;
+	mlNumModifications = 0;
+	mlLastSavedModification = 0;
+	mlEditCounter = 0;
 }
 
 //----------------------------------------------------------------------------
@@ -1047,12 +1050,14 @@ void iEditorWorld::SetName(const tString& asName)
 void iEditorWorld::IncModifications()
 {
 	++mlNumModifications;
+	++mlEditCounter;
 	mpEditor->SetWorldModified();
 }
 
 void iEditorWorld::DecModifications()
 {
 	--mlNumModifications;
+	++mlEditCounter;
 	mpEditor->SetWorldModified();
 }
 

@@ -38,6 +38,9 @@ namespace hpl {
 		const tWString& GetHeaderText();
 
 		void SetDefaultFontSize(const cVector2f& avSize);
+
+		void SetAccentColor(const cColor& aCol);
+		const cColor& GetAccentColor() const { return mAccentColor; }
 	protected:
 		/////////////////////////////
 		// Implemented functions
@@ -62,6 +65,7 @@ namespace hpl {
 
 		float mfHeaderOffset;
 		bool mbHeaderBreaksUpperBorder;
+		cColor mAccentColor;
 	};
 };
 

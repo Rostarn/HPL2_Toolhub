@@ -52,6 +52,7 @@ public:
 	void SetMapObjects(const std::vector<cScriptMapObjectEntry>& avObjects);
 	void RefreshAfterProjectLoad();
 	void FocusTimeline();
+	bool IsPlaying() const { return mbPlaying; }
 	void StopPlayback();
 	void DeactivateLive3DPreview();
 	int PushSubtitlesToLangEditor(bool abWriteDiskFile, bool abShowPopup);
@@ -90,6 +91,8 @@ protected:
 	void UpdateInnerLayout();
 	void RebuildSequenceCombo();
 	void RebuildPaletteList();
+	void UpdatePalListScrollbar();
+	int HitTestPalCardList(float afGlobalY) const;
 	void SyncSequenceSettingsUI();
 	void SyncClipInspectorUI();
 	void PopulateMapTargetCombo(cWidgetComboBox* apCombo, const tString& asCurrentVal, const tString& asPreferCategory);
@@ -212,6 +215,27 @@ protected:
 	bool BtnLoop_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnLoop_Pressed);
 
+	bool PillLoop_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillLoop_OnDraw);
+	bool PillLoop_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillLoop_OnMouseDown);
+	bool PillLoop_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillLoop_OnMouseMove);
+
+	bool PillLive3D_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillLive3D_OnDraw);
+	bool PillLive3D_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillLive3D_OnMouseDown);
+	bool PillLive3D_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillLive3D_OnMouseMove);
+
+	bool PillLantern_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillLantern_OnDraw);
+	bool PillLantern_OnMouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillLantern_OnMouseDown);
+	bool PillLantern_OnMouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PillLantern_OnMouseMove);
+
 	bool BtnSplit_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnSplit_Pressed);
 
@@ -288,6 +312,36 @@ protected:
 	// Callbacks - Left palette & sequence settings
 	bool PaletteFilter_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PaletteFilter_Pressed);
+
+	bool PaletteCatCombo_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PaletteCatCombo_Changed);
+
+	bool PalTagPill_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PalTagPill_OnDraw);
+
+	bool PalTagPill_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PalTagPill_MouseDown);
+
+	bool PalCardList_OnDraw(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PalCardList_OnDraw);
+
+	bool PalCardList_MouseDown(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PalCardList_MouseDown);
+
+	bool PalCardList_MouseMove(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PalCardList_MouseMove);
+
+	bool PalCardList_MouseUp(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PalCardList_MouseUp);
+
+	bool PalCardList_MouseDoubleClick(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PalCardList_MouseDoubleClick);
+
+	bool PalCardList_MouseLeave(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PalCardList_MouseLeave);
+
+	bool PalCardScroll_Move(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(PalCardScroll_Move);
 
 	bool PaletteList_DoubleClick(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(PaletteList_DoubleClick);
@@ -397,7 +451,13 @@ protected:
 	std::set<int> msetSelectedClipIds;
 	std::set<int> msetMutedLanes;
 	std::set<int> msetSoloLanes;
-	int mlPaletteTrackFilter; // -1 = All, 0..3 = specific track, 4 = Snippets
+	int mlPaletteTrackFilter; // -1 = All, 0..4 = specific track, 5 = Snippets
+	bool mbShowFullPalTags;
+	int mlSelectedPalIdx;
+	int mlHoveredPalIdx;
+	float mfPalListScrollY;
+	bool mbUpdatingPalListScroll;
+	cGuiGfxElement* mpPalTrackIcons[6];
 	std::vector<eEventClipType> mvFilteredPaletteTypes;
 	std::vector<cEventSnippet> mvSnippets;
 	std::vector<cScriptMapObjectEntry> mvMapObjects;
@@ -568,6 +628,10 @@ protected:
 	// Top bar
 	cWidgetFrame* mpTopBar;
 	cWidgetFrame* mpTopBarDiv;
+	cWidgetFrame* mpTopBarRowDiv;
+	cWidgetFrame* mpTopBarSep1;
+	cWidgetFrame* mpTopBarSep2;
+	cWidgetFrame* mpTopBarSep3;
 	cWidgetLabel* mpLblSeq;
 	cWidgetComboBox* mpCmbSeq;
 	cWidgetButton* mpBtnNewSeq;
@@ -577,6 +641,7 @@ protected:
 	cWidgetButton* mpBtnPlayPause;
 	cWidgetButton* mpBtnStop;
 	cWidgetButton* mpBtnLoop;
+	cWidgetFrame* mpPillLoop;
 	cWidgetLabel* mpLblTimecode;
 	cWidgetButton* mpBtnSplit;
 	cWidgetButton* mpBtnSnap;
@@ -585,6 +650,8 @@ protected:
 	cWidgetButton* mpBtnFit;
 	cWidgetButton* mpBtnLive3D;
 	cWidgetButton* mpBtnLantern;
+	cWidgetFrame* mpPillLive3D;
+	cWidgetFrame* mpPillLantern;
 	cWidgetFrame* mpPillShowAuto;
 	cWidgetFrame* mpPillEnvSnap;
 	cWidgetFrame* mpPillRipple;
@@ -607,7 +674,11 @@ protected:
 	cWidgetFrame* mpLeftPanel;
 	cWidgetFrame* mpLeftDiv;
 	cWidgetLabel* mpLblPaletteTitle;
-	cWidgetButton* mpBtnPalFilter[7]; // All, Cam, Sfx, Txt, Wld, Ovl, Snip
+	cWidgetComboBox* mpCmbPalFilter;
+	cWidgetFrame* mpPillPalTagMode;
+	cWidgetFrame* mpPalListCanvas;
+	cWidgetSlider* mpPalListScroll;
+	cWidgetButton* mpBtnPalFilter[7]; // Legacy unused
 	cWidgetListBox* mpLstPalette;
 	cWidgetButton* mpBtnAddClip;
 	cWidgetButton* mpBtnSaveSnippet;
@@ -633,6 +704,14 @@ protected:
 	// Right Column (Clip Inspector)
 	cWidgetFrame* mpRightPanel;
 	cWidgetFrame* mpRightDiv;
+	cWidgetFrame* mpInspTitleAccent;
+	cWidgetFrame* mpInspTitleLine;
+	cWidgetFrame* mpInspSecBar1;
+	cWidgetLabel* mpInspSecLbl1;
+	cWidgetFrame* mpInspSecLine1;
+	cWidgetFrame* mpInspSecBar2;
+	cWidgetLabel* mpInspSecLbl2;
+	cWidgetFrame* mpInspSecLine2;
 	cWidgetLabel* mpLblInspTitle;
 	cWidgetLabel* mpLblInspEmpty;
 

@@ -45,6 +45,9 @@ namespace hpl {
 
 		void SetPressed(bool abX, bool abGenCallback=true);
 		bool IsPressed() { return mbPressed; }
+
+		void SetAccentColor(const cColor& aCol) { mAccentColor = aCol; }
+		const cColor& GetAccentColor() const { return mAccentColor; }
 		
 	protected:
 		/////////////////////////
@@ -90,6 +93,8 @@ namespace hpl {
 		cGuiGfxElement *mpGfxBackgroundDown;
 		cGuiGfxElement *mvGfxBordersDown[4];
 		cGuiGfxElement *mvGfxCornersDown[4];
+
+		cColor mAccentColor;
 	};
 
 };

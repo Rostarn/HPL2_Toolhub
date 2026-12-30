@@ -22,13 +22,17 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 //--------------------------------------------------------------------
 
 namespace
 {
-	static const char* kMetaBegin = "/* @TOOLHUB_NODES_BEGIN";
-	static const char* kMetaEnd   = "@TOOLHUB_NODES_END */";
+	static const char* kMetaBegin        = "/* @TOOLHUB_NODES_BEGIN";
+	static const char* kMetaEnd          = "@TOOLHUB_NODES_END */";
+	static const char* kNodesRegionTag   = "// >>> TOOLHUB_NODES_CODE_BEGIN";
+	static const char* kNodesRegionBegin = "// >>> TOOLHUB_NODES_CODE_BEGIN (auto-managed by Visual Nodes - write manual code outside this block)";
+	static const char* kNodesRegionEnd   = "// <<< TOOLHUB_NODES_CODE_END";
 
 	static cScriptNodeParamDef MakeParam(const char* asKey, const char* asLabel, eScriptParamKind aKind,
 										 const char* asDefault, const char* asEnum = "")
@@ -153,6 +157,294 @@ namespace
 				MakeParam("func_name", "Callback Name", eScriptParam_String, "OnMyTimer")
 			}));
 
+		v.push_back(MakeEventDef("OnCombineItems", "On Combine Two Items",
+			"Triggers when the player combines two items in the inventory (AddCombineCallback).",
+			{
+				MakeParam("item_a", "Item A", eScriptParam_MapEntity, "item_a"),
+				MakeParam("item_b", "Item B", eScriptParam_MapEntity, "item_b"),
+				MakeParam("auto_destroy", "Trigger Once", eScriptParam_Bool, "true")
+			}));
+
+		{
+			cScriptNodeDef d = MakeEventDef("OnLanternLit", "On Lantern Lit / Unlit",
+				"Triggers whenever the player turns their lantern on or off (SetLanternLitCallback).",
+				{});
+			d.mvOutPinLabels.clear();
+			d.mvOutPinLabels.push_back("On Lit");
+			d.mvOutPinLabels.push_back("On Unlit");
+			v.push_back(d);
+		}
+
+		v.push_back(MakeEventDef("OnEffectVoiceOver", "On Effect Voices Done",
+			"Triggers once all queued AddEffectVoice dialogue lines finish playing (SetEffectVoiceOverCallback).",
+			{}));
+
+		v.push_back(MakeEventDef("OnMultiSliderState", "On MultiSlider State",
+			"Triggers whenever a MultiSlider entity changes state (SetMultiSliderCallback).",
+			{
+				MakeParam("entity", "MultiSlider Entity", eScriptParam_MapEntity, "multislider_1"),
+				MakeParam("target_state", "Match State (-99=Any)", eScriptParam_Int, "-99")
+			}));
+
+		// ================================================================
+		// 1b. PLAYER & LANTERN
+		// ================================================================
+		v.push_back(MakeActionDef("TeleportPlayer", "Teleport Player",
+			"Instantly teleports the player to a PlayerStartArea in the current map (TeleportPlayer).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("start_pos", "PlayerStartArea", eScriptParam_MapArea, "PlayerStartArea_1")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerPos", "Set Player Position (XYZ)",
+			"Sets the player's exact world XYZ coordinates (SetPlayerPos).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("x", "Pos X", eScriptParam_Float, "0.0"),
+				MakeParam("y", "Pos Y", eScriptParam_Float, "1.0"),
+				MakeParam("z", "Pos Z", eScriptParam_Float, "0.0")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerCrouching", "Set Player Crouching",
+			"Forces the player to crouch or stand up (SetPlayerCrouching).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("crouch", "Crouching", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("ChangePlayerStateToNormal", "Reset Player State to Normal",
+			"Cancels any active grab/climb/ladder state and returns the player to normal control.",
+			eScriptNodeCat_Player,
+			{}));
+
+		v.push_back(MakeActionDef("AddPlayerBodyForce", "Add Player Body Force",
+			"Pushes the player's body with an XYZ physics force (AddPlayerBodyForce).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("x", "Force X", eScriptParam_Float, "0.0"),
+				MakeParam("y", "Force Y", eScriptParam_Float, "0.0"),
+				MakeParam("z", "Force Z", eScriptParam_Float, "5000.0"),
+				MakeParam("local", "Use Local Coords", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("MovePlayerForward", "Move Player Forward",
+			"Pushes the player forward by an amount (great inside repeating cutscene timers).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("amount", "Forward Amount", eScriptParam_Float, "1.0")
+			}));
+
+		v.push_back(MakeActionDef("ShowPlayerCrossHairIcons", "Show / Hide Crosshair",
+			"Shows or hides the player's center crosshair and interaction icons.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("show", "Show Crosshair", eScriptParam_Bool, "false")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerHealth", "Set Player Health",
+			"Sets the player's health directly (0-100).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("health", "Health (0-100)", eScriptParam_Float, "100.0")
+			}));
+
+		v.push_back(MakeActionDef("AddPlayerHealth", "Add Player Health",
+			"Adds or subtracts health from the player.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("health", "Delta Health", eScriptParam_Float, "25.0")
+			}));
+
+		v.push_back(MakeActionDef("GivePlayerDamage", "Give Player Damage",
+			"Damages the player with BloodSplat, Claws, or Slash effect and optional head spin / lethal flag.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("amount", "Damage Amount", eScriptParam_Float, "25.0"),
+				MakeParam("type", "Effect Type", eScriptParam_Enum, "BloodSplat", "BloodSplat|Claws|Slash"),
+				MakeParam("spin_head", "Spin Head", eScriptParam_Bool, "true"),
+				MakeParam("lethal", "Can Kill Player", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerSanity", "Set Player Sanity",
+			"Sets the player's sanity directly (0-100).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("sanity", "Sanity (0-100)", eScriptParam_Float, "100.0")
+			}));
+
+		v.push_back(MakeActionDef("AddPlayerSanity", "Add Player Sanity",
+			"Adds or subtracts sanity without triggering the hit effect.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("sanity", "Delta Sanity", eScriptParam_Float, "-15.0")
+			}));
+
+		v.push_back(MakeActionDef("SetSanityDrainDisabled", "Disable Sanity Drain",
+			"Disables or re-enables automatic darkness/monster sanity drain.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("disabled", "Disable Drain", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerLampOil", "Set Lantern Oil",
+			"Sets the player's lantern oil level directly (0-100).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("oil", "Oil (0-100)", eScriptParam_Float, "100.0")
+			}));
+
+		v.push_back(MakeActionDef("AddPlayerLampOil", "Add Lantern Oil",
+			"Adds or subtracts oil from the player's lantern.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("oil", "Delta Oil", eScriptParam_Float, "25.0")
+			}));
+
+		v.push_back(MakeActionDef("SetLanternActive", "Set Lantern On / Off",
+			"Turns the player's lantern on or off with optional equip/extinguish effects.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("active", "Lantern On", eScriptParam_Bool, "true"),
+				MakeParam("effects", "Play Effects", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetLanternDisabled", "Disable Player Lantern",
+			"Prevents or allows the player to turn on their lantern.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("disabled", "Disable Lantern", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("FadePlayerFOVMulTo", "Fade Player FOV",
+			"Smoothly fades the player's camera FOV multiplier (1.0 = normal).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("mul", "FOV Multiplier", eScriptParam_Float, "0.7"),
+				MakeParam("speed", "Fade Speed", eScriptParam_Float, "2.0")
+			}));
+
+		v.push_back(MakeActionDef("FadePlayerAspectMulTo", "Fade Player Aspect Ratio",
+			"Smoothly warps the player's camera aspect ratio multiplier (1.0 = normal).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("mul", "Aspect Multiplier", eScriptParam_Float, "1.15"),
+				MakeParam("speed", "Fade Speed", eScriptParam_Float, "2.0")
+			}));
+
+		v.push_back(MakeActionDef("FadePlayerRollTo", "Fade Player Camera Roll",
+			"Tilts the player's camera roll angle in degrees (0.0 = level).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("angle", "Roll Angle (deg)", eScriptParam_Float, "35.0"),
+				MakeParam("speed_mul", "Speed Multiplier", eScriptParam_Float, "5.0"),
+				MakeParam("max_speed", "Max Speed", eScriptParam_Float, "15.0")
+			}));
+
+		v.push_back(MakeActionDef("MovePlayerHeadPos", "Move Player Head Offset",
+			"Offsets the player's head position (e.g. Y = -0.8 to collapse to the floor, 0,0,0 to stand).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("x", "Offset X", eScriptParam_Float, "0.0"),
+				MakeParam("y", "Offset Y", eScriptParam_Float, "-0.8"),
+				MakeParam("z", "Offset Z", eScriptParam_Float, "0.0"),
+				MakeParam("speed", "Move Speed", eScriptParam_Float, "2.0"),
+				MakeParam("slow_dist", "Slowdown Dist", eScriptParam_Float, "0.2")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerMoveSpeedMul", "Set Player Walk Speed Mul",
+			"Scales player walking speed (1.0 = normal, 0.5 = half speed).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("mul", "Speed Multiplier", eScriptParam_Float, "0.6")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerRunSpeedMul", "Set Player Run Speed Mul",
+			"Scales player sprinting speed (1.0 = normal, 0.0 = cannot run).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("mul", "Run Multiplier", eScriptParam_Float, "0.5")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerLookSpeedMul", "Set Player Look Speed Mul",
+			"Scales mouse/camera turn sensitivity (1.0 = normal).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("mul", "Look Multiplier", eScriptParam_Float, "0.5")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerJumpForceMul", "Set Player Jump Force Mul",
+			"Scales player jump height (1.0 = normal).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("mul", "Jump Multiplier", eScriptParam_Float, "1.0")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerJumpDisabled", "Disable Player Jump",
+			"Disables or re-enables the player's ability to jump.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("disabled", "Disable Jump", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerCrouchDisabled", "Disable Player Crouch",
+			"Disables or re-enables the player's ability to crouch.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("disabled", "Disable Crouch", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerFallDamageDisabled", "Disable Fall Damage",
+			"Disables or re-enables fall damage for the player.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("disabled", "Disable Fall Dmg", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetPlayerPermaDeathSound", "Set Perma-Death Sound",
+			"Sets a custom sound played when the player dies with no checkpoint.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("sound", "Sound File (.snt)", eScriptParam_String, "player_bodyfall.snt")
+			}));
+
+		v.push_back(MakeActionDef("DisableDeathStartSound", "Disable Death Start Sound",
+			"Mutes the default sound played at the start of player death.",
+			eScriptNodeCat_Player,
+			{}));
+
+		v.push_back(MakeActionDef("StartPlayerSpawnPS", "Start Player Spawn Particle",
+			"Starts a repeating ambient particle system spawning around the player (e.g. dust/snow .sps).",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("sps_file", "SpawnPS File (.sps)", eScriptParam_String, "dust_particles.sps")
+			}));
+
+		v.push_back(MakeActionDef("StopPlayerSpawnPS", "Stop Player Spawn Particle",
+			"Stops any active player ambient SpawnPS effect.",
+			eScriptNodeCat_Player,
+			{}));
+
+		v.push_back(MakeActionDef("ExitInventory", "Force Close Inventory",
+			"Immediately closes the player's inventory screen if open.",
+			eScriptNodeCat_Player,
+			{}));
+
+		v.push_back(MakeActionDef("SetInventoryDisabled", "Disable Player Inventory",
+			"Prevents or allows the player to open their inventory.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("disabled", "Disable Inventory", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetInventoryMessage", "Show Inventory Message",
+			"Displays a localized .lang message inside the inventory screen.",
+			eScriptNodeCat_Player,
+			{
+				MakeParam("category", "Lang Category", eScriptParam_LangCategory, "Inventory"),
+				MakeParam("entry", "Lang Entry", eScriptParam_LangEntry, "Inv_Msg_1"),
+				MakeParam("time", "Duration (0=auto)", eScriptParam_Float, "3.0")
+			}));
+
 		// ================================================================
 		// 2. DOORS, KEYS & ENTITIES
 		// ================================================================
@@ -265,7 +557,7 @@ namespace
 
 		v.push_back(MakeActionDef("SetPlayerActive", "Freeze / Unfreeze Player",
 			"Enables or disables player movement and input (great for cutscenes).",
-			eScriptNodeCat_DoorsEntities,
+			eScriptNodeCat_Player,
 			{
 				MakeParam("active", "Player Active", eScriptParam_Bool, "false")
 			}));
@@ -278,6 +570,437 @@ namespace
 				MakeParam("start_pos", "PlayerStartArea", eScriptParam_String, "PlayerStartArea_1"),
 				MakeParam("start_sound", "Start Sound", eScriptParam_String, ""),
 				MakeParam("end_sound", "End Sound", eScriptParam_String, "")
+			}));
+
+		// Additional Doors, Entities, Props, Physics, Levers, Wheels, StickyAreas & Ropes
+		v.push_back(MakeActionDef("SetEntityVisible", "Set Entity Visible",
+			"Shows or hides an entity visually while keeping its physics active.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("entity", "Entity", eScriptParam_MapEntity, "entity_1"),
+				MakeParam("visible", "Visible", eScriptParam_Bool, "false")
+			}));
+
+		v.push_back(MakeActionDef("SetEntityPos", "Set Entity Position (XYZ)",
+			"Moves an entity directly to exact world XYZ coordinates.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("entity", "Entity", eScriptParam_MapEntity, "entity_1"),
+				MakeParam("x", "Pos X", eScriptParam_Float, "0.0"),
+				MakeParam("y", "Pos Y", eScriptParam_Float, "0.0"),
+				MakeParam("z", "Pos Z", eScriptParam_Float, "0.0")
+			}));
+
+		v.push_back(MakeActionDef("SetEntityInteractionDisabled", "Disable Entity Interaction",
+			"Disables or re-enables player interaction with an entity.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("entity", "Entity", eScriptParam_MapAny, "entity_1"),
+				MakeParam("disabled", "Disable Interaction", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetEntityCustomFocusCrossHair", "Set Entity Focus Crosshair",
+			"Sets the crosshair icon shown when the player looks at an entity or area.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("entity", "Entity / Area", eScriptParam_MapAny, "ScriptArea_1"),
+				MakeParam("crosshair", "Crosshair", eScriptParam_Enum, "Grab", "Default|Grab|Push|Ignite|Pick|LevelDoor|Ladder")
+			}));
+
+		v.push_back(MakeActionDef("CreateEntityAtArea", "Spawn Entity at Area",
+			"Dynamically creates an .ent entity at the position of a ScriptArea.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("name", "New Entity Name", eScriptParam_String, "spawned_entity_1"),
+				MakeParam("file", "Entity File (.ent)", eScriptParam_String, "wood_box01.ent"),
+				MakeParam("area", "Target Area", eScriptParam_MapArea, "ScriptArea_1"),
+				MakeParam("full_save", "Full Game Save", eScriptParam_Bool, "false")
+			}));
+
+		v.push_back(MakeActionDef("ReplaceEntity", "Replace Entity With Another",
+			"Replaces an existing entity at its body transform with a new .ent entity.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("entity", "Old Entity", eScriptParam_MapEntity, "entity_1"),
+				MakeParam("body", "Body Name (opt.)", eScriptParam_String, ""),
+				MakeParam("new_name", "New Entity Name", eScriptParam_String, "new_entity_1"),
+				MakeParam("new_file", "New .ent File", eScriptParam_String, "wood_box01.ent"),
+				MakeParam("full_save", "Full Game Save", eScriptParam_Bool, "false")
+			}));
+
+		v.push_back(MakeActionDef("PlaceEntityAtEntity", "Teleport / Place Entity at Entity",
+			"Moves an entity to the position (and optional rotation) of another entity or area.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("entity", "Entity to Move", eScriptParam_MapEntity, "entity_1"),
+				MakeParam("target", "Target Entity / Area", eScriptParam_MapAny, "ScriptArea_1"),
+				MakeParam("target_body", "Target Body (opt.)", eScriptParam_String, ""),
+				MakeParam("use_rot", "Match Rotation", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("GiveItem", "Give Custom Inventory Item",
+			"Gives a custom item with explicit Type, SubType, Image, and Amount (GiveItem).",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("name", "Internal Name", eScriptParam_String, "item_1"),
+				MakeParam("type", "Item Type", eScriptParam_Enum, "Puzzle", "Puzzle|Lantern|Tinderbox|LampOil|Health|Sanity|Coins"),
+				MakeParam("sub_type", "SubType (.lang)", eScriptParam_String, "MyItem"),
+				MakeParam("image", "Icon (.tga)", eScriptParam_String, "item_icon.tga"),
+				MakeParam("amount", "Amount", eScriptParam_Float, "1.0")
+			}));
+
+		v.push_back(MakeActionDef("SetSwingDoorClosed", "Set SwingDoor Closed / Open",
+			"Instantly snaps a SwingDoor closed or open with optional effects.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("door", "SwingDoor", eScriptParam_MapEntity, "mansion_door_1"),
+				MakeParam("closed", "Closed", eScriptParam_Bool, "true"),
+				MakeParam("effects", "Play Effects", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetSwingDoorDisableAutoClose", "SwingDoor Disable AutoClose",
+			"Prevents or allows a SwingDoor to automatically swing shut when near closed.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("door", "SwingDoor", eScriptParam_MapEntity, "mansion_door_1"),
+				MakeParam("disable", "Disable AutoClose", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetLevelDoorLockedSound", "Set LevelDoor Locked Sound",
+			"Overrides the sound played when the player tries a locked LevelDoor.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("door", "LevelDoor", eScriptParam_MapEntity, "level_door_1"),
+				MakeParam("sound", "Sound File (.snt)", eScriptParam_String, "door_level_wood_locked.snt")
+			}));
+
+		v.push_back(MakeActionDef("SetLevelDoorLockedText", "Set LevelDoor Locked Text",
+			"Sets the .lang message shown when the player tries a locked LevelDoor.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("door", "LevelDoor", eScriptParam_MapEntity, "level_door_1"),
+				MakeParam("category", "Lang Category", eScriptParam_LangCategory, "Messages"),
+				MakeParam("entry", "Lang Entry", eScriptParam_LangEntry, "DoorLocked")
+			}));
+
+		v.push_back(MakeActionDef("SetPropActiveAndFade", "Fade Prop Active / Inactive",
+			"Smoothly fades a prop in or out over time (SetPropActiveAndFade).",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "prop_1"),
+				MakeParam("active", "Active", eScriptParam_Bool, "true"),
+				MakeParam("time", "Fade Time (sec)", eScriptParam_Float, "1.5")
+			}));
+
+		v.push_back(MakeActionDef("SetPropEffectActive", "Set Prop Effect Active",
+			"Enables or disables a prop's attached lights, particles, and sounds.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "prop_1"),
+				MakeParam("active", "Effect Active", eScriptParam_Bool, "true"),
+				MakeParam("fade_snd", "Fade & Play Sounds", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetPropStaticPhysics", "Set Prop Static Physics",
+			"Freezes a prop in place (static) or restores dynamic physics.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "prop_1"),
+				MakeParam("static", "Static Physics", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("RotatePropToSpeed", "Rotate Prop to Speed",
+			"Continuously spins a prop around an axis (great for fans, gears, valves).",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "gear_1"),
+				MakeParam("acc", "Acceleration", eScriptParam_Float, "2.0"),
+				MakeParam("goal_speed", "Goal Speed", eScriptParam_Float, "3.0"),
+				MakeParam("ax", "Axis X", eScriptParam_Float, "0.0"),
+				MakeParam("ay", "Axis Y", eScriptParam_Float, "1.0"),
+				MakeParam("az", "Axis Z", eScriptParam_Float, "0.0"),
+				MakeParam("reset_spd", "Reset Speed", eScriptParam_Bool, "false"),
+				MakeParam("offset_area", "Pivot Area (opt.)", eScriptParam_MapArea, "")
+			}));
+
+		v.push_back(MakeActionDef("StopPropMovement", "Stop Prop Movement",
+			"Immediately stops any RotatePropToSpeed or scripted movement on a prop.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "gear_1")
+			}));
+
+		v.push_back(MakeActionDef("AddPropHealth", "Add Prop Health",
+			"Adds or subtracts health on a breakable prop.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "wooden_boards_1"),
+				MakeParam("health", "Delta Health", eScriptParam_Float, "-50.0")
+			}));
+
+		v.push_back(MakeActionDef("ResetProp", "Reset Prop to Start",
+			"Resets a prop back to its original map position, rotation, and state.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "prop_1")
+			}));
+
+		v.push_back(MakeActionDef("PlayPropAnimation", "Play Prop Animation",
+			"Plays a named mesh animation on an animated prop entity.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "prop_1"),
+				MakeParam("anim", "Animation Name", eScriptParam_String, "Idle"),
+				MakeParam("fade", "Fade Time (sec)", eScriptParam_Float, "0.25"),
+				MakeParam("loop", "Loop", eScriptParam_Bool, "false"),
+				MakeParam("callback", "Callback (opt.)", eScriptParam_String, "")
+			}));
+
+		v.push_back(MakeActionDef("SetMoveObjectStateExt", "Move Object (Extended Speed)",
+			"Moves a MoveObject to target state with custom acceleration, max speed, and slowdown.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("entity", "MoveObject", eScriptParam_MapEntity, "shelf_secret_door_1"),
+				MakeParam("state", "Target State (0-1)", eScriptParam_Float, "1.0"),
+				MakeParam("acc", "Acceleration", eScriptParam_Float, "2.0"),
+				MakeParam("max_spd", "Max Speed", eScriptParam_Float, "2.0"),
+				MakeParam("slow_dist", "Slowdown Dist", eScriptParam_Float, "0.2"),
+				MakeParam("reset_spd", "Reset Speed", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("AddBodyForce", "Add Body Force",
+			"Applies a continuous physics force directly to a named physics body.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("body", "Body Name", eScriptParam_MapEntity, "entity_1_Body_1"),
+				MakeParam("x", "Force X", eScriptParam_Float, "0.0"),
+				MakeParam("y", "Force Y", eScriptParam_Float, "0.0"),
+				MakeParam("z", "Force Z", eScriptParam_Float, "500.0"),
+				MakeParam("coord", "Space", eScriptParam_Enum, "world", "world|local")
+			}));
+
+		v.push_back(MakeActionDef("AddBodyImpulse", "Add Body Impulse",
+			"Applies an instant physics impulse directly to a named physics body.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("body", "Body Name", eScriptParam_MapEntity, "entity_1_Body_1"),
+				MakeParam("x", "Impulse X", eScriptParam_Float, "0.0"),
+				MakeParam("y", "Impulse Y", eScriptParam_Float, "2.0"),
+				MakeParam("z", "Impulse Z", eScriptParam_Float, "4.0"),
+				MakeParam("coord", "Space", eScriptParam_Enum, "world", "world|local")
+			}));
+
+		v.push_back(MakeActionDef("BreakJoint", "Break Joint",
+			"Breaks a named physics joint immediately (BreakJoint).",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("joint", "Joint Name", eScriptParam_String, "JointHinge_1")
+			}));
+
+		v.push_back(MakeActionDef("SetBodyMass", "Set Body Mass",
+			"Changes the physics mass of a named body (0 = static).",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("body", "Body Name", eScriptParam_MapEntity, "entity_1_Body_1"),
+				MakeParam("mass", "Mass (0=static)", eScriptParam_Float, "5.0")
+			}));
+
+		v.push_back(MakeActionDef("AttachPropToProp", "Attach Prop to Prop",
+			"Attaches an .ent prop onto a parent prop with local position and rotation offset.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Parent Prop", eScriptParam_MapEntity, "prop_1"),
+				MakeParam("attach_name", "Attached Name", eScriptParam_String, "attached_1"),
+				MakeParam("attach_file", "Attached .ent", eScriptParam_String, "torch_static01.ent"),
+				MakeParam("px", "Pos X", eScriptParam_Float, "0.0"),
+				MakeParam("py", "Pos Y", eScriptParam_Float, "0.0"),
+				MakeParam("pz", "Pos Z", eScriptParam_Float, "0.0"),
+				MakeParam("rx", "Rot X", eScriptParam_Float, "0.0"),
+				MakeParam("ry", "Rot Y", eScriptParam_Float, "0.0"),
+				MakeParam("rz", "Rot Z", eScriptParam_Float, "0.0")
+			}));
+
+		v.push_back(MakeActionDef("AddAttachedPropToProp", "Add Attached Prop (Multi)",
+			"Adds an additional attached prop onto a parent prop without replacing previous attachments.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Parent Prop", eScriptParam_MapEntity, "prop_1"),
+				MakeParam("attach_name", "Attached Name", eScriptParam_String, "attached_1"),
+				MakeParam("attach_file", "Attached .ent", eScriptParam_String, "torch_static01.ent"),
+				MakeParam("px", "Pos X", eScriptParam_Float, "0.0"),
+				MakeParam("py", "Pos Y", eScriptParam_Float, "0.0"),
+				MakeParam("pz", "Pos Z", eScriptParam_Float, "0.0"),
+				MakeParam("rx", "Rot X", eScriptParam_Float, "0.0"),
+				MakeParam("ry", "Rot Y", eScriptParam_Float, "0.0"),
+				MakeParam("rz", "Rot Z", eScriptParam_Float, "0.0")
+			}));
+
+		v.push_back(MakeActionDef("RemoveAttachedPropFromProp", "Remove Attached Prop",
+			"Detaches and removes a previously attached prop from its parent.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Parent Prop", eScriptParam_MapEntity, "prop_1"),
+				MakeParam("attach_name", "Attached Name", eScriptParam_String, "attached_1")
+			}));
+
+		v.push_back(MakeActionDef("SetPropObjectStuckState", "Set Prop Stuck State",
+			"Sticks a hinged/sliding prop at min (-1), free (0), or max (+1).",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "prop_1"),
+				MakeParam("state", "Stuck State", eScriptParam_Enum, "0", "-1 (Min)|0 (Free)|1 (Max)")
+			}));
+
+		v.push_back(MakeActionDef("SetWheelAngle", "Set Wheel Angle",
+			"Rotates a Wheel entity to a specific angle in degrees.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("wheel", "Wheel Entity", eScriptParam_MapEntity, "valve_1"),
+				MakeParam("angle", "Angle (deg)", eScriptParam_Float, "90.0"),
+				MakeParam("auto_move", "Auto Move", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetWheelStuckState", "Set Wheel Stuck State",
+			"Locks a Wheel entity at min (-1), free (0), or max (+1).",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("wheel", "Wheel Entity", eScriptParam_MapEntity, "valve_1"),
+				MakeParam("state", "Stuck State", eScriptParam_Enum, "0", "-1 (Min)|0 (Free)|1 (Max)"),
+				MakeParam("effects", "Play Effects", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetWheelInteractionDisablesStuck", "Wheel Interact Unsticks",
+			"Allows player interaction to release a wheel's stuck state.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("wheel", "Wheel Entity", eScriptParam_MapEntity, "valve_1"),
+				MakeParam("enable", "Enable", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetLeverStuckState", "Set Lever Stuck State",
+			"Locks a Lever entity at min (-1), free (0), or max (+1).",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("lever", "Lever Entity", eScriptParam_MapEntity, "lever_1"),
+				MakeParam("state", "Stuck State", eScriptParam_Enum, "1", "-1 (Min)|0 (Free)|1 (Max)"),
+				MakeParam("effects", "Play Effects", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetLeverInteractionDisablesStuck", "Lever Interact Unsticks",
+			"Allows player interaction to release a lever's stuck state.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("lever", "Lever Entity", eScriptParam_MapEntity, "lever_1"),
+				MakeParam("enable", "Enable", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetMultiSliderStuckState", "Set MultiSlider Stuck State",
+			"Locks a MultiSlider entity to a specific state (-1 = free).",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("slider", "MultiSlider", eScriptParam_MapEntity, "multislider_1"),
+				MakeParam("state", "Stuck State", eScriptParam_Int, "0"),
+				MakeParam("effects", "Play Effects", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetButtonSwitchedOn", "Set Button Switched On",
+			"Switches a ButtonSimple entity on or off with optional effects.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("button", "Button Entity", eScriptParam_MapEntity, "button_1"),
+				MakeParam("on", "Switched On", eScriptParam_Bool, "true"),
+				MakeParam("effects", "Play Effects", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetAllowStickyAreaAttachment", "Allow StickyArea Attach",
+			"Globally enables or disables props attaching to StickyAreas.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("allow", "Allow Attachment", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("AttachPropToStickyArea", "Attach Prop to StickyArea",
+			"Programmatically snaps a prop into a StickyArea.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("area", "StickyArea", eScriptParam_MapArea, "StickyArea_1"),
+				MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "prop_1")
+			}));
+
+		v.push_back(MakeActionDef("AttachBodyToStickyArea", "Attach Body to StickyArea",
+			"Programmatically snaps a physics body into a StickyArea.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("area", "StickyArea", eScriptParam_MapArea, "StickyArea_1"),
+				MakeParam("body", "Body Name", eScriptParam_MapEntity, "entity_1_Body_1")
+			}));
+
+		v.push_back(MakeActionDef("DetachFromStickyArea", "Detach From StickyArea",
+			"Detaches whatever prop or body is currently attached to a StickyArea.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("area", "StickyArea", eScriptParam_MapArea, "StickyArea_1")
+			}));
+
+		v.push_back(MakeActionDef("ConnectEntities", "Connect Two Entities",
+			"Connects a main entity (e.g. Lever/Button) to drive another entity dynamically.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("name", "Connection Name", eScriptParam_String, "conn_1"),
+				MakeParam("main", "Driver Entity", eScriptParam_MapEntity, "lever_1"),
+				MakeParam("target", "Driven Entity", eScriptParam_MapEntity, "door_1"),
+				MakeParam("invert", "Invert State", eScriptParam_Bool, "false"),
+				MakeParam("states", "States Used (0=All)", eScriptParam_Int, "0"),
+				MakeParam("callback", "Callback (opt.)", eScriptParam_String, "")
+			}));
+
+		v.push_back(MakeActionDef("InteractConnectPropWithMoveObject", "Connect Prop to MoveObject",
+			"Links a wheel or lever directly to smoothly drive a MoveObject.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("name", "Connection Name", eScriptParam_String, "conn_move_1"),
+				MakeParam("prop", "Wheel / Lever", eScriptParam_MapEntity, "valve_1"),
+				MakeParam("move_obj", "MoveObject", eScriptParam_MapEntity, "gate_1"),
+				MakeParam("interact_only", "Interact Only", eScriptParam_Bool, "true"),
+				MakeParam("invert", "Invert", eScriptParam_Bool, "false"),
+				MakeParam("states", "States Used (0=All)", eScriptParam_Int, "0")
+			}));
+
+		v.push_back(MakeActionDef("InteractConnectPropWithRope", "Connect Lever/Wheel to Rope",
+			"Links a wheel or lever to reel a dynamic rope in and out.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("name", "Connection Name", eScriptParam_String, "conn_rope_1"),
+				MakeParam("lever", "Wheel / Lever", eScriptParam_MapEntity, "valve_1"),
+				MakeParam("rope", "Rope Name", eScriptParam_MapEntity, "RopeArea_1"),
+				MakeParam("interact_only", "Interact Only", eScriptParam_Bool, "true"),
+				MakeParam("speed_mul", "Speed Mul", eScriptParam_Float, "1.0"),
+				MakeParam("min_spd", "Min Speed", eScriptParam_Float, "0.5"),
+				MakeParam("max_spd", "Max Speed", eScriptParam_Float, "3.0"),
+				MakeParam("invert", "Invert", eScriptParam_Bool, "false"),
+				MakeParam("states", "States Used", eScriptParam_Int, "0")
+			}));
+
+		v.push_back(MakeActionDef("RemoveEntityCollideCallback", "Remove Collide Callback",
+			"Removes a previously registered AddEntityCollideCallback between two entities.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("parent", "Parent (or Player)", eScriptParam_MapAny, "Player"),
+				MakeParam("child", "Child / Area", eScriptParam_MapAny, "ScriptArea_1")
+			}));
+
+		v.push_back(MakeActionDef("RemoveUseItemCallback", "Remove Use Item Callback",
+			"Removes a named AddUseItemCallback.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("name", "Callback Name", eScriptParam_String, "use_key_1")
+			}));
+
+		v.push_back(MakeActionDef("RemoveCombineCallback", "Remove Combine Callback",
+			"Removes a named AddCombineCallback.",
+			eScriptNodeCat_DoorsEntities,
+			{
+				MakeParam("name", "Callback Name", eScriptParam_String, "combine_1")
 			}));
 
 		// ================================================================
@@ -363,7 +1086,7 @@ namespace
 
 		v.push_back(MakeActionDef("GiveSanityDamage", "Give Sanity Damage",
 			"Reduces player sanity and optionally plays the visual distortion effect.",
-			eScriptNodeCat_AudioAtmosphere,
+			eScriptNodeCat_Player,
 			{
 				MakeParam("amount", "Damage Amount", eScriptParam_Float, "15.0"),
 				MakeParam("use_effect", "Visual Effect", eScriptParam_Bool, "true")
@@ -371,14 +1094,14 @@ namespace
 
 		v.push_back(MakeActionDef("GiveSanityBoost", "Give Sanity Boost",
 			"Restores sanity to the player (Small or Full boost).",
-			eScriptNodeCat_AudioAtmosphere,
+			eScriptNodeCat_Player,
 			{
 				MakeParam("size", "Boost Size", eScriptParam_Enum, "Small", "Small|Full")
 			}));
 
 		v.push_back(MakeActionDef("StartPlayerLookAt", "Force Player Look At",
 			"Smoothly turns the player camera to look at a target entity or area.",
-			eScriptNodeCat_AudioAtmosphere,
+			eScriptNodeCat_Player,
 			{
 				MakeParam("target", "Look Target", eScriptParam_MapAny, "ScriptArea_Look_1"),
 				MakeParam("speed_mul", "Speed Multiplier", eScriptParam_Float, "3.0"),
@@ -387,7 +1110,7 @@ namespace
 
 		v.push_back(MakeActionDef("StopPlayerLookAt", "Stop Player Look At",
 			"Releases forced camera look and returns control to the player.",
-			eScriptNodeCat_AudioAtmosphere,
+			eScriptNodeCat_Player,
 			{}));
 
 		v.push_back(MakeActionDef("StartScreenShake", "Start Screen Shake",
@@ -429,6 +1152,207 @@ namespace
 				MakeParam("sound_file", "Scare Sound (.snt)", eScriptParam_String, "react_scare.snt"),
 				MakeParam("sanity_dmg", "Sanity Damage", eScriptParam_Float, "15.0"),
 				MakeParam("shake_amt", "Shake Amount", eScriptParam_Float, "0.05")
+			}));
+
+		// Additional Audio, Particles, Lights, Fog, SkyBox, Voices & Insanity
+		v.push_back(MakeActionDef("FadeInSound", "Fade In Map Sound",
+			"Fades in a pre-placed map Sound entity over time.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("sound_name", "Map Sound Name", eScriptParam_MapSound, "Sound_1"),
+				MakeParam("fade_time", "Fade In (sec)", eScriptParam_Float, "2.0"),
+				MakeParam("play_start", "Play From Start", eScriptParam_Bool, "false")
+			}));
+
+		v.push_back(MakeActionDef("FadeGlobalSoundVolume", "Fade Global Sound Volume",
+			"Smoothly fades master sound volume across the entire game (1.0 = full).",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("volume", "Target Volume (0-1)", eScriptParam_Float, "0.3"),
+				MakeParam("time", "Fade Time (sec)", eScriptParam_Float, "1.5")
+			}));
+
+		v.push_back(MakeActionDef("FadeGlobalSoundSpeed", "Fade Global Sound Pitch/Speed",
+			"Smoothly shifts global audio playback speed/pitch (1.0 = normal, 0.5 = slow-mo).",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("speed", "Target Speed", eScriptParam_Float, "0.65"),
+				MakeParam("time", "Fade Time (sec)", eScriptParam_Float, "1.5")
+			}));
+
+		v.push_back(MakeActionDef("PreloadSound", "Preload Sound (.snt)",
+			"Preloads a .snt sound in OnStart to prevent first-play stutter.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("sound_file", "Sound File (.snt)", eScriptParam_String, "react_scare.snt")
+			}));
+
+		v.push_back(MakeActionDef("PreloadParticleSystem", "Preload Particle (.ps)",
+			"Preloads a .ps particle system in OnStart to prevent first-spawn stutter.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("ps_file", "Particle File (.ps)", eScriptParam_String, "ps_dust_falling.ps")
+			}));
+
+		v.push_back(MakeActionDef("DestroyParticleSystem", "Destroy Particle System",
+			"Stops and removes a named spawned particle system.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("ps_name", "Particle ID", eScriptParam_String, "ps_effect_1")
+			}));
+
+		v.push_back(MakeActionDef("CreateParticleSystemAtEntityExt", "Spawn Particle (Extended)",
+			"Spawns a .ps particle system with custom RGBA tint and distance fade.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("ps_name", "Particle ID", eScriptParam_String, "ps_ext_1"),
+				MakeParam("ps_file", "Particle File (.ps)", eScriptParam_String, "ps_dust_falling.ps"),
+				MakeParam("entity", "At Entity / Area", eScriptParam_MapAny, "ScriptArea_1"),
+				MakeParam("save_ps", "Save State", eScriptParam_Bool, "false"),
+				MakeParam("r", "Red (0-1)", eScriptParam_Float, "1.0"),
+				MakeParam("g", "Green (0-1)", eScriptParam_Float, "1.0"),
+				MakeParam("b", "Blue (0-1)", eScriptParam_Float, "1.0"),
+				MakeParam("a", "Alpha (0-1)", eScriptParam_Float, "1.0"),
+				MakeParam("fade_dist", "Fade At Distance", eScriptParam_Bool, "false"),
+				MakeParam("min_end", "Min Fade End", eScriptParam_Float, "1.0"),
+				MakeParam("min_start", "Min Fade Start", eScriptParam_Float, "2.0"),
+				MakeParam("max_start", "Max Fade Start", eScriptParam_Float, "20.0"),
+				MakeParam("max_end", "Max Fade End", eScriptParam_Float, "25.0")
+			}));
+
+		v.push_back(MakeActionDef("SetLightFlickerActive", "Set Light Flicker Active",
+			"Enables or disables flickering on a PointLight or SpotLight.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("light", "Light Name", eScriptParam_MapLight, "PointLight_1"),
+				MakeParam("active", "Flicker Active", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("FadeSepiaColorTo", "Fade Sepia Color",
+			"Fades the flashback/sepia color filter (0.0 = off, 1.0 = full sepia).",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("amount", "Sepia (0-1)", eScriptParam_Float, "0.8"),
+				MakeParam("speed", "Fade Speed", eScriptParam_Float, "1.0")
+			}));
+
+		v.push_back(MakeActionDef("FadeRadialBlurTo", "Fade Radial Blur",
+			"Fades radial blur intensity (0.0 = off, 0.1 = strong).",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("size", "Blur Size (0-0.2)", eScriptParam_Float, "0.08"),
+				MakeParam("speed", "Fade Speed", eScriptParam_Float, "1.0")
+			}));
+
+		v.push_back(MakeActionDef("SetRadialBlurStartDist", "Set Radial Blur Start Dist",
+			"Sets how close to the center radial blur starts (0.0 - 1.0).",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("dist", "Start Dist (0-1)", eScriptParam_Float, "0.3")
+			}));
+
+		v.push_back(MakeActionDef("SetInDarknessEffectsActive", "Enable Darkness Effects",
+			"Toggles Amnesia's blue night-vision/darkness screen adaptation.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("active", "Darkness FX Active", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetFogActive", "Set Map Fog Active",
+			"Turns global map fog on or off.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("active", "Fog Active", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetFogColor", "Set Map Fog Color",
+			"Changes the global map fog RGBA color.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("r", "Red (0-1)", eScriptParam_Float, "0.08"),
+				MakeParam("g", "Green (0-1)", eScriptParam_Float, "0.10"),
+				MakeParam("b", "Blue (0-1)", eScriptParam_Float, "0.14"),
+				MakeParam("a", "Alpha (0-1)", eScriptParam_Float, "1.0")
+			}));
+
+		v.push_back(MakeActionDef("SetFogProperties", "Set Map Fog Properties",
+			"Sets global fog start distance, end distance, falloff exponent, and culling.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("start", "Start Dist", eScriptParam_Float, "2.0"),
+				MakeParam("end", "End Dist", eScriptParam_Float, "24.0"),
+				MakeParam("falloff", "Falloff Exp", eScriptParam_Float, "1.0"),
+				MakeParam("culling", "Enable Culling", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetSkyBoxActive", "Set SkyBox Active",
+			"Enables or disables the map skybox.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("active", "SkyBox Active", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetSkyBoxTexture", "Set SkyBox Texture",
+			"Sets the cubemap .dds texture used by the map skybox.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("tex", "Texture (.dds)", eScriptParam_String, "skybox_night.dds")
+			}));
+
+		v.push_back(MakeActionDef("SetSkyBoxColor", "Set SkyBox Color",
+			"Tints the map skybox RGBA color.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("r", "Red (0-1)", eScriptParam_Float, "1.0"),
+				MakeParam("g", "Green (0-1)", eScriptParam_Float, "1.0"),
+				MakeParam("b", "Blue (0-1)", eScriptParam_Float, "1.0"),
+				MakeParam("a", "Alpha (0-1)", eScriptParam_Float, "1.0")
+			}));
+
+		v.push_back(MakeActionDef("AddEffectVoice", "Play Voice Line & Subtitle",
+			"Queues a spoken .ogg voice line with localized .lang subtitle (AddEffectVoice).",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("voice_file", "Voice (.ogg)", eScriptParam_String, "voice_01.ogg"),
+				MakeParam("effect_file", "Effect (.ogg opt.)", eScriptParam_String, ""),
+				MakeParam("cat", "Lang Category", eScriptParam_LangCategory, "Voice"),
+				MakeParam("entry", "Lang Entry", eScriptParam_LangEntry, "Line_01"),
+				MakeParam("use_pos", "3D Positioned", eScriptParam_Bool, "false"),
+				MakeParam("pos_ent", "At Entity (opt.)", eScriptParam_MapAny, ""),
+				MakeParam("min_dist", "Min Dist", eScriptParam_Float, "0.0"),
+				MakeParam("max_dist", "Max Dist", eScriptParam_Float, "20.0")
+			}));
+
+		v.push_back(MakeActionDef("StopAllEffectVoices", "Stop All Effect Voices",
+			"Fades out and clears all queued AddEffectVoice dialogue lines.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("fade_out", "Fade Out (sec)", eScriptParam_Float, "0.5")
+			}));
+
+		v.push_back(MakeActionDef("StartInsanityEvent", "Start Insanity Event",
+			"Triggers a named insanity event from insanity_events.cfg.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("event_name", "Insanity Event Name", eScriptParam_String, "Bugs_Swarm")
+			}));
+
+		v.push_back(MakeActionDef("StartRandomInsanityEvent", "Start Random Insanity Event",
+			"Triggers a random enabled insanity event.",
+			eScriptNodeCat_AudioAtmosphere,
+			{}));
+
+		v.push_back(MakeActionDef("StopCurrentInsanityEvent", "Stop Current Insanity Event",
+			"Immediately stops whichever insanity event is currently active.",
+			eScriptNodeCat_AudioAtmosphere,
+			{}));
+
+		v.push_back(MakeActionDef("SetInsanitySetEnabled", "Enable Insanity Event Set",
+			"Enables or disables a named group of insanity events.",
+			eScriptNodeCat_AudioAtmosphere,
+			{
+				MakeParam("set_name", "Set Name", eScriptParam_String, "Ch01"),
+				MakeParam("enabled", "Enabled", eScriptParam_Bool, "true")
 			}));
 
 		// ================================================================
@@ -499,6 +1423,140 @@ namespace
 			{
 				MakeParam("text", "Message Text", eScriptParam_String, "Event triggered!"),
 				MakeParam("check_dups", "Ignore Duplicates", eScriptParam_Bool, "false")
+			}));
+
+		// Saves, Checkpoints, Load Screens, Credits, Hints & Logs
+		v.push_back(MakeActionDef("AutoSave", "AutoSave Game",
+			"Triggers an automatic game checkpoint save (AutoSave).",
+			eScriptNodeCat_MessagesQuests,
+			{}));
+
+		{
+			std::vector<tString> vPins;
+			vPins.push_back("Next");
+			vPins.push_back("On Respawn");
+			v.push_back(MakeActionDef("CheckPoint", "Set CheckPoint (w/ Respawn)",
+				"Sets a player respawn CheckPoint with Death Hint and optional 'On Respawn' action chain!",
+				eScriptNodeCat_MessagesQuests,
+				{
+					MakeParam("name", "CheckPoint ID", eScriptParam_String, "CP_1"),
+					MakeParam("start_pos", "PlayerStartArea", eScriptParam_MapArea, "PlayerStartArea_1"),
+					MakeParam("death_cat", "DeathHint Cat", eScriptParam_LangCategory, "DeathHints"),
+					MakeParam("death_entry", "DeathHint Entry", eScriptParam_LangEntry, "Death_1")
+				},
+				vPins));
+		}
+
+		v.push_back(MakeActionDef("SetupLoadScreen", "Setup Loading Screen",
+			"Configures the text and image shown on the next map transition loading screen.",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("cat", "Lang Category", eScriptParam_LangCategory, "LoadingText"),
+				MakeParam("entry", "Lang Entry", eScriptParam_LangEntry, "Load_01"),
+				MakeParam("rand_num", "Random Variants (0=None)", eScriptParam_Int, "0"),
+				MakeParam("image", "BG Image (.jpg/.tga)", eScriptParam_String, "")
+			}));
+
+		v.push_back(MakeActionDef("SetMapDisplayNameEntry", "Set Map Display Name",
+			"Sets the localized map name shown on save games (Levels category in .lang).",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("entry", "Levels Lang Entry", eScriptParam_LangEntry, "Level_01")
+			}));
+
+		v.push_back(MakeActionDef("ClearSavedMaps", "Clear Saved Maps",
+			"Clears previously cached map states from the save file.",
+			eScriptNodeCat_MessagesQuests,
+			{}));
+
+		v.push_back(MakeActionDef("CreateDataCache", "Create Data Cache",
+			"Keeps current level textures/models cached across the next map load.",
+			eScriptNodeCat_MessagesQuests,
+			{}));
+
+		v.push_back(MakeActionDef("DestroyDataCache", "Destroy Data Cache",
+			"Releases any cached data from CreateDataCache.",
+			eScriptNodeCat_MessagesQuests,
+			{}));
+
+		v.push_back(MakeActionDef("StartCredits", "Start End Credits",
+			"Ends the story and rolls the credits with music and localized .lang text.",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("music", "Credits Music (.ogg)", eScriptParam_String, "ending_alexander.ogg"),
+				MakeParam("loop", "Loop Music", eScriptParam_Bool, "false"),
+				MakeParam("cat", "Lang Category", eScriptParam_LangCategory, "Ending"),
+				MakeParam("entry", "Lang Entry", eScriptParam_LangEntry, "MainCredits"),
+				MakeParam("end_num", "Ending Number", eScriptParam_Int, "0")
+			}));
+
+		v.push_back(MakeActionDef("AddKeyPart", "Add Key Part (Completion)",
+			"Adds a completion key part (used for Amnesia endings/achievements).",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("part", "Key Part ID", eScriptParam_Int, "1")
+			}));
+
+		v.push_back(MakeActionDef("StartDemoEnd", "Start Demo End Screen",
+			"Triggers Amnesia's demo ending screen.",
+			eScriptNodeCat_MessagesQuests,
+			{}));
+
+		v.push_back(MakeActionDef("UnlockAchievement", "Unlock Achievement",
+			"Unlocks a named Steam/game achievement.",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("name", "Achievement Name", eScriptParam_String, "Alchemist")
+			}));
+
+		v.push_back(MakeActionDef("ReturnOpenJournal", "Return / Open Journal",
+			"Controls whether picking up a diary automatically opens the Journal.",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("open", "Open Journal", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetNumberOfQuestsInMap", "Set Quests Count in Map",
+			"Sets the total number of quests in this map for completion tracking.",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("count", "Quest Count", eScriptParam_Int, "1")
+			}));
+
+		v.push_back(MakeActionDef("RemoveHint", "Remove Hint",
+			"Removes a previously added hint from the hint system.",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("name", "Hint ID", eScriptParam_String, "Hint_1")
+			}));
+
+		v.push_back(MakeActionDef("BlockHint", "Block Hint",
+			"Prevents a specific hint ID from ever showing.",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("name", "Hint ID", eScriptParam_String, "SanityHit")
+			}));
+
+		v.push_back(MakeActionDef("UnBlockHint", "Unblock Hint",
+			"Re-enables a previously blocked hint ID.",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("name", "Hint ID", eScriptParam_String, "SanityHit")
+			}));
+
+		v.push_back(MakeActionDef("Print", "Print to hpl.log",
+			"Writes a string directly to hpl.log.",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("text", "Log Text", eScriptParam_String, "Debug log line")
+			}));
+
+		v.push_back(MakeActionDef("ProgLog", "ProgLog Message",
+			"Writes a categorized message to the progress log (Low, Medium, High).",
+			eScriptNodeCat_MessagesQuests,
+			{
+				MakeParam("level", "Level", eScriptParam_Enum, "Medium", "Low|Medium|High"),
+				MakeParam("msg", "Message", eScriptParam_String, "Milestone reached")
 			}));
 
 		// ================================================================
@@ -585,6 +1643,264 @@ namespace
 				MakeParam("seconds", "Seconds", eScriptParam_Float, "2.0"),
 				MakeParam("func_name", "Callback Name", eScriptParam_String, "OnMyTimer")
 			}));
+
+		v.push_back(MakeActionDef("RemoveTimer", "Remove / Stop Timer",
+			"Cancels an active AddTimer by name (RemoveTimer).",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("timer_name", "Timer Name", eScriptParam_String, "timer_1")
+			}));
+
+		// Local & Global Variables (Float / String / Int)
+		v.push_back(MakeActionDef("SetLocalVarFloat", "Set Local Variable (Float)",
+			"Stores a float value in a map-local variable.",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Variable Name", eScriptParam_String, "MyFloat"),
+				MakeParam("value", "Float Value", eScriptParam_Float, "1.0")
+			}));
+
+		v.push_back(MakeActionDef("AddLocalVarFloat", "Add to Local Variable (Float)",
+			"Adds a float amount to a map-local variable.",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Variable Name", eScriptParam_String, "MyFloat"),
+				MakeParam("amount", "Add Amount", eScriptParam_Float, "0.5")
+			}));
+
+		v.push_back(MakeActionDef("SetLocalVarString", "Set Local Variable (String)",
+			"Stores a string value in a map-local variable.",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Variable Name", eScriptParam_String, "MyText"),
+				MakeParam("value", "String Value", eScriptParam_String, "ready")
+			}));
+
+		v.push_back(MakeActionDef("AddLocalVarString", "Append Local String Var",
+			"Appends text to a map-local string variable.",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Variable Name", eScriptParam_String, "MyText"),
+				MakeParam("value", "Append Text", eScriptParam_String, "_done")
+			}));
+
+		v.push_back(MakeActionDef("SetGlobalVarInt", "Set Global Variable (Int)",
+			"Stores an integer variable that persists across ALL maps!",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Global Var Name", eScriptParam_String, "StoryStage"),
+				MakeParam("value", "Int Value", eScriptParam_Int, "1")
+			}));
+
+		v.push_back(MakeActionDef("AddGlobalVarInt", "Add Global Variable (Int)",
+			"Adds an integer amount to a cross-map global variable.",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Global Var Name", eScriptParam_String, "StoryStage"),
+				MakeParam("amount", "Add Amount", eScriptParam_Int, "1")
+			}));
+
+		v.push_back(MakeActionDef("SetGlobalVarFloat", "Set Global Variable (Float)",
+			"Stores a float variable that persists across ALL maps.",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Global Var Name", eScriptParam_String, "GlobalTimer"),
+				MakeParam("value", "Float Value", eScriptParam_Float, "1.0")
+			}));
+
+		v.push_back(MakeActionDef("AddGlobalVarFloat", "Add Global Variable (Float)",
+			"Adds a float amount to a cross-map global variable.",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Global Var Name", eScriptParam_String, "GlobalTimer"),
+				MakeParam("amount", "Add Amount", eScriptParam_Float, "0.5")
+			}));
+
+		v.push_back(MakeActionDef("SetGlobalVarString", "Set Global Variable (String)",
+			"Stores a string variable that persists across ALL maps.",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Global Var Name", eScriptParam_String, "EndingChoice"),
+				MakeParam("value", "String Value", eScriptParam_String, "good")
+			}));
+
+		v.push_back(MakeActionDef("AddGlobalVarString", "Append Global String Var",
+			"Appends text to a cross-map global string variable.",
+			eScriptNodeCat_FlowLogic,
+			{
+				MakeParam("var_name", "Global Var Name", eScriptParam_String, "EndingChoice"),
+				MakeParam("value", "Append Text", eScriptParam_String, "_plus")
+			}));
+
+		// Full Conditional Branch (True/False) Nodes for ALL HPL2 Engine Queries!
+		{
+			std::vector<tString> vTF;
+			vTF.push_back("True");
+			vTF.push_back("False");
+
+			v.push_back(MakeActionDef("IfLocalVarFloat", "If Local Float Var",
+				"Branches based on GetLocalVarFloat.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("var_name", "Variable Name", eScriptParam_String, "MyFloat"),
+					MakeParam("op", "Operator", eScriptParam_Enum, ">=", "==|!=|<|>|<=|>="),
+					MakeParam("value", "Compare Value", eScriptParam_Float, "1.0")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfLocalVarString", "If Local String Var",
+				"Branches based on GetLocalVarString.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("var_name", "Variable Name", eScriptParam_String, "MyText"),
+					MakeParam("op", "Operator", eScriptParam_Enum, "==", "==|!="),
+					MakeParam("value", "Compare String", eScriptParam_String, "ready")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfGlobalVarInt", "If Global Int Var",
+				"Branches based on cross-map GetGlobalVarInt.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("var_name", "Global Var Name", eScriptParam_String, "StoryStage"),
+					MakeParam("op", "Operator", eScriptParam_Enum, "==", "==|!=|<|>|<=|>="),
+					MakeParam("value", "Compare Value", eScriptParam_Int, "1")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfGlobalVarFloat", "If Global Float Var",
+				"Branches based on cross-map GetGlobalVarFloat.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("var_name", "Global Var Name", eScriptParam_String, "GlobalTimer"),
+					MakeParam("op", "Operator", eScriptParam_Enum, ">=", "==|!=|<|>|<=|>="),
+					MakeParam("value", "Compare Value", eScriptParam_Float, "1.0")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfGlobalVarString", "If Global String Var",
+				"Branches based on cross-map GetGlobalVarString.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("var_name", "Global Var Name", eScriptParam_String, "EndingChoice"),
+					MakeParam("op", "Operator", eScriptParam_Enum, "==", "==|!="),
+					MakeParam("value", "Compare String", eScriptParam_String, "good")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfHasItem", "If Player Has Item",
+				"Checks HasItem(name) and branches True or False.",
+				eScriptNodeCat_FlowLogic,
+				{ MakeParam("item", "Item Name", eScriptParam_MapEntity, "key_1") }, vTF));
+
+			v.push_back(MakeActionDef("IfEntityExists", "If Entity Exists",
+				"Checks GetEntityExists(name) and branches True or False.",
+				eScriptNodeCat_FlowLogic,
+				{ MakeParam("entity", "Entity / Area", eScriptParam_MapAny, "entity_1") }, vTF));
+
+			v.push_back(MakeActionDef("IfEntitiesCollide", "If Entities Collide",
+				"Checks GetEntitiesCollide(A, B) right now and branches True or False.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("ent_a", "Entity A (or Player)", eScriptParam_MapAny, "Player"),
+					MakeParam("ent_b", "Entity / Area B", eScriptParam_MapAny, "ScriptArea_1")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfLanternActive", "If Lantern Is Lit",
+				"Checks GetLanternActive() and branches True or False.",
+				eScriptNodeCat_FlowLogic, {}, vTF));
+
+			v.push_back(MakeActionDef("IfPlayerHealth", "If Player Health",
+				"Compares GetPlayerHealth() against a value.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("op", "Operator", eScriptParam_Enum, "<=", "==|!=|<|>|<=|>="),
+					MakeParam("value", "Health (0-100)", eScriptParam_Float, "50.0")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfPlayerSanity", "If Player Sanity",
+				"Compares GetPlayerSanity() against a value.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("op", "Operator", eScriptParam_Enum, "<=", "==|!=|<|>|<=|>="),
+					MakeParam("value", "Sanity (0-100)", eScriptParam_Float, "50.0")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfPlayerLampOil", "If Lantern Oil",
+				"Compares GetPlayerLampOil() against a value.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("op", "Operator", eScriptParam_Enum, "<=", "==|!=|<|>|<=|>="),
+					MakeParam("value", "Oil (0-100)", eScriptParam_Float, "25.0")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfSwingDoorLocked", "If SwingDoor Is Locked",
+				"Checks GetSwingDoorLocked(door) and branches True or False.",
+				eScriptNodeCat_FlowLogic,
+				{ MakeParam("door", "SwingDoor", eScriptParam_MapEntity, "mansion_door_1") }, vTF));
+
+			v.push_back(MakeActionDef("IfSwingDoorClosed", "If SwingDoor Is Closed",
+				"Checks GetSwingDoorClosed(door) and branches True or False.",
+				eScriptNodeCat_FlowLogic,
+				{ MakeParam("door", "SwingDoor", eScriptParam_MapEntity, "mansion_door_1") }, vTF));
+
+			v.push_back(MakeActionDef("IfSwingDoorState", "If SwingDoor State",
+				"Checks GetSwingDoorState(door) (-1=closed, 0=middle, 1=open).",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("door", "SwingDoor", eScriptParam_MapEntity, "mansion_door_1"),
+					MakeParam("op", "Operator", eScriptParam_Enum, "==", "==|!=|<|>|<=|>="),
+					MakeParam("state", "State (-1/0/1)", eScriptParam_Int, "1")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfLeverState", "If Lever State",
+				"Checks GetLeverState(lever) (-1=min, 0=middle, 1=max).",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("lever", "Lever Entity", eScriptParam_MapEntity, "lever_1"),
+					MakeParam("op", "Operator", eScriptParam_Enum, "==", "==|!=|<|>|<=|>="),
+					MakeParam("state", "State (-1/0/1)", eScriptParam_Int, "1")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfQuestAdded", "If Quest Is Added",
+				"Checks QuestIsAdded(name) and branches True or False.",
+				eScriptNodeCat_FlowLogic,
+				{ MakeParam("quest", "Quest ID", eScriptParam_String, "Quest_Door") }, vTF));
+
+			v.push_back(MakeActionDef("IfQuestCompleted", "If Quest Is Completed",
+				"Checks QuestIsCompleted(name) and branches True or False.",
+				eScriptNodeCat_FlowLogic,
+				{ MakeParam("quest", "Quest ID", eScriptParam_String, "Quest_Door") }, vTF));
+
+			v.push_back(MakeActionDef("IfPropInteracted", "If Prop Interacted With",
+				"Checks GetPropIsInteractedWith(prop) right now.",
+				eScriptNodeCat_FlowLogic,
+				{ MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "prop_1") }, vTF));
+
+			v.push_back(MakeActionDef("IfPropHealth", "If Prop Health",
+				"Compares GetPropHealth(prop) against a threshold.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("prop", "Prop Entity", eScriptParam_MapEntity, "wooden_boards_1"),
+					MakeParam("op", "Operator", eScriptParam_Enum, "<=", "==|!=|<|>|<=|>="),
+					MakeParam("health", "Health", eScriptParam_Float, "50.0")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfEffectVoiceActive", "If Effect Voice Playing",
+				"Checks GetEffectVoiceActive() right now.",
+				eScriptNodeCat_FlowLogic, {}, vTF));
+
+			v.push_back(MakeActionDef("IfFlashbackActive", "If Flashback Is Active",
+				"Checks GetFlashbackIsActive() right now.",
+				eScriptNodeCat_FlowLogic, {}, vTF));
+
+			v.push_back(MakeActionDef("IfEnemyState", "If Enemy State Equals",
+				"Checks GetEnemyStateName(enemy) against Idle, Patrol, Investigate, Alert, Hunt, Search, etc.",
+				eScriptNodeCat_FlowLogic,
+				{
+					MakeParam("enemy", "Enemy Entity", eScriptParam_MapEntity, "servant_grunt_1"),
+					MakeParam("state", "State Name", eScriptParam_Enum, "Hunt", "Idle|Patrol|Investigate|Alert|Hunt|Search|Wait|AttackMeleeShort|AttackMeleeLong|AttackRange")
+				}, vTF));
+
+			v.push_back(MakeActionDef("IfScriptDebugOn", "If Script Debug Mode On",
+				"Checks ScriptDebugOn() (true when running in Amnesia Dev Mode).",
+				eScriptNodeCat_FlowLogic, {}, vTF));
+		}
 
 		v.push_back(MakeActionDef("CustomCode", "Custom AngelScript Code",
 			"Injects any raw AngelScript line directly into the generated chain.",
@@ -674,6 +1990,106 @@ namespace
 				MakeParam("disable", "Disable Triggers", eScriptParam_Bool, "true")
 			}));
 
+		// Additional Enemies, NPCs & AMFP Pig Actions
+		v.push_back(MakeActionDef("SetEnemyDisabled", "Disable / Freeze Enemy AI",
+			"Completely disables or re-enables an enemy's AI updates.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "Enemy Entity", eScriptParam_MapEntity, "servant_grunt_1"),
+				MakeParam("disabled", "Disabled", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetEnemyIsHallucination", "Set Enemy Hallucination",
+			"Makes an enemy vanish into smoke upon reaching the player.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "Enemy Entity", eScriptParam_MapEntity, "servant_grunt_1"),
+				MakeParam("hallucination", "Is Hallucination", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetEnemySanityDecreaseActive", "Set Enemy Sanity Drain",
+			"Enables or disables sanity drain when the player sees this enemy.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "Enemy Entity", eScriptParam_MapEntity, "servant_grunt_1"),
+				MakeParam("active", "Sanity Drain Active", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("TeleportEnemyToNode", "Teleport Enemy to PathNode",
+			"Instantly teleports an enemy to a PathNodeArea.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "Enemy Entity", eScriptParam_MapEntity, "servant_grunt_1"),
+				MakeParam("node", "PathNode", eScriptParam_MapPathNode, "PathNodeArea_1"),
+				MakeParam("change_y", "Snap Y Height", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("TeleportEnemyToEntity", "Teleport Enemy to Entity",
+			"Instantly teleports an enemy to any entity or area.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "Enemy Entity", eScriptParam_MapEntity, "servant_grunt_1"),
+				MakeParam("target", "Target Entity / Area", eScriptParam_MapAny, "ScriptArea_1"),
+				MakeParam("body", "Target Body (opt.)", eScriptParam_String, ""),
+				MakeParam("change_y", "Snap Y Height", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetNPCAwake", "Set NPC Awake",
+			"Wakes up or puts an NPC character to sleep.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("npc", "NPC Entity", eScriptParam_MapEntity, "agrippa_1"),
+				MakeParam("awake", "Awake", eScriptParam_Bool, "true"),
+				MakeParam("effects", "Play Effects", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetNPCFollowPlayer", "Set NPC Look/Follow Player",
+			"Makes an NPC's head track the player.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("npc", "NPC Entity", eScriptParam_MapEntity, "agrippa_1"),
+				MakeParam("follow", "Follow Player", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("ChangeManPigPose", "Change ManPig Pose [AMFP]",
+			"Switches an AMFP ManPig between Biped and Quadruped pose.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "ManPig Entity", eScriptParam_MapEntity, "manpig_1"),
+				MakeParam("pose", "Pose Type", eScriptParam_Enum, "Biped", "Biped|Quadruped")
+			}));
+
+		v.push_back(MakeActionDef("SetTeslaPigFadeDisabled", "TeslaPig Disable Fade [AMFP]",
+			"Disables an AMFP TeslaPig's flickering visibility fade.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "TeslaPig Entity", eScriptParam_MapEntity, "tesla_1"),
+				MakeParam("disabled", "Disable Fade", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetTeslaPigSoundDisabled", "TeslaPig Disable Sound [AMFP]",
+			"Disables an AMFP TeslaPig's electric sound effects.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "TeslaPig Entity", eScriptParam_MapEntity, "tesla_1"),
+				MakeParam("disabled", "Disable Sound", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("SetTeslaPigEasyEscapeDisabled", "TeslaPig Disable Easy Escape [AMFP]",
+			"Disables an AMFP TeslaPig's easy escape behavior.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "TeslaPig Entity", eScriptParam_MapEntity, "tesla_1"),
+				MakeParam("disabled", "Disable Easy Escape", eScriptParam_Bool, "true")
+			}));
+
+		v.push_back(MakeActionDef("ForceTeslaPigSighting", "Force TeslaPig Sighting [AMFP]",
+			"Forces an AMFP TeslaPig to manifest/sight the player.",
+			eScriptNodeCat_Enemies,
+			{
+				MakeParam("enemy", "TeslaPig Entity", eScriptParam_MapEntity, "tesla_1")
+			}));
+
 		// ================================================================
 		// 7. SCREEN OVERLAYS (VANILLA & FC GRAPHICS)
 		// ================================================================
@@ -729,6 +2145,11 @@ namespace
 			{
 				MakeParam("restore_crosshair", "Restore Crosshair", eScriptParam_Bool, "true")
 			}));
+
+		// Strictly group all nodes by category while preserving curated order inside each category!
+		std::stable_sort(v.begin(), v.end(), [](const cScriptNodeDef& a, const cScriptNodeDef& b) {
+			return (int)a.mCategory < (int)b.mCategory;
+		});
 
 		return v;
 	}
@@ -795,11 +2216,12 @@ const wchar_t* cScriptNodeGraph::GetCategoryLabel(eScriptNodeCategory aCat)
 	switch(aCat)
 	{
 	case eScriptNodeCat_Events:          return L"Events & Triggers";
+	case eScriptNodeCat_Player:          return L"Player & Lantern";
 	case eScriptNodeCat_DoorsEntities:   return L"Doors, Keys & Entities";
 	case eScriptNodeCat_AudioAtmosphere: return L"Audio, Lights & Scares";
-	case eScriptNodeCat_MessagesQuests:  return L"Messages, Quests & Notes";
-	case eScriptNodeCat_FlowLogic:       return L"Flow, Timers & Logic";
-	case eScriptNodeCat_Enemies:         return L"Enemies & AI";
+	case eScriptNodeCat_MessagesQuests:  return L"Messages, Quests & Saves";
+	case eScriptNodeCat_FlowLogic:       return L"Flow, Vars & Conditions";
+	case eScriptNodeCat_Enemies:         return L"Enemies & NPCs";
 	case eScriptNodeCat_Overlays:        return L"Screen Overlays";
 	default:                             return L"Other";
 	}
@@ -810,6 +2232,7 @@ cColor cScriptNodeGraph::GetCategoryAccentColor(eScriptNodeCategory aCat)
 	switch(aCat)
 	{
 	case eScriptNodeCat_Events:          return cColor(0.863f, 0.255f, 0.345f, 1.0f); // Crimson
+	case eScriptNodeCat_Player:          return cColor(0.180f, 0.780f, 0.560f, 1.0f); // Jade Mint
 	case eScriptNodeCat_DoorsEntities:   return cColor(0.231f, 0.510f, 0.965f, 1.0f); // Studio Blue
 	case eScriptNodeCat_AudioAtmosphere: return cColor(0.545f, 0.361f, 0.965f, 1.0f); // Violet
 	case eScriptNodeCat_MessagesQuests:  return cColor(0.063f, 0.725f, 0.506f, 1.0f); // Emerald
@@ -825,6 +2248,7 @@ const char* cScriptNodeGraph::GetCategoryIconName(eScriptNodeCategory aCat)
 	switch(aCat)
 	{
 	case eScriptNodeCat_Events:          return "ui_node_event";
+	case eScriptNodeCat_Player:          return "editmode_areas";
 	case eScriptNodeCat_DoorsEntities:   return "ui_node_entity";
 	case eScriptNodeCat_AudioAtmosphere: return "ui_node_audio";
 	case eScriptNodeCat_MessagesQuests:  return "ui_node_message";
@@ -1887,6 +3311,398 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 		if(FormatBoolLiteral(GetParam(aNode, 0), true) == "true")
 			asOutBody += ind + "ShowPlayerCrossHairIcons(true);\n";
 	}
+	// ---- PLAYER & LANTERN ----
+	else if(T == "TeleportPlayer")
+		asOutBody += ind + "TeleportPlayer(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "SetPlayerPos")
+		asOutBody += ind + "SetPlayerPos(" + FormatFloatLiteral(GetParam(aNode, 0), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ");\n";
+	else if(T == "SetPlayerCrouching")
+		asOutBody += ind + "SetPlayerCrouching(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "ChangePlayerStateToNormal")
+		asOutBody += ind + "ChangePlayerStateToNormal();\n";
+	else if(T == "AddPlayerBodyForce")
+		asOutBody += ind + "AddPlayerBodyForce(" + FormatFloatLiteral(GetParam(aNode, 0), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "5000.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
+	else if(T == "MovePlayerForward")
+		asOutBody += ind + "MovePlayerForward(" + FormatFloatLiteral(GetParam(aNode, 0), "1.0f") + ");\n";
+	else if(T == "ShowPlayerCrossHairIcons")
+		asOutBody += ind + "ShowPlayerCrossHairIcons(" + FormatBoolLiteral(GetParam(aNode, 0), false) + ");\n";
+	else if(T == "SetPlayerHealth")
+		asOutBody += ind + "SetPlayerHealth(" + FormatFloatLiteral(GetParam(aNode, 0), "100.0f") + ");\n";
+	else if(T == "AddPlayerHealth")
+		asOutBody += ind + "AddPlayerHealth(" + FormatFloatLiteral(GetParam(aNode, 0), "25.0f") + ");\n";
+	else if(T == "GivePlayerDamage")
+		asOutBody += ind + "GivePlayerDamage(" + FormatFloatLiteral(GetParam(aNode, 0), "25.0f") + ", " + EscapeAsString(GetParam(aNode, 1, "BloodSplat")) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
+	else if(T == "SetPlayerSanity")
+		asOutBody += ind + "SetPlayerSanity(" + FormatFloatLiteral(GetParam(aNode, 0), "100.0f") + ");\n";
+	else if(T == "AddPlayerSanity")
+		asOutBody += ind + "AddPlayerSanity(" + FormatFloatLiteral(GetParam(aNode, 0), "-15.0f") + ");\n";
+	else if(T == "SetSanityDrainDisabled")
+		asOutBody += ind + "SetSanityDrainDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "SetPlayerLampOil")
+		asOutBody += ind + "SetPlayerLampOil(" + FormatFloatLiteral(GetParam(aNode, 0), "100.0f") + ");\n";
+	else if(T == "AddPlayerLampOil")
+		asOutBody += ind + "AddPlayerLampOil(" + FormatFloatLiteral(GetParam(aNode, 0), "25.0f") + ");\n";
+	else if(T == "SetLanternActive")
+		asOutBody += ind + "SetLanternActive(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "SetLanternDisabled")
+		asOutBody += ind + "SetLanternDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "FadePlayerFOVMulTo")
+		asOutBody += ind + "FadePlayerFOVMulTo(" + FormatFloatLiteral(GetParam(aNode, 0), "0.7f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "2.0f") + ");\n";
+	else if(T == "FadePlayerAspectMulTo")
+		asOutBody += ind + "FadePlayerAspectMulTo(" + FormatFloatLiteral(GetParam(aNode, 0), "1.15f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "2.0f") + ");\n";
+	else if(T == "FadePlayerRollTo")
+		asOutBody += ind + "FadePlayerRollTo(" + FormatFloatLiteral(GetParam(aNode, 0), "35.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "5.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "15.0f") + ");\n";
+	else if(T == "MovePlayerHeadPos")
+		asOutBody += ind + "MovePlayerHeadPos(" + FormatFloatLiteral(GetParam(aNode, 0), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "-0.8f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 4), "0.2f") + ");\n";
+	else if(T == "SetPlayerMoveSpeedMul")
+		asOutBody += ind + "SetPlayerMoveSpeedMul(" + FormatFloatLiteral(GetParam(aNode, 0), "0.6f") + ");\n";
+	else if(T == "SetPlayerRunSpeedMul")
+		asOutBody += ind + "SetPlayerRunSpeedMul(" + FormatFloatLiteral(GetParam(aNode, 0), "0.5f") + ");\n";
+	else if(T == "SetPlayerLookSpeedMul")
+		asOutBody += ind + "SetPlayerLookSpeedMul(" + FormatFloatLiteral(GetParam(aNode, 0), "0.5f") + ");\n";
+	else if(T == "SetPlayerJumpForceMul")
+		asOutBody += ind + "SetPlayerJumpForceMul(" + FormatFloatLiteral(GetParam(aNode, 0), "1.0f") + ");\n";
+	else if(T == "SetPlayerJumpDisabled")
+		asOutBody += ind + "SetPlayerJumpDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "SetPlayerCrouchDisabled")
+		asOutBody += ind + "SetPlayerCrouchDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "SetPlayerFallDamageDisabled")
+		asOutBody += ind + "SetPlayerFallDamageDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "SetPlayerPermaDeathSound")
+		asOutBody += ind + "SetPlayerPermaDeathSound(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "DisableDeathStartSound")
+		asOutBody += ind + "DisableDeathStartSound();\n";
+	else if(T == "StartPlayerSpawnPS")
+		asOutBody += ind + "StartPlayerSpawnPS(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "StopPlayerSpawnPS")
+		asOutBody += ind + "StopPlayerSpawnPS();\n";
+	else if(T == "ExitInventory")
+		asOutBody += ind + "ExitInventory();\n";
+	else if(T == "SetInventoryDisabled")
+		asOutBody += ind + "SetInventoryDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "SetInventoryMessage")
+		asOutBody += ind + "SetInventoryMessage(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + FormatFloatLiteral(GetParam(aNode, 2), "3.0f") + ");\n";
+	// ---- ADDITIONAL ENTITIES, DOORS, PROPS, LEVERS, WHEELS, STICKY & ROPES ----
+	else if(T == "SetEntityVisible")
+		asOutBody += ind + "SetEntityVisible(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), false) + ");\n";
+	else if(T == "SetEntityPos")
+		asOutBody += ind + "SetEntityPos(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "0.0f") + ");\n";
+	else if(T == "SetEntityInteractionDisabled")
+		asOutBody += ind + "SetEntityInteractionDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "SetEntityCustomFocusCrossHair")
+		asOutBody += ind + "SetEntityCustomFocusCrossHair(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1, "Grab")) + ");\n";
+	else if(T == "CreateEntityAtArea")
+		asOutBody += ind + "CreateEntityAtArea(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), false) + ");\n";
+	else if(T == "ReplaceEntity")
+		asOutBody += ind + "ReplaceEntity(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + EscapeAsString(GetParam(aNode, 3)) + ", " + FormatBoolLiteral(GetParam(aNode, 4), false) + ");\n";
+	else if(T == "PlaceEntityAtEntity")
+		asOutBody += ind + "PlaceEntityAtEntity(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
+	else if(T == "GiveItem")
+		asOutBody += ind + "GiveItem(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1, "Puzzle")) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + EscapeAsString(GetParam(aNode, 3)) + ", " + FormatFloatLiteral(GetParam(aNode, 4), "1.0f") + ");\n";
+	else if(T == "SetSwingDoorClosed")
+		asOutBody += ind + "SetSwingDoorClosed(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
+	else if(T == "SetSwingDoorDisableAutoClose")
+		asOutBody += ind + "SetSwingDoorDisableAutoClose(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "SetLevelDoorLockedSound")
+		asOutBody += ind + "SetLevelDoorLockedSound(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	else if(T == "SetLevelDoorLockedText")
+		asOutBody += ind + "SetLevelDoorLockedText(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ");\n";
+	else if(T == "SetPropActiveAndFade")
+		asOutBody += ind + "SetPropActiveAndFade(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatFloatLiteral(GetParam(aNode, 2), "1.5f") + ");\n";
+	else if(T == "SetPropEffectActive")
+		asOutBody += ind + "SetPropEffectActive(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
+	else if(T == "SetPropStaticPhysics")
+		asOutBody += ind + "SetPropStaticPhysics(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "RotatePropToSpeed")
+		asOutBody += ind + "RotatePropToSpeed(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "3.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 4), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 5), "0.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 6), false) + ", " + EscapeAsString(GetParam(aNode, 7)) + ");\n";
+	else if(T == "StopPropMovement")
+		asOutBody += ind + "StopPropMovement(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "AddPropHealth")
+		asOutBody += ind + "AddPropHealth(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "-50.0f") + ");\n";
+	else if(T == "ResetProp")
+		asOutBody += ind + "ResetProp(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "PlayPropAnimation")
+		asOutBody += ind + "PlayPropAnimation(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.25f") + ", " + FormatBoolLiteral(GetParam(aNode, 3), false) + ", " + EscapeAsString(GetParam(aNode, 4)) + ");\n";
+	else if(T == "SetMoveObjectStateExt")
+		asOutBody += ind + "SetMoveObjectStateExt(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 4), "0.2f") + ", " + FormatBoolLiteral(GetParam(aNode, 5), true) + ");\n";
+	else if(T == "AddBodyForce")
+		asOutBody += ind + "AddBodyForce(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "500.0f") + ", " + EscapeAsString(GetParam(aNode, 4, "world")) + ");\n";
+	else if(T == "AddBodyImpulse")
+		asOutBody += ind + "AddBodyImpulse(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "4.0f") + ", " + EscapeAsString(GetParam(aNode, 4, "world")) + ");\n";
+	else if(T == "BreakJoint")
+		asOutBody += ind + "BreakJoint(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "SetBodyMass")
+		asOutBody += ind + "SetBodyMass(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "5.0f") + ");\n";
+	else if(T == "AttachPropToProp" || T == "AddAttachedPropToProp")
+		asOutBody += ind + T + "(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", "
+				  + FormatFloatLiteral(GetParam(aNode, 3), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 4), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 5), "0.0f") + ", "
+				  + FormatFloatLiteral(GetParam(aNode, 6), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 7), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 8), "0.0f") + ");\n";
+	else if(T == "RemoveAttachedPropFromProp")
+		asOutBody += ind + "RemoveAttachedPropFromProp(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	else if(T == "SetPropObjectStuckState")
+		asOutBody += ind + "SetPropObjectStuckState(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "0") + ");\n";
+	else if(T == "SetWheelAngle")
+		asOutBody += ind + "SetWheelAngle(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "90.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
+	else if(T == "SetWheelStuckState")
+		asOutBody += ind + "SetWheelStuckState(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "0") + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
+	else if(T == "SetWheelInteractionDisablesStuck")
+		asOutBody += ind + "SetWheelInteractionDisablesStuck(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "SetLeverStuckState")
+		asOutBody += ind + "SetLeverStuckState(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "1") + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
+	else if(T == "SetLeverInteractionDisablesStuck")
+		asOutBody += ind + "SetLeverInteractionDisablesStuck(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "SetMultiSliderStuckState")
+		asOutBody += ind + "SetMultiSliderStuckState(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "0") + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
+	else if(T == "SetButtonSwitchedOn")
+		asOutBody += ind + "SetButtonSwitchedOn(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
+	else if(T == "SetAllowStickyAreaAttachment")
+		asOutBody += ind + "SetAllowStickyAreaAttachment(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "AttachPropToStickyArea")
+		asOutBody += ind + "AttachPropToStickyArea(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	else if(T == "AttachBodyToStickyArea")
+		asOutBody += ind + "AttachBodyToStickyArea(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	else if(T == "DetachFromStickyArea")
+		asOutBody += ind + "DetachFromStickyArea(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "ConnectEntities")
+		asOutBody += ind + "ConnectEntities(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), false) + ", " + FormatIntLiteral(GetParam(aNode, 4), "0") + ", " + EscapeAsString(GetParam(aNode, 5)) + ");\n";
+	else if(T == "InteractConnectPropWithMoveObject")
+		asOutBody += ind + "InteractConnectPropWithMoveObject(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ", " + FormatBoolLiteral(GetParam(aNode, 4), false) + ", " + FormatIntLiteral(GetParam(aNode, 5), "0") + ");\n";
+	else if(T == "InteractConnectPropWithRope")
+		asOutBody += ind + "InteractConnectPropWithRope(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ", " + FormatFloatLiteral(GetParam(aNode, 4), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 5), "0.5f") + ", " + FormatFloatLiteral(GetParam(aNode, 6), "3.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 7), false) + ", " + FormatIntLiteral(GetParam(aNode, 8), "0") + ");\n";
+	else if(T == "RemoveEntityCollideCallback")
+		asOutBody += ind + "RemoveEntityCollideCallback(" + EscapeAsString(GetParam(aNode, 0, "Player")) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	else if(T == "RemoveUseItemCallback")
+		asOutBody += ind + "RemoveUseItemCallback(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "RemoveCombineCallback")
+		asOutBody += ind + "RemoveCombineCallback(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	// ---- ADDITIONAL AUDIO, PARTICLES, LIGHTS, FOG, SKYBOX, VOICES & INSANITY ----
+	else if(T == "FadeInSound")
+		asOutBody += ind + "FadeInSound(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "2.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 2), false) + ");\n";
+	else if(T == "FadeGlobalSoundVolume")
+		asOutBody += ind + "FadeGlobalSoundVolume(" + FormatFloatLiteral(GetParam(aNode, 0), "0.3f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.5f") + ");\n";
+	else if(T == "FadeGlobalSoundSpeed")
+		asOutBody += ind + "FadeGlobalSoundSpeed(" + FormatFloatLiteral(GetParam(aNode, 0), "0.65f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.5f") + ");\n";
+	else if(T == "PreloadSound")
+		asOutBody += ind + "PreloadSound(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "PreloadParticleSystem")
+		asOutBody += ind + "PreloadParticleSystem(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "DestroyParticleSystem")
+		asOutBody += ind + "DestroyParticleSystem(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "CreateParticleSystemAtEntityExt")
+		asOutBody += ind + "CreateParticleSystemAtEntityExt(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), false) + ", "
+				  + FormatFloatLiteral(GetParam(aNode, 4), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 5), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 6), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 7), "1.0f") + ", "
+				  + FormatBoolLiteral(GetParam(aNode, 8), false) + ", " + FormatFloatLiteral(GetParam(aNode, 9), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 10), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 11), "20.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 12), "25.0f") + ");\n";
+	else if(T == "SetLightFlickerActive")
+		asOutBody += ind + "SetLightFlickerActive(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "FadeSepiaColorTo")
+		asOutBody += ind + "FadeSepiaColorTo(" + FormatFloatLiteral(GetParam(aNode, 0), "0.8f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
+	else if(T == "FadeRadialBlurTo")
+		asOutBody += ind + "FadeRadialBlurTo(" + FormatFloatLiteral(GetParam(aNode, 0), "0.08f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
+	else if(T == "SetRadialBlurStartDist")
+		asOutBody += ind + "SetRadialBlurStartDist(" + FormatFloatLiteral(GetParam(aNode, 0), "0.3f") + ");\n";
+	else if(T == "SetInDarknessEffectsActive")
+		asOutBody += ind + "SetInDarknessEffectsActive(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "SetFogActive")
+		asOutBody += ind + "SetFogActive(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "SetFogColor")
+		asOutBody += ind + "SetFogColor(" + FormatFloatLiteral(GetParam(aNode, 0), "0.08f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.10f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.14f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "1.0f") + ");\n";
+	else if(T == "SetFogProperties")
+		asOutBody += ind + "SetFogProperties(" + FormatFloatLiteral(GetParam(aNode, 0), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "24.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "1.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
+	else if(T == "SetSkyBoxActive")
+		asOutBody += ind + "SetSkyBoxActive(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "SetSkyBoxTexture")
+		asOutBody += ind + "SetSkyBoxTexture(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "SetSkyBoxColor")
+		asOutBody += ind + "SetSkyBoxColor(" + FormatFloatLiteral(GetParam(aNode, 0), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "1.0f") + ");\n";
+	else if(T == "AddEffectVoice")
+		asOutBody += ind + "AddEffectVoice(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + EscapeAsString(GetParam(aNode, 3)) + ", "
+				  + FormatBoolLiteral(GetParam(aNode, 4), false) + ", " + EscapeAsString(GetParam(aNode, 5)) + ", " + FormatFloatLiteral(GetParam(aNode, 6), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 7), "20.0f") + ");\n";
+	else if(T == "StopAllEffectVoices")
+		asOutBody += ind + "StopAllEffectVoices(" + FormatFloatLiteral(GetParam(aNode, 0), "0.5f") + ");\n";
+	else if(T == "StartInsanityEvent")
+		asOutBody += ind + "StartInsanityEvent(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "StartRandomInsanityEvent")
+		asOutBody += ind + "StartRandomInsanityEvent();\n";
+	else if(T == "StopCurrentInsanityEvent")
+		asOutBody += ind + "StopCurrentInsanityEvent();\n";
+	else if(T == "SetInsanitySetEnabled")
+		asOutBody += ind + "SetInsanitySetEnabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	// ---- SAVES, CHECKPOINTS, CREDITS, HINTS & LOGS ----
+	else if(T == "AutoSave")
+		asOutBody += ind + "AutoSave();\n";
+	else if(T == "CheckPoint")
+	{
+		std::vector<int> vRespawn = GetTargetNodesForPin(aNode.mlId, 1);
+		tString sCbName;
+		if(!vRespawn.empty())
+		{
+			int lIdx = ++alDelayCounter;
+			sCbName = "TH_CheckPoint_" + cString::ToString(lIdx);
+			tString sRespBody;
+			EmitPinTargets(aNode.mlId, 1, asTab, asTab, sRespBody, asOutExtraFuncs, alDelayCounter, asetVisited);
+			asOutExtraFuncs += "\nvoid " + sCbName + "(string &in asName, int alCount)\n{\n" + sRespBody + "}\n";
+		}
+		asOutBody += ind + "CheckPoint(" + EscapeAsString(GetParam(aNode, 0)) + ", "
+				  + EscapeAsString(GetParam(aNode, 1)) + ", "
+				  + EscapeAsString(sCbName) + ", "
+				  + EscapeAsString(GetParam(aNode, 2)) + ", "
+				  + EscapeAsString(GetParam(aNode, 3)) + ");\n";
+	}
+	else if(T == "SetupLoadScreen")
+		asOutBody += ind + "SetupLoadScreen(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + FormatIntLiteral(GetParam(aNode, 2), "0") + ", " + EscapeAsString(GetParam(aNode, 3)) + ");\n";
+	else if(T == "SetMapDisplayNameEntry")
+		asOutBody += ind + "SetMapDisplayNameEntry(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "ClearSavedMaps")
+		asOutBody += ind + "ClearSavedMaps();\n";
+	else if(T == "CreateDataCache")
+		asOutBody += ind + "CreateDataCache();\n";
+	else if(T == "DestroyDataCache")
+		asOutBody += ind + "DestroyDataCache();\n";
+	else if(T == "StartCredits")
+		asOutBody += ind + "StartCredits(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), false) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + EscapeAsString(GetParam(aNode, 3)) + ", " + FormatIntLiteral(GetParam(aNode, 4), "0") + ");\n";
+	else if(T == "AddKeyPart")
+		asOutBody += ind + "AddKeyPart(" + FormatIntLiteral(GetParam(aNode, 0), "1") + ");\n";
+	else if(T == "StartDemoEnd")
+		asOutBody += ind + "StartDemoEnd();\n";
+	else if(T == "UnlockAchievement")
+		asOutBody += ind + "UnlockAchievement(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "ReturnOpenJournal")
+		asOutBody += ind + "ReturnOpenJournal(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
+	else if(T == "SetNumberOfQuestsInMap")
+		asOutBody += ind + "SetNumberOfQuestsInMap(" + FormatIntLiteral(GetParam(aNode, 0), "1") + ");\n";
+	else if(T == "RemoveHint")
+		asOutBody += ind + "RemoveHint(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "BlockHint")
+		asOutBody += ind + "BlockHint(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "UnBlockHint")
+		asOutBody += ind + "UnBlockHint(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "Print")
+		asOutBody += ind + "Print(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "ProgLog")
+		asOutBody += ind + "ProgLog(" + EscapeAsString(GetParam(aNode, 0, "Medium")) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	// ---- TIMERS, VARIABLES & CONDITIONAL BRANCHES ----
+	else if(T == "RemoveTimer")
+		asOutBody += ind + "RemoveTimer(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
+	else if(T == "SetLocalVarFloat")
+		asOutBody += ind + "SetLocalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
+	else if(T == "AddLocalVarFloat")
+		asOutBody += ind + "AddLocalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.5f") + ");\n";
+	else if(T == "SetLocalVarString")
+		asOutBody += ind + "SetLocalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	else if(T == "AddLocalVarString")
+		asOutBody += ind + "AddLocalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	else if(T == "SetGlobalVarInt")
+		asOutBody += ind + "SetGlobalVarInt(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "1") + ");\n";
+	else if(T == "AddGlobalVarInt")
+		asOutBody += ind + "AddGlobalVarInt(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "1") + ");\n";
+	else if(T == "SetGlobalVarFloat")
+		asOutBody += ind + "SetGlobalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
+	else if(T == "AddGlobalVarFloat")
+		asOutBody += ind + "AddGlobalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.5f") + ");\n";
+	else if(T == "SetGlobalVarString")
+		asOutBody += ind + "SetGlobalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	else if(T == "AddGlobalVarString")
+		asOutBody += ind + "AddGlobalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
+	else if(T.size() > 2 && T[0] == 'I' && T[1] == 'f')
+	{
+		auto CleanOp = [](const tString& s, bool bEqOnly = false) -> tString
+		{
+			if(s == "==" || s == "!=") return s;
+			if(!bEqOnly && (s == "<" || s == ">" || s == "<=" || s == ">=")) return s;
+			return "==";
+		};
+		tString sCond;
+		if(T == "IfLocalVarFloat")
+			sCond = "GetLocalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ") " + CleanOp(GetParam(aNode, 1, ">=")) + " " + FormatFloatLiteral(GetParam(aNode, 2), "1.0f");
+		else if(T == "IfLocalVarString")
+			sCond = "GetLocalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ") " + CleanOp(GetParam(aNode, 1, "=="), true) + " " + EscapeAsString(GetParam(aNode, 2));
+		else if(T == "IfGlobalVarInt")
+			sCond = "GetGlobalVarInt(" + EscapeAsString(GetParam(aNode, 0)) + ") " + CleanOp(GetParam(aNode, 1, "==")) + " " + FormatIntLiteral(GetParam(aNode, 2), "1");
+		else if(T == "IfGlobalVarFloat")
+			sCond = "GetGlobalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ") " + CleanOp(GetParam(aNode, 1, ">=")) + " " + FormatFloatLiteral(GetParam(aNode, 2), "1.0f");
+		else if(T == "IfGlobalVarString")
+			sCond = "GetGlobalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ") " + CleanOp(GetParam(aNode, 1, "=="), true) + " " + EscapeAsString(GetParam(aNode, 2));
+		else if(T == "IfHasItem")
+			sCond = "HasItem(" + EscapeAsString(GetParam(aNode, 0)) + ")";
+		else if(T == "IfEntityExists")
+			sCond = "GetEntityExists(" + EscapeAsString(GetParam(aNode, 0)) + ")";
+		else if(T == "IfEntitiesCollide")
+			sCond = "GetEntitiesCollide(" + EscapeAsString(GetParam(aNode, 0, "Player")) + ", " + EscapeAsString(GetParam(aNode, 1)) + ")";
+		else if(T == "IfLanternActive")
+			sCond = "GetLanternActive()";
+		else if(T == "IfPlayerHealth")
+			sCond = "GetPlayerHealth() " + CleanOp(GetParam(aNode, 0, "<=")) + " " + FormatFloatLiteral(GetParam(aNode, 1), "50.0f");
+		else if(T == "IfPlayerSanity")
+			sCond = "GetPlayerSanity() " + CleanOp(GetParam(aNode, 0, "<=")) + " " + FormatFloatLiteral(GetParam(aNode, 1), "50.0f");
+		else if(T == "IfPlayerLampOil")
+			sCond = "GetPlayerLampOil() " + CleanOp(GetParam(aNode, 0, "<=")) + " " + FormatFloatLiteral(GetParam(aNode, 1), "25.0f");
+		else if(T == "IfSwingDoorLocked")
+			sCond = "GetSwingDoorLocked(" + EscapeAsString(GetParam(aNode, 0)) + ")";
+		else if(T == "IfSwingDoorClosed")
+			sCond = "GetSwingDoorClosed(" + EscapeAsString(GetParam(aNode, 0)) + ")";
+		else if(T == "IfSwingDoorState")
+			sCond = "GetSwingDoorState(" + EscapeAsString(GetParam(aNode, 0)) + ") " + CleanOp(GetParam(aNode, 1, "==")) + " " + FormatIntLiteral(GetParam(aNode, 2), "1");
+		else if(T == "IfLeverState")
+			sCond = "GetLeverState(" + EscapeAsString(GetParam(aNode, 0)) + ") " + CleanOp(GetParam(aNode, 1, "==")) + " " + FormatIntLiteral(GetParam(aNode, 2), "1");
+		else if(T == "IfQuestAdded")
+			sCond = "QuestIsAdded(" + EscapeAsString(GetParam(aNode, 0)) + ")";
+		else if(T == "IfQuestCompleted")
+			sCond = "QuestIsCompleted(" + EscapeAsString(GetParam(aNode, 0)) + ")";
+		else if(T == "IfPropInteracted")
+			sCond = "GetPropIsInteractedWith(" + EscapeAsString(GetParam(aNode, 0)) + ")";
+		else if(T == "IfPropHealth")
+			sCond = "GetPropHealth(" + EscapeAsString(GetParam(aNode, 0)) + ") " + CleanOp(GetParam(aNode, 1, "<=")) + " " + FormatFloatLiteral(GetParam(aNode, 2), "50.0f");
+		else if(T == "IfEffectVoiceActive")
+			sCond = "GetEffectVoiceActive()";
+		else if(T == "IfFlashbackActive")
+			sCond = "GetFlashbackIsActive()";
+		else if(T == "IfEnemyState")
+			sCond = "GetEnemyStateName(" + EscapeAsString(GetParam(aNode, 0)) + ") == " + EscapeAsString(GetParam(aNode, 1, "Hunt"));
+		else if(T == "IfScriptDebugOn")
+			sCond = "ScriptDebugOn()";
+
+		if(!sCond.empty())
+		{
+			std::vector<int> vTrue  = GetTargetNodesForPin(aNode.mlId, 0);
+			std::vector<int> vFalse = GetTargetNodesForPin(aNode.mlId, 1);
+			asOutBody += ind + "if(" + sCond + ")\n" + ind + "{\n";
+			if(!vTrue.empty())
+				EmitPinTargets(aNode.mlId, 0, asIndent + asTab, asTab, asOutBody, asOutExtraFuncs, alDelayCounter, asetVisited);
+			asOutBody += ind + "}\n";
+			if(!vFalse.empty())
+			{
+				asOutBody += ind + "else\n" + ind + "{\n";
+				EmitPinTargets(aNode.mlId, 1, asIndent + asTab, asTab, asOutBody, asOutExtraFuncs, alDelayCounter, asetVisited);
+				asOutBody += ind + "}\n";
+			}
+			return;
+		}
+	}
+	// ---- ADDITIONAL ENEMIES, NPCS & AMFP ----
+	else if(T == "SetEnemyDisabled")
+		asOutBody += ind + "SetEnemyDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "SetEnemyIsHallucination")
+		asOutBody += ind + "SetEnemyIsHallucination(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "SetEnemySanityDecreaseActive")
+		asOutBody += ind + "SetEnemySanityDecreaseActive(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "TeleportEnemyToNode")
+		asOutBody += ind + "TeleportEnemyToNode(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
+	else if(T == "TeleportEnemyToEntity")
+		asOutBody += ind + "TeleportEnemyToEntity(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
+	else if(T == "SetNPCAwake")
+		asOutBody += ind + "SetNPCAwake(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
+	else if(T == "SetNPCFollowPlayer")
+		asOutBody += ind + "SetNPCFollowPlayer(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "ChangeManPigPose")
+		asOutBody += ind + "ChangeManPigPose(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1, "Biped")) + ");\n";
+	else if(T == "SetTeslaPigFadeDisabled")
+		asOutBody += ind + "SetTeslaPigFadeDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "SetTeslaPigSoundDisabled")
+		asOutBody += ind + "SetTeslaPigSoundDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "SetTeslaPigEasyEscapeDisabled")
+		asOutBody += ind + "SetTeslaPigEasyEscapeDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
+	else if(T == "ForceTeslaPigSighting")
+		asOutBody += ind + "ForceTeslaPigSighting(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
 
 	// Follow all outgoing fan-out links on pin 0 (top-to-bottom visual order)
 	EmitPinTargets(aNode.mlId, 0, asIndent, asTab, asOutBody, asOutExtraFuncs, alDelayCounter, asetVisited);
@@ -1949,6 +3765,14 @@ tString cScriptNodeGraph::PreviewNodeCode(int alNodeId) const
 			return "SetEntityConnectionStateChangeCallback(" + EscapeAsString(GetParam(*pNode, 0)) + ", ...);";
 		if(T == "OnTimer")
 			return "void " + GetParam(*pNode, 0, "OnMyTimer") + "(string &in asTimer) { ... }";
+		if(T == "OnCombineItems")
+			return "AddCombineCallback(\"\", " + EscapeAsString(GetParam(*pNode, 0)) + ", " + EscapeAsString(GetParam(*pNode, 1)) + ", ...);";
+		if(T == "OnLanternLit")
+			return "SetLanternLitCallback(\"TH_LanternLit_...\");";
+		if(T == "OnEffectVoiceOver")
+			return "SetEffectVoiceOverCallback(\"TH_VoiceOver_...\");";
+		if(T == "OnMultiSliderState")
+			return "SetMultiSliderCallback(" + EscapeAsString(GetParam(*pNode, 0)) + ", ...);";
 		if(T == "StickyNote")
 			return "// Visual Sticky Note (comment only)";
 		return "";
@@ -2029,6 +3853,14 @@ tString cScriptNodeGraph::GetNodeCodeSearchNeedle(int alNodeId) const
 			return "SetEntityPlayerLookAtCallback(" + EscapeAsString(GetParam(*pNode, 0));
 		if(T == "OnConnectionState")
 			return "SetEntityConnectionStateChangeCallback(" + EscapeAsString(GetParam(*pNode, 0));
+		if(T == "OnCombineItems")
+			return "AddCombineCallback(\"\", " + EscapeAsString(GetParam(*pNode, 0)) + ", " + EscapeAsString(GetParam(*pNode, 1));
+		if(T == "OnLanternLit")
+			return "SetLanternLitCallback(";
+		if(T == "OnEffectVoiceOver")
+			return "SetEffectVoiceOverCallback(";
+		if(T == "OnMultiSliderState")
+			return "SetMultiSliderCallback(" + EscapeAsString(GetParam(*pNode, 0));
 		if(T == "OnTimer")
 		{
 			tString sFunc = GetParam(*pNode, 0, "OnMyTimer");
@@ -2236,6 +4068,62 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
 			sCallbacks += "\nvoid " + sClean + "(string &in asTimer)\n{\n" + sBody + "}\n";
 		}
+		else if(node.msTypeId == "OnCombineItems")
+		{
+			tString sFunc = "TH_Combine_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "AddCombineCallback(\"\", "
+					   + EscapeAsString(GetParam(node, 0)) + ", "
+					   + EscapeAsString(GetParam(node, 1)) + ", "
+					   + EscapeAsString(sFunc) + ", "
+					   + FormatBoolLiteral(GetParam(node, 2), true) + ");\n";
+
+			tString sBody = MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(string &in asItemA, string &in asItemB)\n{\n" + sBody + "}\n";
+		}
+		else if(node.msTypeId == "OnLanternLit")
+		{
+			tString sFunc = "TH_LanternLit_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetLanternLitCallback(" + EscapeAsString(sFunc) + ");\n";
+
+			tString sLitBody   = MakeEventTrace(sTab + sTab);
+			tString sUnlitBody = MakeEventTrace(sTab + sTab);
+			EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sLitBody, sCallbacks, lDelayCounter, setVisited);
+			EmitPinTargets(node.mlId, 1, sTab + sTab, sTab, sUnlitBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(bool abLit)\n{\n"
+					   + sTab + "if(abLit)\n" + sTab + "{\n" + sLitBody + sTab + "}\n"
+					   + sTab + "else\n" + sTab + "{\n" + sUnlitBody + sTab + "}\n}\n";
+		}
+		else if(node.msTypeId == "OnEffectVoiceOver")
+		{
+			tString sFunc = "TH_VoiceOver_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetEffectVoiceOverCallback(" + EscapeAsString(sFunc) + ");\n";
+
+			tString sBody = MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "()\n{\n" + sBody + "}\n";
+		}
+		else if(node.msTypeId == "OnMultiSliderState")
+		{
+			tString sFunc = "TH_MultiSlider_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetMultiSliderCallback(" + EscapeAsString(GetParam(node, 0)) + ", " + EscapeAsString(sFunc) + ");\n";
+
+			int lTarget = cString::ToInt(GetParam(node, 1, "-99").c_str(), -99);
+			if(lTarget == -99)
+			{
+				tString sBody = MakeEventTrace(sTab);
+				EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+				sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n" + sBody + "}\n";
+			}
+			else
+			{
+				tString sBody = MakeEventTrace(sTab + sTab);
+				EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+				sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n"
+						   + sTab + "if(alState == " + cString::ToString(lTarget) + ")\n"
+						   + sTab + "{\n" + sBody + sTab + "}\n}\n";
+			}
+		}
 	}
 
 	tString sOut;
@@ -2261,6 +4149,711 @@ tString cScriptNodeGraph::CompileToHps(int alTabSpaces, bool abEmbedMetadata) co
 		sOut += "\n" + SerializeMetadataBlock() + "\n";
 
 	return sOut;
+}
+
+namespace
+{
+	static void StripLineWithExactTrim(tString& asDoc, const tString& asExact)
+	{
+		size_t lPos = 0;
+		while(lPos < asDoc.size())
+		{
+			size_t lNl = asDoc.find('\n', lPos);
+			size_t lLineEnd = (lNl == tString::npos) ? asDoc.size() : lNl;
+			tString sLine = asDoc.substr(lPos, lLineEnd - lPos);
+			size_t lA = 0, lB = sLine.size();
+			while(lA < lB && (sLine[lA] == ' ' || sLine[lA] == '\t' || sLine[lA] == '\r')) ++lA;
+			while(lB > lA && (sLine[lB - 1] == ' ' || sLine[lB - 1] == '\t' || sLine[lB - 1] == '\r')) --lB;
+			if(sLine.substr(lA, lB - lA) == asExact)
+			{
+				size_t lEraseEnd = (lNl == tString::npos) ? asDoc.size() : (lNl + 1);
+				asDoc.erase(lPos, lEraseEnd - lPos);
+				continue;
+			}
+			if(lNl == tString::npos) break;
+			lPos = lNl + 1;
+		}
+	}
+
+	static size_t FindLifecycleFuncOpenBrace(const tString& asDoc, const char* apFuncName)
+	{
+		const size_t lNameLen = strlen(apFuncName);
+		const size_t lN = asDoc.size();
+		int lDepth = 0;
+		bool bInLineComment = false;
+		bool bInBlockComment = false;
+		bool bInString = false;
+
+		auto IsIdentChar = [](char c) -> bool {
+			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+		};
+
+		for(size_t i = 0; i < lN; ++i)
+		{
+			char c = asDoc[i];
+			char nxt = (i + 1 < lN) ? asDoc[i + 1] : '\0';
+
+			if(bInLineComment)
+			{
+				if(c == '\n') bInLineComment = false;
+				continue;
+			}
+			if(bInBlockComment)
+			{
+				if(c == '*' && nxt == '/') { bInBlockComment = false; ++i; }
+				continue;
+			}
+			if(bInString)
+			{
+				if(c == '\\' && i + 1 < lN) { ++i; continue; }
+				if(c == '"') bInString = false;
+				continue;
+			}
+
+			if(c == '/' && nxt == '/') { bInLineComment = true; ++i; continue; }
+			if(c == '/' && nxt == '*') { bInBlockComment = true; ++i; continue; }
+			if(c == '"') { bInString = true; continue; }
+
+			if(c == '{') { ++lDepth; continue; }
+			if(c == '}') { if(lDepth > 0) --lDepth; continue; }
+
+			if(lDepth == 0 && c == 'v' && i + 4 < lN && asDoc.compare(i, 4, "void") == 0 &&
+			   (i == 0 || !IsIdentChar(asDoc[i - 1])) && !IsIdentChar(asDoc[i + 4]))
+			{
+				size_t p = i + 4;
+				while(p < lN && (asDoc[p] == ' ' || asDoc[p] == '\t' || asDoc[p] == '\r' || asDoc[p] == '\n')) ++p;
+				if(p + lNameLen <= lN && asDoc.compare(p, lNameLen, apFuncName) == 0 &&
+				   (p + lNameLen == lN || !IsIdentChar(asDoc[p + lNameLen])))
+				{
+					p += lNameLen;
+					while(p < lN && (asDoc[p] == ' ' || asDoc[p] == '\t' || asDoc[p] == '\r' || asDoc[p] == '\n')) ++p;
+					if(p < lN && asDoc[p] == '(')
+					{
+						++p;
+						while(p < lN && (asDoc[p] == ' ' || asDoc[p] == '\t' || asDoc[p] == '\r' || asDoc[p] == '\n')) ++p;
+						if(p < lN && asDoc[p] == ')')
+						{
+							++p;
+							while(p < lN && (asDoc[p] == ' ' || asDoc[p] == '\t' || asDoc[p] == '\r' || asDoc[p] == '\n')) ++p;
+							if(p < lN && asDoc[p] == '{')
+								return p;
+						}
+					}
+				}
+			}
+		}
+		return tString::npos;
+	}
+
+	static size_t FindMatchingCloseBrace(const tString& asDoc, size_t alOpenBrace)
+	{
+		if(alOpenBrace == tString::npos || alOpenBrace >= asDoc.size() || asDoc[alOpenBrace] != '{')
+			return tString::npos;
+		const size_t lN = asDoc.size();
+		int lDepth = 0;
+		bool bInLineComment = false;
+		bool bInBlockComment = false;
+		bool bInString = false;
+
+		for(size_t i = alOpenBrace; i < lN; ++i)
+		{
+			char c = asDoc[i];
+			char nxt = (i + 1 < lN) ? asDoc[i + 1] : '\0';
+			if(bInLineComment) { if(c == '\n') bInLineComment = false; continue; }
+			if(bInBlockComment) { if(c == '*' && nxt == '/') { bInBlockComment = false; ++i; } continue; }
+			if(bInString) { if(c == '\\' && i + 1 < lN) { ++i; continue; } if(c == '"') bInString = false; continue; }
+			if(c == '/' && nxt == '/') { bInLineComment = true; ++i; continue; }
+			if(c == '/' && nxt == '*') { bInBlockComment = true; ++i; continue; }
+			if(c == '"') { bInString = true; continue; }
+			if(c == '{') ++lDepth;
+			else if(c == '}')
+			{
+				--lDepth;
+				if(lDepth == 0) return i;
+			}
+		}
+		return tString::npos;
+	}
+
+	static void StripLegacyTopLevelFuncByPrefix(tString& asDoc, const tString& asSigPrefix)
+	{
+		size_t lSearch = 0;
+		while(lSearch < asDoc.size())
+		{
+			size_t lPos = asDoc.find(asSigPrefix, lSearch);
+			if(lPos == tString::npos) break;
+
+			// Ensure it is at start of a line (optional leading spaces/tabs)
+			size_t lLineStart = lPos;
+			bool bCleanStart = true;
+			while(lLineStart > 0 && asDoc[lLineStart - 1] != '\n')
+			{
+				--lLineStart;
+				if(asDoc[lLineStart] != ' ' && asDoc[lLineStart] != '\t' && asDoc[lLineStart] != '\r')
+				{
+					bCleanStart = false;
+					break;
+				}
+			}
+			if(!bCleanStart) { lSearch = lPos + asSigPrefix.size(); continue; }
+
+			size_t lOpenBrace = asDoc.find('{', lPos + asSigPrefix.size());
+			size_t lCloseBrace = FindMatchingCloseBrace(asDoc, lOpenBrace);
+			if(lCloseBrace == tString::npos) { lSearch = lPos + asSigPrefix.size(); continue; }
+
+			size_t lEraseEnd = lCloseBrace + 1;
+			while(lEraseEnd < asDoc.size() && (asDoc[lEraseEnd] == ' ' || asDoc[lEraseEnd] == '\t' || asDoc[lEraseEnd] == '\r'))
+				++lEraseEnd;
+			if(lEraseEnd < asDoc.size() && asDoc[lEraseEnd] == '\n') ++lEraseEnd;
+			if(lLineStart > 0 && asDoc[lLineStart - 1] == '\n') --lLineStart;
+
+			asDoc.erase(lLineStart, lEraseEnd - lLineStart);
+			lSearch = lLineStart;
+		}
+	}
+
+	static void StripLegacyLinesInLifecycleFunc(tString& asDoc, const char* apFuncName, const std::set<tString>& asetTrimmedLines)
+	{
+		if(asetTrimmedLines.empty()) return;
+		size_t lOpen = FindLifecycleFuncOpenBrace(asDoc, apFuncName);
+		size_t lClose = FindMatchingCloseBrace(asDoc, lOpen);
+		if(lOpen == tString::npos || lClose == tString::npos || lClose <= lOpen + 1) return;
+
+		tString sBody = asDoc.substr(lOpen + 1, lClose - (lOpen + 1));
+		tString sNewBody;
+		size_t lPos = 0;
+		while(lPos < sBody.size())
+		{
+			size_t lNl = sBody.find('\n', lPos);
+			size_t lLineEnd = (lNl == tString::npos) ? sBody.size() : lNl;
+			tString sLine = sBody.substr(lPos, lLineEnd - lPos);
+			size_t lA = 0, lB = sLine.size();
+			while(lA < lB && (sLine[lA] == ' ' || sLine[lA] == '\t' || sLine[lA] == '\r')) ++lA;
+			while(lB > lA && (sLine[lB - 1] == ' ' || sLine[lB - 1] == '\t' || sLine[lB - 1] == '\r')) --lB;
+			tString sTrim = sLine.substr(lA, lB - lA);
+
+			bool bRemove = (!sTrim.empty() && asetTrimmedLines.count(sTrim) > 0);
+			if(!bRemove)
+			{
+				sNewBody += sLine;
+				if(lNl != tString::npos) sNewBody += "\n";
+			}
+			if(lNl == tString::npos) break;
+			lPos = lNl + 1;
+		}
+		asDoc.replace(lOpen + 1, lClose - (lOpen + 1), sNewBody);
+	}
+
+	static bool BodyContainsUncommentedCall(const tString& asBody, const char* apHookCall)
+	{
+		size_t lPos = 0;
+		bool bInBlock = false;
+		while(lPos < asBody.size())
+		{
+			size_t lNl = asBody.find('\n', lPos);
+			tString sLn = (lNl == tString::npos) ? asBody.substr(lPos) : asBody.substr(lPos, lNl - lPos);
+			tString sCode;
+			for(size_t i = 0; i < sLn.size(); ++i)
+			{
+				char c = sLn[i];
+				char nxt = (i + 1 < sLn.size()) ? sLn[i + 1] : '\0';
+				if(bInBlock)
+				{
+					if(c == '*' && nxt == '/') { bInBlock = false; ++i; }
+					continue;
+				}
+				if(c == '/' && nxt == '/') break;
+				if(c == '/' && nxt == '*') { bInBlock = true; ++i; continue; }
+				sCode.push_back(c);
+			}
+			if(sCode.find(apHookCall) != tString::npos)
+				return true;
+			if(lNl == tString::npos) break;
+			lPos = lNl + 1;
+		}
+		return false;
+	}
+
+	static void EnsureLifecycleHook(tString& asDoc, const char* apFuncName, const char* apHookCall,
+									const tString& asIndent, bool abNeedHook)
+	{
+		if(!abNeedHook)
+		{
+			StripLineWithExactTrim(asDoc, apHookCall);
+			return;
+		}
+
+		size_t lBrace = FindLifecycleFuncOpenBrace(asDoc, apFuncName);
+		if(lBrace != tString::npos)
+		{
+			size_t lClose = FindMatchingCloseBrace(asDoc, lBrace);
+			if(lClose != tString::npos && lClose > lBrace + 1)
+			{
+				tString sBody = asDoc.substr(lBrace + 1, lClose - (lBrace + 1));
+				if(BodyContainsUncommentedCall(sBody, apHookCall))
+					return;
+			}
+			bool bNeedsTrailingNl = (lBrace + 1 >= asDoc.size() || (asDoc[lBrace + 1] != '\n' && asDoc[lBrace + 1] != '\r'));
+			asDoc.insert(lBrace + 1, "\n" + asIndent + apHookCall + (bNeedsTrailingNl ? "\n" : ""));
+			return;
+		}
+
+		// Lifecycle function missing: insert clean definition (before Event Creator block if present)
+		tString sFunc = tString("void ") + apFuncName + "()\n{\n" + asIndent + apHookCall + "\n}\n";
+		size_t lEvPos = asDoc.find("// >>> TOOLHUB_EVENTS_BEGIN");
+		if(lEvPos != tString::npos)
+		{
+			asDoc.insert(lEvPos, sFunc + "\n");
+		}
+		else
+		{
+			while(!asDoc.empty() && (asDoc[asDoc.size() - 1] == '\n' || asDoc[asDoc.size() - 1] == '\r'))
+				asDoc.erase(asDoc.size() - 1);
+			if(!asDoc.empty()) asDoc += "\n\n";
+			asDoc += sFunc;
+		}
+	}
+}
+
+tString cScriptNodeGraph::CompileRegionToHps(int alTabSpaces, bool abEmbedMetadata,
+											 bool& abOutHasStart, bool& abOutHasEnter, bool& abOutHasLeave) const
+{
+	abOutHasStart = false;
+	abOutHasEnter = false;
+	abOutHasLeave = false;
+
+	if(IsEmpty() && !mbDebugTraceEnabled)
+		return "";
+
+	tString sTab(alTabSpaces == 2 ? 2 : 4, ' ');
+	tString sStartRegs;
+	tString sStartBody;
+	tString sEnterBody;
+	tString sLeaveBody;
+	tString sCallbacks;
+	int lDelayCounter = 0;
+	int lCbCounter = 0;
+	std::set<tString> setUsedTimerFuncs;
+
+	for(size_t i = 0; i < mvNodes.size(); ++i)
+	{
+		const cScriptNode& node = mvNodes[i];
+		const cScriptNodeDef* pDef = FindNodeDef(node.msTypeId);
+		if(pDef == NULL || !pDef->mbIsEvent) continue;
+
+		std::set<int> setVisited;
+		setVisited.insert(node.mlId);
+
+		auto MakeEventTrace = [&](const tString& asInd) -> tString
+		{
+			if(!mbDebugTraceEnabled || node.msTypeId == "StickyNote") return "";
+			tString sTag = "[Event #" + cString::ToString(node.mlId) + "] " + pDef->msTitle;
+			if(!node.mvParamValues.empty() && !node.mvParamValues[0].empty())
+				sTag += " (" + node.mvParamValues[0] + ")";
+			return asInd + "AddDebugMessage(" + EscapeAsString(sTag) + ", false);\n";
+		};
+
+		if(node.msTypeId == "OnStart")
+		{
+			sStartBody += MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sStartBody, sCallbacks, lDelayCounter, setVisited);
+		}
+		else if(node.msTypeId == "OnEnter")
+		{
+			sEnterBody += MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sEnterBody, sCallbacks, lDelayCounter, setVisited);
+		}
+		else if(node.msTypeId == "OnLeave")
+		{
+			sLeaveBody += MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sLeaveBody, sCallbacks, lDelayCounter, setVisited);
+		}
+		else if(node.msTypeId == "OnPlayerCollide")
+		{
+			tString sFunc = "TH_Collide_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "AddEntityCollideCallback(\"Player\", "
+					   + EscapeAsString(GetParam(node, 0)) + ", "
+					   + EscapeAsString(sFunc) + ", "
+					   + FormatBoolLiteral(GetParam(node, 1), true) + ", "
+					   + FormatIntLiteral(GetParam(node, 2), "1") + ");\n";
+
+			tString sBody = MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(string &in asParent, string &in asChild, int alState)\n{\n" + sBody + "}\n";
+		}
+		else if(node.msTypeId == "OnEntityCollide")
+		{
+			tString sFunc = "TH_EntCollide_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "AddEntityCollideCallback("
+					   + EscapeAsString(GetParam(node, 0)) + ", "
+					   + EscapeAsString(GetParam(node, 1)) + ", "
+					   + EscapeAsString(sFunc) + ", "
+					   + FormatBoolLiteral(GetParam(node, 2), true) + ", "
+					   + FormatIntLiteral(GetParam(node, 3), "1") + ");\n";
+
+			tString sBody = MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(string &in asParent, string &in asChild, int alState)\n{\n" + sBody + "}\n";
+		}
+		else if(node.msTypeId == "OnUseItem")
+		{
+			tString sFunc = "TH_UseItem_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "AddUseItemCallback(\"\", "
+					   + EscapeAsString(GetParam(node, 0)) + ", "
+					   + EscapeAsString(GetParam(node, 1)) + ", "
+					   + EscapeAsString(sFunc) + ", "
+					   + FormatBoolLiteral(GetParam(node, 2), true) + ");\n";
+
+			tString sBody = MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(string &in asItem, string &in asEntity)\n{\n" + sBody + "}\n";
+		}
+		else if(node.msTypeId == "OnInteract")
+		{
+			tString sFunc = "TH_Interact_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetEntityPlayerInteractCallback("
+					   + EscapeAsString(GetParam(node, 0)) + ", "
+					   + EscapeAsString(sFunc) + ", "
+					   + FormatBoolLiteral(GetParam(node, 1), false) + ");\n";
+
+			tString sBody = MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(string &in asEntity)\n{\n" + sBody + "}\n";
+		}
+		else if(node.msTypeId == "OnPickup")
+		{
+			tString sFunc = "TH_Pickup_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetEntityCallbackFunc("
+					   + EscapeAsString(GetParam(node, 0)) + ", "
+					   + EscapeAsString(sFunc) + ");\n";
+
+			tString sBody = MakeEventTrace(sTab + sTab);
+			EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, string &in asType)\n{\n"
+					   + sTab + "if(asType == \"OnPickup\")\n"
+					   + sTab + "{\n" + sBody + sTab + "}\n}\n";
+		}
+		else if(node.msTypeId == "OnLookAt")
+		{
+			tString sFunc = "TH_LookAt_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetEntityPlayerLookAtCallback("
+					   + EscapeAsString(GetParam(node, 0)) + ", "
+					   + EscapeAsString(sFunc) + ", "
+					   + FormatBoolLiteral(GetParam(node, 1), true) + ");\n";
+
+			tString sBody = MakeEventTrace(sTab + sTab);
+			EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n"
+					   + sTab + "if(alState == 1)\n"
+					   + sTab + "{\n" + sBody + sTab + "}\n}\n";
+		}
+		else if(node.msTypeId == "OnConnectionState")
+		{
+			tString sFunc = "TH_Lever_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetEntityConnectionStateChangeCallback("
+					   + EscapeAsString(GetParam(node, 0)) + ", "
+					   + EscapeAsString(sFunc) + ");\n";
+
+			tString sStateStr = FormatIntLiteral(GetParam(node, 1), "1");
+			tString sBody;
+			if(sStateStr == "0")
+			{
+				sBody = MakeEventTrace(sTab);
+				EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+				sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n" + sBody + "}\n";
+			}
+			else
+			{
+				sBody = MakeEventTrace(sTab + sTab);
+				EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+				sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n"
+						   + sTab + "if(alState == " + sStateStr + ")\n"
+						   + sTab + "{\n" + sBody + sTab + "}\n}\n";
+			}
+		}
+		else if(node.msTypeId == "OnTimer")
+		{
+			tString sFunc = GetParam(node, 0, "OnMyTimer");
+			tString sClean;
+			for(size_t c = 0; c < sFunc.size(); ++c)
+			{
+				char ch = sFunc[c];
+				if((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_')
+					sClean.push_back(ch);
+			}
+			if(sClean.empty() || (sClean[0] >= '0' && sClean[0] <= '9'))
+				sClean = "OnTimer_" + cString::ToString(++lCbCounter);
+			if(setUsedTimerFuncs.count(sClean) > 0)
+			{
+				tString sBase = sClean;
+				int lDup = 2;
+				do { sClean = sBase + "_" + cString::ToString(lDup++); } while(setUsedTimerFuncs.count(sClean) > 0);
+			}
+			setUsedTimerFuncs.insert(sClean);
+
+			tString sBody = MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sClean + "(string &in asTimer)\n{\n" + sBody + "}\n";
+		}
+		else if(node.msTypeId == "OnCombineItems")
+		{
+			tString sFunc = "TH_Combine_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "AddCombineCallback(\"\", "
+					   + EscapeAsString(GetParam(node, 0)) + ", "
+					   + EscapeAsString(GetParam(node, 1)) + ", "
+					   + EscapeAsString(sFunc) + ", "
+					   + FormatBoolLiteral(GetParam(node, 2), true) + ");\n";
+
+			tString sBody = MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(string &in asItemA, string &in asItemB)\n{\n" + sBody + "}\n";
+		}
+		else if(node.msTypeId == "OnLanternLit")
+		{
+			tString sFunc = "TH_LanternLit_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetLanternLitCallback(" + EscapeAsString(sFunc) + ");\n";
+
+			tString sLitBody   = MakeEventTrace(sTab + sTab);
+			tString sUnlitBody = MakeEventTrace(sTab + sTab);
+			EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sLitBody, sCallbacks, lDelayCounter, setVisited);
+			EmitPinTargets(node.mlId, 1, sTab + sTab, sTab, sUnlitBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "(bool abLit)\n{\n"
+					   + sTab + "if(abLit)\n" + sTab + "{\n" + sLitBody + sTab + "}\n"
+					   + sTab + "else\n" + sTab + "{\n" + sUnlitBody + sTab + "}\n}\n";
+		}
+		else if(node.msTypeId == "OnEffectVoiceOver")
+		{
+			tString sFunc = "TH_VoiceOver_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetEffectVoiceOverCallback(" + EscapeAsString(sFunc) + ");\n";
+
+			tString sBody = MakeEventTrace(sTab);
+			EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+			sCallbacks += "\nvoid " + sFunc + "()\n{\n" + sBody + "}\n";
+		}
+		else if(node.msTypeId == "OnMultiSliderState")
+		{
+			tString sFunc = "TH_MultiSlider_" + cString::ToString(++lCbCounter);
+			sStartRegs += sTab + "SetMultiSliderCallback(" + EscapeAsString(GetParam(node, 0)) + ", " + EscapeAsString(sFunc) + ");\n";
+
+			int lTarget = cString::ToInt(GetParam(node, 1, "-99").c_str(), -99);
+			if(lTarget == -99)
+			{
+				tString sBody = MakeEventTrace(sTab);
+				EmitPinTargets(node.mlId, 0, sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+				sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n" + sBody + "}\n";
+			}
+			else
+			{
+				tString sBody = MakeEventTrace(sTab + sTab);
+				EmitPinTargets(node.mlId, 0, sTab + sTab, sTab, sBody, sCallbacks, lDelayCounter, setVisited);
+				sCallbacks += "\nvoid " + sFunc + "(string &in asEntity, int alState)\n{\n"
+						   + sTab + "if(alState == " + cString::ToString(lTarget) + ")\n"
+						   + sTab + "{\n" + sBody + sTab + "}\n}\n";
+			}
+		}
+	}
+
+	abOutHasStart = (!sStartRegs.empty() || !sStartBody.empty());
+	abOutHasEnter = !sEnterBody.empty();
+	abOutHasLeave = !sLeaveBody.empty();
+
+	tString sOut;
+	sOut += kNodesRegionBegin;
+	sOut += "\n";
+
+	if(abOutHasStart)
+	{
+		sOut += "\nvoid TH_Nodes_OnStart()\n{\n";
+		if(!sStartRegs.empty()) sOut += sStartRegs;
+		if(!sStartRegs.empty() && !sStartBody.empty()) sOut += "\n";
+		if(!sStartBody.empty()) sOut += sStartBody;
+		sOut += "}\n";
+	}
+	if(abOutHasEnter)
+	{
+		sOut += "\nvoid TH_Nodes_OnEnter()\n{\n";
+		sOut += sEnterBody;
+		sOut += "}\n";
+	}
+	if(abOutHasLeave)
+	{
+		sOut += "\nvoid TH_Nodes_OnLeave()\n{\n";
+		sOut += sLeaveBody;
+		sOut += "}\n";
+	}
+	if(!sCallbacks.empty())
+		sOut += sCallbacks;
+
+	if(abEmbedMetadata)
+		sOut += "\n" + SerializeMetadataBlock() + "\n";
+
+	sOut += kNodesRegionEnd;
+	sOut += "\n";
+	return sOut;
+}
+
+tString cScriptNodeGraph::MergeIntoHpsDocument(const tString& asCurrentDoc, int alTabSpaces) const
+{
+	tString sTab(alTabSpaces == 2 ? 2 : 4, ' ');
+	tString sDoc = asCurrentDoc;
+
+	// 1. Strip any existing managed Visual Nodes code region (preserving all manual code outside it!)
+	bool bHadManagedRegion = false;
+	size_t lRegBeg = sDoc.find(kNodesRegionTag);
+	if(lRegBeg != tString::npos)
+	{
+		size_t lRegEnd = sDoc.find(kNodesRegionEnd, lRegBeg);
+		if(lRegEnd != tString::npos)
+		{
+			bHadManagedRegion = true;
+			lRegEnd += strlen(kNodesRegionEnd);
+			while(lRegEnd < sDoc.size() && (sDoc[lRegEnd] == '\r' || sDoc[lRegEnd] == '\n')) ++lRegEnd;
+			while(lRegBeg > 0 && (sDoc[lRegBeg - 1] == '\n' || sDoc[lRegBeg - 1] == '\r')) --lRegBeg;
+			bool bHasBefore = (lRegBeg > 0);
+			bool bHasAfter  = (lRegEnd < sDoc.size());
+			sDoc.erase(lRegBeg, lRegEnd - lRegBeg);
+			if(bHasBefore && bHasAfter)
+				sDoc.insert(lRegBeg, "\n\n");
+		}
+	}
+
+	// 2. One-time safe migration for legacy Toolhub <= 1.5.2 .hps files that had bare @TOOLHUB_NODES_BEGIN
+	//    without managed region markers: strip old generated metadata & TH_* node helpers only,
+	//    while preserving 100% of any user-written manual code!
+	if(!bHadManagedRegion)
+	{
+		size_t lMetaBeg = sDoc.rfind(kMetaBegin);
+		if(lMetaBeg != tString::npos)
+		{
+			size_t lMetaEnd = sDoc.find(kMetaEnd, lMetaBeg);
+			if(lMetaEnd != tString::npos)
+			{
+				// Extract previous legacy graph before stripping so we know exact legacy OnStart/OnEnter/OnLeave lines
+				cScriptNodeGraph oldGraph;
+				oldGraph.DeserializeFromHpsText(sDoc);
+
+				lMetaEnd += strlen(kMetaEnd);
+				while(lMetaEnd < sDoc.size() && (sDoc[lMetaEnd] == '\r' || sDoc[lMetaEnd] == '\n')) ++lMetaEnd;
+				while(lMetaBeg > 0 && (sDoc[lMetaBeg - 1] == '\n' || sDoc[lMetaBeg - 1] == '\r')) --lMetaBeg;
+				bool bHasBefore = (lMetaBeg > 0);
+				bool bHasAfter  = (lMetaEnd < sDoc.size());
+				sDoc.erase(lMetaBeg, lMetaEnd - lMetaBeg);
+				if(bHasBefore && bHasAfter)
+					sDoc.insert(lMetaBeg, "\n\n");
+
+				StripLineWithExactTrim(sDoc, "// Generated by HPL2 Toolhub Visual Node Script Editor");
+
+				static const char* kLegacyFuncPrefixes[] = {
+					"void TH_Collide_", "void TH_EntCollide_", "void TH_UseItem_", "void TH_Interact_",
+					"void TH_Pickup_", "void TH_LookAt_", "void TH_Lever_", "void TH_Combine_",
+					"void TH_LanternLit_", "void TH_VoiceOver_", "void TH_MultiSlider_", "void TH_Delay_"
+				};
+				for(size_t k = 0; k < sizeof(kLegacyFuncPrefixes) / sizeof(kLegacyFuncPrefixes[0]); ++k)
+					StripLegacyTopLevelFuncByPrefix(sDoc, kLegacyFuncPrefixes[k]);
+
+				// Also strip legacy OnTimer functions that belonged to the old node graph so they don't duplicate
+				for(size_t n = 0; n < oldGraph.mvNodes.size(); ++n)
+				{
+					if(oldGraph.mvNodes[n].msTypeId == "OnTimer")
+					{
+						tString sRaw = GetParam(oldGraph.mvNodes[n], 0, "OnMyTimer");
+						tString sClean;
+						for(size_t c = 0; c < sRaw.size(); ++c)
+						{
+							char ch = sRaw[c];
+							if((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_')
+								sClean.push_back(ch);
+						}
+						if(!sClean.empty() && !(sClean[0] >= '0' && sClean[0] <= '9'))
+							StripLegacyTopLevelFuncByPrefix(sDoc, "void " + sClean + "(string &in asTimer)");
+					}
+				}
+
+				// Strip exact verbatim lines that oldGraph had emitted into OnStart / OnEnter / OnLeave
+				// (manual user lines never match these exact legacy node lines, so manual code stays untouched!)
+				bool bOldS = false, bOldE = false, bOldL = false;
+				tString sOldReg = oldGraph.CompileRegionToHps(alTabSpaces, false, bOldS, bOldE, bOldL);
+				auto ExtractFuncTrimmedLines = [&](const char* apFn, std::set<tString>& asetOut)
+				{
+					size_t lO = FindLifecycleFuncOpenBrace(sOldReg, apFn);
+					size_t lC = FindMatchingCloseBrace(sOldReg, lO);
+					if(lO == tString::npos || lC == tString::npos || lC <= lO + 1) return;
+					tString sB = sOldReg.substr(lO + 1, lC - (lO + 1));
+					size_t p = 0;
+					while(p < sB.size())
+					{
+						size_t nl = sB.find('\n', p);
+						tString sLn = (nl == tString::npos) ? sB.substr(p) : sB.substr(p, nl - p);
+						size_t a = 0, b = sLn.size();
+						while(a < b && (sLn[a] == ' ' || sLn[a] == '\t' || sLn[a] == '\r')) ++a;
+						while(b > a && (sLn[b - 1] == ' ' || sLn[b - 1] == '\t' || sLn[b - 1] == '\r')) --b;
+						if(b > a)
+						{
+							tString sT = sLn.substr(a, b - a);
+							// Never strip structural braces/keywords that could belong to user manual code!
+							if(sT != "{" && sT != "}" && sT != "else" && sT != "else {")
+								asetOut.insert(sT);
+						}
+						if(nl == tString::npos) break;
+						p = nl + 1;
+					}
+				};
+				std::set<tString> setOldStart, setOldEnter, setOldLeave;
+				ExtractFuncTrimmedLines("TH_Nodes_OnStart", setOldStart);
+				ExtractFuncTrimmedLines("TH_Nodes_OnEnter", setOldEnter);
+				ExtractFuncTrimmedLines("TH_Nodes_OnLeave", setOldLeave);
+				StripLegacyLinesInLifecycleFunc(sDoc, "OnStart", setOldStart);
+				StripLegacyLinesInLifecycleFunc(sDoc, "OnEnter", setOldEnter);
+				StripLegacyLinesInLifecycleFunc(sDoc, "OnLeave", setOldLeave);
+			}
+		}
+	}
+
+	// 3. Compile fresh managed region for current node graph
+	bool bHasStart = false, bHasEnter = false, bHasLeave = false;
+	tString sRegion = CompileRegionToHps(alTabSpaces, true, bHasStart, bHasEnter, bHasLeave);
+
+	// 4. If document is completely empty and we have nodes, scaffold clean standard HPL2 lifecycle stubs
+	bool bDocBlank = true;
+	for(size_t i = 0; i < sDoc.size(); ++i)
+	{
+		if(sDoc[i] != ' ' && sDoc[i] != '\t' && sDoc[i] != '\r' && sDoc[i] != '\n')
+		{
+			bDocBlank = false;
+			break;
+		}
+	}
+	if(bDocBlank && !sRegion.empty())
+	{
+		sDoc = "void OnStart()\n{\n}\n\nvoid OnEnter()\n{\n}\n\nvoid OnLeave()\n{\n}\n";
+	}
+
+	// 5. Upsert or cleanly remove 1-line lifecycle hooks inside OnStart / OnEnter / OnLeave
+	EnsureLifecycleHook(sDoc, "OnStart", "TH_Nodes_OnStart();", sTab, bHasStart);
+	EnsureLifecycleHook(sDoc, "OnEnter", "TH_Nodes_OnEnter();", sTab, bHasEnter);
+	EnsureLifecycleHook(sDoc, "OnLeave", "TH_Nodes_OnLeave();", sTab, bHasLeave);
+
+	if(sRegion.empty())
+		return sDoc;
+
+	// 6. Insert fresh managed Visual Nodes block (right before Event Creator block if present, else at bottom)
+	size_t lEvPos = sDoc.find("// >>> TOOLHUB_EVENTS_BEGIN");
+	if(lEvPos != tString::npos)
+	{
+		while(lEvPos > 0 && (sDoc[lEvPos - 1] == '\n' || sDoc[lEvPos - 1] == '\r')) --lEvPos;
+		tString sPrefix = (lEvPos > 0) ? "\n\n" : "";
+		sDoc.insert(lEvPos, sPrefix + sRegion + "\n");
+	}
+	else
+	{
+		while(!sDoc.empty() && (sDoc[sDoc.size() - 1] == '\n' || sDoc[sDoc.size() - 1] == '\r'))
+			sDoc.erase(sDoc.size() - 1);
+		if(!sDoc.empty())
+			sDoc += "\n\n";
+		sDoc += sRegion;
+	}
+
+	return sDoc;
 }
 
 //--------------------------------------------------------------------

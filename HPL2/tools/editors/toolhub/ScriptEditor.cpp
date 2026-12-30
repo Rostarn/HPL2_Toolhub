@@ -44,6 +44,42 @@ bool cScriptEditor::HasUnsavedChanges()
 	return false;
 }
 
+bool cScriptEditor::SaveAutosaveSnapshot(const tWString& asTargetPath)
+{
+	return mpScriptWindow ? mpScriptWindow->SaveAutosaveSnapshot(asTargetPath) : false;
+}
+
+bool cScriptEditor::SaveDirectAutosave()
+{
+	if(mpScriptWindow == NULL || mpScriptWindow->GetFilePath().empty())
+		return false;
+	if(!CanDirectAutosave(mpScriptWindow->GetFilePath()))
+		return false;
+	return mpScriptWindow->SaveToFile(mpScriptWindow->GetFilePath());
+}
+
+bool cScriptEditor::RestoreRecoveredAutosave(const tWString& asBackupPath, const tWString& asOriginalSourcePath)
+{
+	return mpScriptWindow ? mpScriptWindow->RestoreRecoveredFile(asBackupPath, asOriginalSourcePath) : false;
+}
+
+unsigned int cScriptEditor::GetAutosaveRevision() const
+{
+	return mpScriptWindow ? mpScriptWindow->GetAutosaveRevision() : 0;
+}
+
+tWString cScriptEditor::GetAutosaveSourceFile() const
+{
+	return mpScriptWindow ? mpScriptWindow->GetFilePath() : _W("");
+}
+
+bool cScriptEditor::IsSafeForAutosave() const
+{
+	if(!iEditorBase::IsSafeForAutosave())
+		return false;
+	return mpScriptWindow ? mpScriptWindow->IsSafeForAutosave() : true;
+}
+
 //--------------------------------------------------------------------
 
 void cScriptEditor::SyncWithMapFile(const tWString& asMapPath)
