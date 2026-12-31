@@ -177,6 +177,7 @@ cToolhubSettingsWindow::cToolhubSettingsWindow(cToolhubApp* apApp, cGuiSet* apSe
 	for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
 	{
 		mvTxtUiSoundFile[i] = NULL;
+		mvTxtUiSoundVol[i] = NULL;
 		mvBtnUiSoundBrowse[i] = NULL;
 		mvBtnUiSoundPlay[i] = NULL;
 		mvBtnUiSoundReset[i] = NULL;
@@ -291,7 +292,7 @@ void cToolhubSettingsWindow::BuildUI()
 		"ui_import",
 		"ui_check",
 		"ui_save",
-		"ui_sound"
+		"ui_node_audio"
 	};
 
 	float fTabGap = 5.0f;
@@ -884,62 +885,66 @@ void cToolhubSettingsWindow::BuildUI()
 		fY += 12.0f;
 
 		mpChkUiSoundsEnable = mpSet->CreateWidgetCheckBox(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 20.0f),
-			_W("Enable tactile UI feedback sounds (clicks, scrub wheels, placing objects & saves)"), pP);
+			_W("Enable tactile UI feedback sounds (clicks, scrub wheels, placing, deleting, rotating & saves)"), pP);
 		mpChkUiSoundsEnable->AddCallback(eGuiMessage_CheckChange, this, kGuiCallback(UiSoundEnable_Changed));
-		fY += 32.0f;
+		fY += 28.0f;
 
-		mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 6.0f, 1.0f), cVector2f(fLabelW, 18.0f), _W("Volume (%):"), pP);
-		mpTxtUiSoundsVol = mpSet->CreateWidgetTextBox(cVector3f(fCtrlX, fY, 1.0f), cVector2f(138.0f, 22.0f), _W("35"), pP, eWidgetTextBoxInputType_Numeric, 5.0f, true);
-		mpTxtUiSoundsVol->SetLowerBound(true, 0.0f);
-		mpTxtUiSoundsVol->SetUpperBound(true, 100.0f);
-		mpTxtUiSoundsVol->SetDecimals(0);
-		mpTxtUiSoundsVol->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(UiSoundVol_Changed));
+		mpLblUiSoundsHint = mpSet->CreateWidgetLabel(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 18.0f),
+			_W("Each sound clip has its own individual Volume (%) scrub wheel below (45% is subtle ear-candy)."), pP);
+		mpLblUiSoundsHint->SetDefaultFontSize(cVector2f(10.8f, 10.8f));
+		fY += 28.0f;
 
-		mpLblUiSoundsHint = mpSet->CreateWidgetLabel(cVector3f(fCtrlX + 150.0f, fY + 8.0f, 1.0f), cVector2f(fCtrlW - 150.0f, 20.0f),
-			_W("Drag the wheel to adjust (35% is subtle ear-candy)"), pP);
-		mpLblUiSoundsHint->SetDefaultFontSize(cVector2f(11.0f, 11.0f));
-		fY += 46.0f;
-
-		mpLblSecUiSoundEvents = mpSet->CreateWidgetLabel(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 18.0f), _W("CUSTOMIZE SOUND CLIPS (.WAV / .OGG / .SNT)"), pP);
-		mpLblSecUiSoundEvents->SetDefaultFontSize(cVector2f(12.5f, 12.5f));
-		fY += 20.0f;
+		mpLblSecUiSoundEvents = mpSet->CreateWidgetLabel(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 18.0f), _W("SOUND CLIPS & INDIVIDUAL VOLUME KNOBS (.OGG / .WAV / .SNT)"), pP);
+		mpLblSecUiSoundEvents->SetDefaultFontSize(cVector2f(12.0f, 12.0f));
+		fY += 18.0f;
 
 		mpDivUiSoundEvents = mpSet->CreateWidgetFrame(cVector3f(fPadX, fY, 1.0f), cVector2f(fInnerW, 1.0f), false, pP);
 		mpDivUiSoundEvents->SetDrawBackground(true);
-		fY += 14.0f;
+		fY += 12.0f;
 
-		const float fSndLabelW = 154.0f;
-		const float fSndCtrlX = fPadX + fSndLabelW + 6.0f;
-		const float fPlayW = 54.0f;
-		const float fBrowseW = 68.0f;
-		const float fResetW = 54.0f;
-		const float fBoxW = fPageW - fSndCtrlX - fPadX - (fPlayW + fBrowseW + fResetW + 14.0f);
+		const float fSndLabelW = 122.0f;
+		const float fSndCtrlX = fPadX + fSndLabelW + 4.0f;
+		const float fVolW = 68.0f;
+		const float fBrowseW = 58.0f;
+		const float fPlayW = 48.0f;
+		const float fResetW = 48.0f;
+		const float fBoxW = fPageW - fSndCtrlX - fPadX - (fVolW + fBrowseW + fPlayW + fResetW + 18.0f);
 
 		for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
 		{
 			eGuiUiSound s = (eGuiUiSound)i;
-			mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 4.0f, 1.0f), cVector2f(fSndLabelW, 18.0f), cToolhubUiSounds::GetSoundLabel(s), pP);
+			mpSet->CreateWidgetLabel(cVector3f(fPadX, fY + 8.0f, 1.0f), cVector2f(fSndLabelW, 18.0f), cToolhubUiSounds::GetSoundLabel(s), pP);
 
-			mvTxtUiSoundFile[i] = mpSet->CreateWidgetTextBox(cVector3f(fSndCtrlX, fY, 1.0f), cVector2f(fBoxW, 24.0f), _W(""), pP);
+			mvTxtUiSoundFile[i] = mpSet->CreateWidgetTextBox(cVector3f(fSndCtrlX, fY + 5.0f, 1.0f), cVector2f(fBoxW, 24.0f), _W(""), pP);
 			mvTxtUiSoundFile[i]->SetUserValue(i);
 			mvTxtUiSoundFile[i]->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(UiSoundPath_Commit));
 
-			float fBX = fSndCtrlX + fBoxW + 4.0f;
-			mvBtnUiSoundBrowse[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY, 1.0f), cVector2f(fBrowseW, 24.0f), _W("Browse"), pP);
+			float fBX = fSndCtrlX + fBoxW + 5.0f;
+			mvTxtUiSoundVol[i] = mpSet->CreateWidgetTextBox(cVector3f(fBX, fY, 1.0f), cVector2f(fVolW, 20.0f), _W("45"), pP, eWidgetTextBoxInputType_Numeric, 5.0f, true);
+			mvTxtUiSoundVol[i]->SetLowerBound(true, 0.0f);
+			mvTxtUiSoundVol[i]->SetUpperBound(true, 100.0f);
+			mvTxtUiSoundVol[i]->SetDecimals(0);
+			mvTxtUiSoundVol[i]->SetUserValue(i);
+			mvTxtUiSoundVol[i]->SetToolTip(_W("Volume (%) for this sound effect"));
+			mvTxtUiSoundVol[i]->SetToolTipEnabled(true);
+			mvTxtUiSoundVol[i]->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(UiSoundItemVol_Changed));
+			fBX += fVolW + 5.0f;
+
+			mvBtnUiSoundBrowse[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY + 5.0f, 1.0f), cVector2f(fBrowseW, 24.0f), _W("Browse"), pP);
 			mvBtnUiSoundBrowse[i]->SetUserValue(i);
 			mvBtnUiSoundBrowse[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(UiSoundBrowse_Pressed));
 			fBX += fBrowseW + 4.0f;
 
-			mvBtnUiSoundPlay[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY, 1.0f), cVector2f(fPlayW, 24.0f), _W("Play"), pP);
+			mvBtnUiSoundPlay[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY + 5.0f, 1.0f), cVector2f(fPlayW, 24.0f), _W("Play"), pP);
 			mvBtnUiSoundPlay[i]->SetUserValue(i);
 			mvBtnUiSoundPlay[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(UiSoundPlay_Pressed));
 			fBX += fPlayW + 4.0f;
 
-			mvBtnUiSoundReset[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY, 1.0f), cVector2f(fResetW, 24.0f), _W("Reset"), pP);
+			mvBtnUiSoundReset[i] = mpSet->CreateWidgetButton(cVector3f(fBX, fY + 5.0f, 1.0f), cVector2f(fResetW, 24.0f), _W("Reset"), pP);
 			mvBtnUiSoundReset[i]->SetUserValue(i);
 			mvBtnUiSoundReset[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(UiSoundReset_Pressed));
 
-			fY += 34.0f;
+			fY += 42.0f;
 		}
 	}
 
@@ -1129,6 +1134,8 @@ void cToolhubSettingsWindow::RefreshFromApp()
 		{
 			if(mvTxtUiSoundFile[i])
 				mvTxtUiSoundFile[i]->SetText(cString::To16Char(uis.GetSoundFile((eGuiUiSound)i)));
+			if(mvTxtUiSoundVol[i])
+				mvTxtUiSoundVol[i]->SetNumericValue(floorf(uis.GetSoundVolume((eGuiUiSound)i) * 100.0f + 0.5f));
 		}
 	}
 
@@ -1266,6 +1273,7 @@ void cToolhubSettingsWindow::UpdateUiSoundsUI()
 	for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
 	{
 		if(mvTxtUiSoundFile[i]) mvTxtUiSoundFile[i]->SetEnabled(bEn);
+		if(mvTxtUiSoundVol[i]) mvTxtUiSoundVol[i]->SetEnabled(bEn);
 		if(mvBtnUiSoundBrowse[i]) mvBtnUiSoundBrowse[i]->SetEnabled(bEn);
 		if(mvBtnUiSoundReset[i]) mvBtnUiSoundReset[i]->SetEnabled(bEn);
 		if(mvBtnUiSoundPlay[i])
@@ -1592,6 +1600,7 @@ bool cToolhubSettingsWindow::AutosaveCustomBrowse_Pressed(iWidget* apWidget, con
 	tWString sStart = !mpApp->GetAutosaveCustomDir().empty() ? mpApp->GetAutosaveCustomDir() : mpApp->GetAutosaveDir();
 	cGuiPopUpFilePicker* pPicker = mpSet->CreatePopUpLoadFilePicker(mvPickerAutosaveDir, false, sStart, true, this, kGuiCallback(AutosaveCustomBrowse_Callback));
 	pPicker->AddCategory(_W("All Files"), _W("*.*"));
+	pPicker->SetFolderSelectMode(true, _W("Select Autosave Folder"));
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, AutosaveCustomBrowse_Pressed);
@@ -1659,10 +1668,24 @@ bool cToolhubSettingsWindow::UiSoundVol_Changed(iWidget* apWidget, const cGuiMes
 	if(mbSyncing || mpApp == NULL || mpTxtUiSoundsVol == NULL) return true;
 	float fPct = cMath::Clamp(mpTxtUiSoundsVol->GetNumericValue(), 0.0f, 100.0f);
 	cToolhubUiSounds::Get().SetVolume(fPct / 100.0f);
-	SetFooterStatus(_W("UI sound volume: ") + cString::ToStringW((int)(fPct + 0.5f)) + _W("% (saved on close)"));
+	SetFooterStatus(_W("Master UI sound volume: ") + cString::ToStringW((int)(fPct + 0.5f)) + _W("% (saved on close)"));
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, UiSoundVol_Changed);
+
+bool cToolhubSettingsWindow::UiSoundItemVol_Changed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbSyncing || apWidget == NULL) return true;
+	int lIdx = apWidget->GetUserValue();
+	if(lIdx >= 0 && lIdx < eGuiUiSound_LastEnum && mvTxtUiSoundVol[lIdx])
+	{
+		float fPct = cMath::Clamp(mvTxtUiSoundVol[lIdx]->GetNumericValue(), 0.0f, 100.0f);
+		cToolhubUiSounds::Get().SetSoundVolume((eGuiUiSound)lIdx, fPct / 100.0f);
+		SetFooterStatus(tWString(cToolhubUiSounds::GetSoundLabel((eGuiUiSound)lIdx)) + _W(" ") + cString::ToStringW((int)(fPct + 0.5f)) + _W("%"));
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubSettingsWindow, UiSoundItemVol_Changed);
 
 bool cToolhubSettingsWindow::UiSoundPath_Commit(iWidget* apWidget, const cGuiMessageData& aData)
 {
@@ -1731,9 +1754,11 @@ bool cToolhubSettingsWindow::UiSoundReset_Pressed(iWidget* apWidget, const cGuiM
 	{
 		const char* sDef = cToolhubUiSounds::GetDefaultSoundFile((eGuiUiSound)lIdx);
 		cToolhubUiSounds::Get().SetSoundFile((eGuiUiSound)lIdx, sDef);
+		cToolhubUiSounds::Get().SetSoundVolume((eGuiUiSound)lIdx, 0.45f);
 		if(mvTxtUiSoundFile[lIdx]) mvTxtUiSoundFile[lIdx]->SetText(cString::To16Char(sDef));
+		if(mvTxtUiSoundVol[lIdx]) mvTxtUiSoundVol[lIdx]->SetNumericValue(45.0f);
 		if(mpApp) mpApp->SavePreferencesNow();
-		SetFooterStatus(_W("Reset UI sound to default"));
+		SetFooterStatus(_W("Reset UI sound & volume to default"));
 	}
 	return true;
 }

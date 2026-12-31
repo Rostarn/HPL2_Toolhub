@@ -30,6 +30,9 @@
 
 #ifdef WIN32
 #include <windows.h>
+#ifdef LoadBitmap
+#undef LoadBitmap
+#endif
 #else
 #include <limits.h>
 #include <unistd.h>

@@ -60,6 +60,7 @@ struct cToolhubTabBarWidgets
 	cWidgetLabel* mpHintLabel;
 	cWidgetLabel* mpScaleLabel;
 	cWidgetComboBox* mpScaleCombo;
+	cWidgetButton* mpMusicButton;
 	cWidgetButton* mpSettingsButton;
 	cWidgetButton* mpReloadButton;
 	cWidgetButton* mpQuitButton;
@@ -74,6 +75,7 @@ struct cToolhubTabBarWidgets
 		mpHintLabel = NULL;
 		mpScaleLabel = NULL;
 		mpScaleCombo = NULL;
+		mpMusicButton = NULL;
 		mpSettingsButton = NULL;
 		mpReloadButton = NULL;
 		mpQuitButton = NULL;
@@ -235,6 +237,9 @@ protected:
 
 	bool SettingsButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(SettingsButton_Pressed);
+
+	bool MusicButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(MusicButton_Pressed);
 
 	bool ReloadButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(ReloadButton_Pressed);

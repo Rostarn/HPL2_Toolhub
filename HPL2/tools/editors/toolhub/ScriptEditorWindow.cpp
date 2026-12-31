@@ -252,6 +252,9 @@ cScriptEditorWindow::cScriptEditorWindow(iEditorBase* apEditor)
 	mpBtnFontUp = NULL;
 	mpToolbarSep = NULL;
 	mpModeSwitchFrame = NULL;
+	mpBtnJumpManual = NULL;
+	mpBtnJumpNodes = NULL;
+	mpBtnJumpEvents = NULL;
 	mpLblFilePath = NULL;
 
 	mViewMode = eScriptViewMode_RawHps;
@@ -459,6 +462,31 @@ void cScriptEditorWindow::OnInitLayout()
 	mpModeSwitchFrame->SetToolTipEnabled(true);
 	mpModeSwitchFrame->AddCallback(eGuiMessage_OnDraw, this, kGuiCallback(ModeSwitch_OnDraw));
 	mpModeSwitchFrame->AddCallback(eGuiMessage_MouseDown, this, kGuiCallback(ModeSwitch_MouseDown));
+	fX += 242.0f;
+
+	// Quick-jump section buttons (visible in Raw HPS view for instant navigation!)
+	mpBtnJumpManual = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(62.0f, fBtnH), _W("Manual"), mpToolbarFrame);
+	mpBtnJumpManual->SetDefaultFontSize(cVector2f(11.0f));
+	mpBtnJumpManual->SetUserValue(0);
+	mpBtnJumpManual->SetToolTip(_W("Jump straight to manual AngelScript code at the top of the file"));
+	mpBtnJumpManual->SetToolTipEnabled(true);
+	mpBtnJumpManual->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnJumpSection_Pressed));
+	fX += 66.0f;
+
+	mpBtnJumpNodes = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(56.0f, fBtnH), _W("Nodes"), mpToolbarFrame);
+	mpBtnJumpNodes->SetDefaultFontSize(cVector2f(11.0f));
+	mpBtnJumpNodes->SetUserValue(1);
+	mpBtnJumpNodes->SetToolTip(_W("Jump to the auto-managed Visual Nodes code block"));
+	mpBtnJumpNodes->SetToolTipEnabled(true);
+	mpBtnJumpNodes->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnJumpSection_Pressed));
+	fX += 60.0f;
+
+	mpBtnJumpEvents = mpSet->CreateWidgetButton(cVector3f(fX, fBtnY, 1.0f), cVector2f(60.0f, fBtnH), _W("Events"), mpToolbarFrame);
+	mpBtnJumpEvents->SetDefaultFontSize(cVector2f(11.0f));
+	mpBtnJumpEvents->SetUserValue(2);
+	mpBtnJumpEvents->SetToolTip(_W("Jump to the auto-managed Event Creator code block"));
+	mpBtnJumpEvents->SetToolTipEnabled(true);
+	mpBtnJumpEvents->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(BtnJumpSection_Pressed));
 
 	mpLblFilePath = mpSet->CreateWidgetLabel(cVector3f(0, 9.0f, 1.0f), cVector2f(200, 18.0f), _W("Untitled.hps"), mpToolbarFrame);
 	mpLblFilePath->SetDefaultFontColor(cToolhubTheme::kTextPrimary);
@@ -807,7 +835,15 @@ void cScriptEditorWindow::UpdateLayout()
 	mpToolbarFrame->SetSize(cVector2f(vTotal.x, kToolbarHeight));
 	mpToolbarDivider->SetSize(cVector2f(vTotal.x, 1.0f));
 
+	bool bRawHps = (mViewMode == eScriptViewMode_RawHps);
+	bool bShowJumpBtns = bRawHps && (vTotal.x >= 1255.0f);
+	if(mpBtnJumpManual) mpBtnJumpManual->SetVisible(bShowJumpBtns);
+	if(mpBtnJumpNodes)  mpBtnJumpNodes->SetVisible(bShowJumpBtns);
+	if(mpBtnJumpEvents) mpBtnJumpEvents->SetVisible(bShowJumpBtns);
+
 	float fButtonsEnd = mpModeSwitchFrame ? (mpModeSwitchFrame->GetLocalPosition().x + mpModeSwitchFrame->GetSize().x + 8.0f) : 1058.0f;
+	if(bShowJumpBtns && mpBtnJumpEvents)
+		fButtonsEnd = mpBtnJumpEvents->GetLocalPosition().x + mpBtnJumpEvents->GetSize().x + 8.0f;
 	float fPathW = vTotal.x - fButtonsEnd - 12.0f;
 	if(fPathW < 80.0f) fPathW = 80.0f;
 	mpLblFilePath->SetPosition(cVector3f(vTotal.x - fPathW - 10.0f, 9.0f, 1.0f));
@@ -834,7 +870,6 @@ void cScriptEditorWindow::UpdateLayout()
 	if(fWorkH < 100.0f) fWorkH = 100.0f;
 
 	// Visual Nodes / Event Creator / Raw HPS visibility
-	bool bRawHps = (mViewMode == eScriptViewMode_RawHps);
 	if(mpNodeWorkspace)
 	{
 		mpNodeWorkspace->SetBounds(cVector3f(0, fWorkY, 3.0f), cVector2f(vTotal.x, fWorkH));
@@ -3596,6 +3631,93 @@ void cScriptEditorWindow::StopEventPlayback()
 		mpEventWorkspace->DeactivateLive3DPreview();
 	}
 }
+
+bool cScriptEditorWindow::BtnJumpSection_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(apWidget == NULL || mvLines.empty()) return true;
+	int lMode = apWidget->GetUserValue();
+	int lTarget = 0;
+
+	if(lMode == 0) // Manual code at top (jump to OnStart or line 0)
+	{
+		lTarget = 0;
+		for(int i = 0; i < (int)mvLines.size(); ++i)
+		{
+			if(mvLines[i].find("TOOLHUB_NODES_CODE_BEGIN") != tString::npos ||
+			   mvLines[i].find("TOOLHUB_EVENTS_BEGIN") != tString::npos)
+				break;
+			if(mvLines[i].find("void OnStart()") != tString::npos)
+			{
+				lTarget = i;
+				break;
+			}
+		}
+		mlCursorLine = lTarget;
+		mlCursorCol = 0;
+		ClearSelection();
+		mlScrollLine = cMath::Max(0, lTarget - 2);
+		EnsureCursorVisible();
+		UpdateScrollbars();
+		UpdateHeaderAndStatus();
+		FocusCodeCanvas();
+		SetStatus(_W("Jumped to Manual Script section (line ") + cString::ToStringW(lTarget + 1) + _W(")"), kStatusOk);
+	}
+	else if(lMode == 1) // Visual Nodes region
+	{
+		int lFound = -1;
+		for(int i = 0; i < (int)mvLines.size(); ++i)
+		{
+			if(mvLines[i].find("TOOLHUB_NODES_CODE_BEGIN") != tString::npos ||
+			   mvLines[i].find("@TOOLHUB_NODES_BEGIN") != tString::npos)
+			{
+				lFound = i;
+				break;
+			}
+		}
+		if(lFound >= 0)
+		{
+			mlCursorLine = lFound;
+			mlCursorCol = 0;
+			ClearSelection();
+			mlScrollLine = cMath::Max(0, lFound - 2);
+			EnsureCursorVisible();
+			UpdateScrollbars();
+			UpdateHeaderAndStatus();
+			FocusCodeCanvas();
+			SetStatus(_W("Jumped to Visual Nodes block (line ") + cString::ToStringW(lFound + 1) + _W(")"), kStatusOk);
+		}
+		else
+			SetStatus(_W("No Visual Nodes block in this script yet"), kStatusWarn);
+	}
+	else if(lMode == 2) // Event Creator region
+	{
+		int lFound = -1;
+		for(int i = 0; i < (int)mvLines.size(); ++i)
+		{
+			if(mvLines[i].find("TOOLHUB_EVENTS_BEGIN") != tString::npos)
+			{
+				lFound = i;
+				break;
+			}
+		}
+		if(lFound >= 0)
+		{
+			mlCursorLine = lFound;
+			mlCursorCol = 0;
+			ClearSelection();
+			mlScrollLine = cMath::Max(0, lFound - 2);
+			EnsureCursorVisible();
+			UpdateScrollbars();
+			UpdateHeaderAndStatus();
+			FocusCodeCanvas();
+			SetStatus(_W("Jumped to Event Creator block (line ") + cString::ToStringW(lFound + 1) + _W(")"), kStatusOk);
+		}
+		else
+			SetStatus(_W("No Event Creator block in this script yet"), kStatusWarn);
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cScriptEditorWindow, BtnJumpSection_Pressed);
 
 bool cScriptEditorWindow::JumpToCodeSnippet(const tString& asNeedle)
 {

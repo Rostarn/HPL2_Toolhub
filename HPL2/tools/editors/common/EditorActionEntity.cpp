@@ -141,6 +141,8 @@ void cEditorActionEntityDelete::DoModify()
 		mpSelection->RemoveEntity(pEnt);
 		mpEditorWorld->DestroyEntityWrapper(pEnt);
 	}
+	if(!mvEntityData.empty())
+		cGui::TriggerUiSound(eGuiUiSound_Delete);
 }
 
 //---------------------------------------------------------------------------------------

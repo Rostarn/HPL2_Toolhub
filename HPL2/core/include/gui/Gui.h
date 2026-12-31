@@ -64,6 +64,8 @@ namespace hpl {
 		eGuiUiSound_Click = 0,
 		eGuiUiSound_WheelTick,
 		eGuiUiSound_PlaceObject,
+		eGuiUiSound_Delete,
+		eGuiUiSound_RotateTick,
 		eGuiUiSound_Save,
 		eGuiUiSound_LastEnum
 	};

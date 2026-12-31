@@ -47,6 +47,12 @@
 #include "EditorActionMisc.h"
 
 #include <algorithm>
+#ifdef WIN32
+#include <windows.h>
+#ifdef LoadBitmap
+#undef LoadBitmap
+#endif
+#endif
 
 #include "../common/DirectoryHandler.h"
 

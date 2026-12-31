@@ -234,6 +234,9 @@ protected:
 	bool BtnFontLarger_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(BtnFontLarger_Pressed);
 
+	bool BtnJumpSection_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(BtnJumpSection_Pressed);
+
 	// Callbacks - Find bar
 	bool FindInput_Changed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(FindInput_Changed);
@@ -400,6 +403,9 @@ protected:
 	cWidgetButton* mpBtnFontUp;
 	cWidgetFrame* mpToolbarSep;
 	cWidgetFrame* mpModeSwitchFrame;
+	cWidgetButton* mpBtnJumpManual;
+	cWidgetButton* mpBtnJumpNodes;
+	cWidgetButton* mpBtnJumpEvents;
 	cWidgetLabel* mpLblFilePath;
 
 	// Visual Node & Event Creator Workspaces

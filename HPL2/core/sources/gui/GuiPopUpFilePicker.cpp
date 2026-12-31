@@ -83,6 +83,7 @@ namespace hpl {
 		mpCallback = apCallback;
 		mbCallbackInvoked = false;
 		mbUpdatingPlaces = false;
+		mbFolderSelectMode = false;
 
 		msStartFilename = cString::GetFileNameW(asStartFilename);
 		if(msStartFilename.empty())
@@ -100,6 +101,7 @@ namespace hpl {
 		mpPlacesList = NULL;
 		mpSearchInput = NULL;
 		mpBtnClearSearch = NULL;
+		mpLblFileName = NULL;
 		mpCurrentFileName = NULL;
 		mpFileList = NULL;
 		mpFilterList = NULL;
@@ -136,6 +138,27 @@ namespace hpl {
 	void cGuiPopUpFilePicker::SetLoadFileListDest( tWStringVec &asFileList )
 	{
 		mpLoadFileListDest = &asFileList;
+	}
+
+	//-------------------------------------------------------------------------------
+
+	void cGuiPopUpFilePicker::SetFolderSelectMode(bool abX, const tWString& asTitle)
+	{
+		mbFolderSelectMode = abX;
+		if(!abX) return;
+
+		if(mpWindow && !asTitle.empty())
+			mpWindow->SetText(asTitle);
+		if(mpLblFileName)
+			mpLblFileName->SetText(_W("Folder:"));
+		if(mvButtons[1])
+			mvButtons[1]->SetText(_W("Select Folder"));
+		if(mpCurrentFileName)
+		{
+			mpCurrentFileName->SetText(_W(""));
+			mpCurrentFileName->SetToolTip(_W("Select a folder below or navigate inside it, then click Select Folder"));
+		}
+		SetStatusMessage(_W("Navigate into or highlight a folder, then click Select Folder."), false);
 	}
 
 	//-------------------------------------------------------------------------
@@ -333,6 +356,50 @@ namespace hpl {
 		{
 			tWString sRawName = mpCurrentFileName ? mpCurrentFileName->GetText() : _W("");
 			tWString sCleanName = CleanUserPathInput(sRawName);
+
+			if(mbFolderSelectMode)
+			{
+				tWString sCurFull = GetCurrentFullPath();
+				tWString sChosenDir;
+				if(sCleanName.empty())
+				{
+					sChosenDir = sCurFull;
+				}
+				else if(cPlatform::FolderExists(sCleanName))
+				{
+					sChosenDir = sCleanName;
+				}
+				else if(!sCurFull.empty() && cPlatform::FolderExists(sCurFull + sCleanName))
+				{
+					sChosenDir = sCurFull + sCleanName;
+				}
+				else if(!sCurFull.empty() && cPlatform::FileExists(sCurFull + sCleanName))
+				{
+					sChosenDir = sCurFull;
+				}
+				else
+				{
+					SetStatusMessage(_W("Folder does not exist: ") + sCleanName, true);
+					return true;
+				}
+
+				if(sChosenDir.empty())
+				{
+					SetStatusMessage(_W("Please open a drive or folder first."), true);
+					return true;
+				}
+
+				sChosenDir = cString::AddSlashAtEndW(cString::ReplaceCharToW(sChosenDir, _W("\\"), _W("/")));
+				if(mpLoadFileListDest)
+				{
+					mpLoadFileListDest->clear();
+					mpLoadFileListDest->push_back(sChosenDir);
+				}
+				if(mpSaveFileDest)
+					*mpSaveFileDest = sChosenDir;
+				ClosePopUp(true);
+				return true;
+			}
 
 			if(sCleanName.empty())
 			{
@@ -534,6 +601,21 @@ namespace hpl {
 				sPath = pItem->GetProperty(1)->GetText();
 		}
 
+		if(mbFolderSelectMode)
+		{
+			if(sPath != _W("") && cPlatform::FolderExists(sCurPath + sPath))
+			{
+				mpCurrentFileName->SetText(sPath);
+				SetStatusMessage(sCurPath + sPath + _W("/"), false);
+			}
+			else
+			{
+				mpCurrentFileName->SetText(_W(""));
+				SetStatusMessage(sCurPath, false);
+			}
+			return true;
+		}
+
 		if(sPath != _W("") && cPlatform::FolderExists(sCurPath + sPath) == false)
 		{
 			mpCurrentFileName->SetText( sPath );
@@ -690,6 +772,9 @@ namespace hpl {
 		// Clear search query when switching folders so new directory is never hidden
 		if(mpSearchInput && !mpSearchInput->GetText().empty())
 			mpSearchInput->SetText(_W(""));
+
+		if(mbFolderSelectMode && mpCurrentFileName)
+			mpCurrentFileName->SetText(_W(""));
 
 		// Sync active highlight in Places sidebar
 		if(mpPlacesList)
@@ -977,12 +1062,12 @@ namespace hpl {
 
 		// Row 1: File name + Primary Action Button (Open / Save)
 		const float fRow1Y = fFooterY + 10.0f;
-		cWidgetLabel* pLblFile = mpSet->CreateWidgetLabel(
+		mpLblFileName = mpSet->CreateWidgetLabel(
 			cVector3f(fPad, fRow1Y + 4.0f, 0.3f),
 			cVector2f(fLblW, 18.0f),
 			_W("File name:"),
 			mpWindow);
-		if(bModern) pLblFile->SetDefaultFontColor(tc.mTextPrimary);
+		if(bModern) mpLblFileName->SetDefaultFontColor(tc.mTextPrimary);
 
 		mpCurrentFileName = mpSet->CreateWidgetTextBox(
 			cVector3f(fInputX, fRow1Y, 0.5f),

@@ -2864,7 +2864,7 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + FormatBoolLiteral(GetParam(aNode, 1), false) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
 	}
-	else if(T == "SwingDoorPush")
+	if(T == "SwingDoorPush")
 	{
 		tString sDoor = EscapeAsString(GetParam(aNode, 0));
 		asOutBody += ind + "SetSwingDoorDisableAutoClose(" + sDoor + ", true);\n";
@@ -2874,7 +2874,7 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 3), "800.0f") + ", \"world\");\n";
 	}
-	else if(T == "DoorGentleMove")
+	if(T == "DoorGentleMove")
 	{
 		tString sDoor = EscapeAsString(GetParam(aNode, 0));
 		tString sMode = GetParam(aNode, 1, "Open");
@@ -2895,37 +2895,37 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 			asOutBody += ind + "AddPropForce(" + sDoor + ", 0.0f, 0.0f, " + sSign + sForce + ", \"local\");\n";
 		}
 	}
-	else if(T == "SetLevelDoorLocked")
+	if(T == "SetLevelDoorLocked")
 	{
 		asOutBody += ind + "SetLevelDoorLocked(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), false) + ");\n";
 	}
-	else if(T == "SetEntityActive")
+	if(T == "SetEntityActive")
 	{
 		asOutBody += ind + "SetEntityActive(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
 	}
-	else if(T == "SetLampLit")
+	if(T == "SetLampLit")
 	{
 		asOutBody += ind + "SetLampLit(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), true) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
 	}
-	else if(T == "GiveItemFromFile")
+	if(T == "GiveItemFromFile")
 	{
 		asOutBody += ind + "GiveItemFromFile(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ");\n";
 	}
-	else if(T == "RemoveItem")
+	if(T == "RemoveItem")
 	{
 		asOutBody += ind + "RemoveItem(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
 	}
-	else if(T == "SetMoveObjectState")
+	if(T == "SetMoveObjectState")
 	{
 		asOutBody += ind + "SetMoveObjectState(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
 	}
-	else if(T == "AddPropForce")
+	if(T == "AddPropForce")
 	{
 		asOutBody += ind + "AddPropForce(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", "
@@ -2933,7 +2933,7 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + FormatFloatLiteral(GetParam(aNode, 3), "500.0f") + ", "
 				  + EscapeAsString(GetParam(aNode, 4, "world")) + ");\n";
 	}
-	else if(T == "AddPropImpulse")
+	if(T == "AddPropImpulse")
 	{
 		asOutBody += ind + "AddPropImpulse(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", "
@@ -2941,16 +2941,16 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + FormatFloatLiteral(GetParam(aNode, 3), "4.0f") + ", "
 				  + EscapeAsString(GetParam(aNode, 4, "world")) + ");\n";
 	}
-	else if(T == "SetPropHealth")
+	if(T == "SetPropHealth")
 	{
 		asOutBody += ind + "SetPropHealth(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ");\n";
 	}
-	else if(T == "SetPlayerActive")
+	if(T == "SetPlayerActive")
 	{
 		asOutBody += ind + "SetPlayerActive(" + FormatBoolLiteral(GetParam(aNode, 0), false) + ");\n";
 	}
-	else if(T == "ChangeMap")
+	if(T == "ChangeMap")
 	{
 		asOutBody += ind + "ChangeMap(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ", "
@@ -2958,7 +2958,7 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + EscapeAsString(GetParam(aNode, 3)) + ");\n";
 	}
 	// ---- AUDIO, LIGHTS & SCARES ----
-	else if(T == "PlaySoundAtEntity")
+	if(T == "PlaySoundAtEntity")
 	{
 		asOutBody += ind + "PlaySoundAtEntity(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ", "
@@ -2966,17 +2966,17 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + FormatFloatLiteral(GetParam(aNode, 3), "0.0f") + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 4), false) + ");\n";
 	}
-	else if(T == "PlayGuiSound")
+	if(T == "PlayGuiSound")
 	{
 		asOutBody += ind + "PlayGuiSound(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
 	}
-	else if(T == "StopSound")
+	if(T == "StopSound")
 	{
 		asOutBody += ind + "StopSound(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
 	}
-	else if(T == "PlayMusic")
+	if(T == "PlayMusic")
 	{
 		asOutBody += ind + "PlayMusic(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), true) + ", "
@@ -2985,12 +2985,12 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + FormatIntLiteral(GetParam(aNode, 4), "1") + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 5), true) + ");\n";
 	}
-	else if(T == "StopMusic")
+	if(T == "StopMusic")
 	{
 		asOutBody += ind + "StopMusic(" + FormatFloatLiteral(GetParam(aNode, 0), "2.0f") + ", "
 				  + FormatIntLiteral(GetParam(aNode, 1), "1") + ");\n";
 	}
-	else if(T == "FadeLightTo")
+	if(T == "FadeLightTo")
 	{
 		asOutBody += ind + "FadeLightTo(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ", "
@@ -3000,112 +3000,112 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + FormatFloatLiteral(GetParam(aNode, 5), "-1.0f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 6), "1.5f") + ");\n";
 	}
-	else if(T == "SetLightVisible")
+	if(T == "SetLightVisible")
 	{
 		asOutBody += ind + "SetLightVisible(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), false) + ");\n";
 	}
-	else if(T == "CreateParticleAtEntity")
+	if(T == "CreateParticleAtEntity")
 	{
 		asOutBody += ind + "CreateParticleSystemAtEntity(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ", "
 				  + EscapeAsString(GetParam(aNode, 2)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 3), false) + ");\n";
 	}
-	else if(T == "GiveSanityDamage")
+	if(T == "GiveSanityDamage")
 	{
 		asOutBody += ind + "GiveSanityDamage(" + FormatFloatLiteral(GetParam(aNode, 0), "15.0f") + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
 	}
-	else if(T == "GiveSanityBoost")
+	if(T == "GiveSanityBoost")
 	{
 		if(cString::ToLowerCase(GetParam(aNode, 0)) == "full")
 			asOutBody += ind + "GiveSanityBoost();\n";
 		else
 			asOutBody += ind + "GiveSanityBoostSmall();\n";
 	}
-	else if(T == "StartPlayerLookAt")
+	if(T == "StartPlayerLookAt")
 	{
 		asOutBody += ind + "StartPlayerLookAt(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "3.0f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 2), "5.0f") + ", \"\");\n";
 	}
-	else if(T == "StopPlayerLookAt")
+	if(T == "StopPlayerLookAt")
 	{
 		asOutBody += ind + "StopPlayerLookAt();\n";
 	}
-	else if(T == "StartScreenShake")
+	if(T == "StartScreenShake")
 	{
 		asOutBody += ind + "StartScreenShake(" + FormatFloatLiteral(GetParam(aNode, 0), "0.06f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "0.8f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 2), "0.1f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 3), "0.4f") + ");\n";
 	}
-	else if(T == "FadeOutScreen")
+	if(T == "FadeOutScreen")
 	{
 		asOutBody += ind + "FadeOut(" + FormatFloatLiteral(GetParam(aNode, 0), "1.5f") + ");\n";
 	}
-	else if(T == "FadeInScreen")
+	if(T == "FadeInScreen")
 	{
 		asOutBody += ind + "FadeIn(" + FormatFloatLiteral(GetParam(aNode, 0), "1.5f") + ");\n";
 	}
-	else if(T == "FadeImageTrail")
+	if(T == "FadeImageTrail")
 	{
 		asOutBody += ind + "FadeImageTrailTo(" + FormatFloatLiteral(GetParam(aNode, 0), "1.2f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
 	}
-	else if(T == "ReactScare")
+	if(T == "ReactScare")
 	{
 		asOutBody += ind + "PlayGuiSound(" + EscapeAsString(GetParam(aNode, 0, "react_scare.snt")) + ", 1.0f);\n";
 		asOutBody += ind + "GiveSanityDamage(" + FormatFloatLiteral(GetParam(aNode, 1), "15.0f") + ", true);\n";
 		asOutBody += ind + "StartScreenShake(" + FormatFloatLiteral(GetParam(aNode, 2), "0.05f") + ", 0.6f, 0.1f, 0.3f);\n";
 	}
 	// ---- MESSAGES, QUESTS & NOTES ----
-	else if(T == "SetMessage")
+	if(T == "SetMessage")
 	{
 		asOutBody += ind + "SetMessage(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 2), "3.0f") + ");\n";
 	}
-	else if(T == "AddQuest")
+	if(T == "AddQuest")
 	{
 		asOutBody += ind + "AddQuest(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ");\n";
 	}
-	else if(T == "CompleteQuest")
+	if(T == "CompleteQuest")
 	{
 		asOutBody += ind + "CompleteQuest(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ");\n";
 	}
-	else if(T == "GiveHint")
+	if(T == "GiveHint")
 	{
 		asOutBody += ind + "GiveHint(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ", "
 				  + EscapeAsString(GetParam(aNode, 2)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 3), "6.0f") + ");\n";
 	}
-	else if(T == "SetDeathHint")
+	if(T == "SetDeathHint")
 	{
 		asOutBody += ind + "SetDeathHint(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ");\n";
 	}
-	else if(T == "AddNote")
+	if(T == "AddNote")
 	{
 		asOutBody += ind + "AddNote(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ");\n";
 	}
-	else if(T == "AddDiary")
+	if(T == "AddDiary")
 	{
 		asOutBody += ind + "AddDiary(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ");\n";
 	}
-	else if(T == "AddDebugMessage")
+	if(T == "AddDebugMessage")
 	{
 		asOutBody += ind + "AddDebugMessage(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), false) + ");\n";
 	}
 	// ---- FLOW, TIMERS & LOGIC ----
-	else if(T == "Delay")
+	if(T == "Delay")
 	{
 		std::vector<int> vNext = GetTargetNodesForPin(aNode.mlId, 0);
 		int lIdx = ++alDelayCounter;
@@ -3123,7 +3123,7 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 		asOutExtraFuncs += "\nvoid " + sFuncName + "(string &in asTimer)\n{\n" + sDelayBody + "}\n";
 		return; // Delay consumes its own output pin via the generated callback
 	}
-	else if(T == "Sequence")
+	if(T == "Sequence")
 	{
 		for(int p = 0; p < 3; ++p)
 		{
@@ -3131,17 +3131,17 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 		}
 		return;
 	}
-	else if(T == "SetLocalVarInt")
+	if(T == "SetLocalVarInt")
 	{
 		asOutBody += ind + "SetLocalVarInt(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatIntLiteral(GetParam(aNode, 1), "1") + ");\n";
 	}
-	else if(T == "AddLocalVarInt")
+	if(T == "AddLocalVarInt")
 	{
 		asOutBody += ind + "AddLocalVarInt(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatIntLiteral(GetParam(aNode, 1), "1") + ");\n";
 	}
-	else if(T == "IfLocalVarInt")
+	if(T == "IfLocalVarInt")
 	{
 		tString sOp = GetParam(aNode, 1, "==");
 		if(sOp != "==" && sOp != "!=" && sOp != "<" && sOp != ">" && sOp != "<=" && sOp != ">=")
@@ -3163,7 +3163,7 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 		}
 		return;
 	}
-	else if(T == "RandomBranch")
+	if(T == "RandomBranch")
 	{
 		std::vector<int> vA = GetTargetNodesForPin(aNode.mlId, 0);
 		std::vector<int> vB = GetTargetNodesForPin(aNode.mlId, 1);
@@ -3180,7 +3180,7 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 		}
 		return;
 	}
-	else if(T == "StartEventSequence")
+	if(T == "StartEventSequence")
 	{
 		tString sEv = GetParam(aNode, 0);
 		tString sFn;
@@ -3194,63 +3194,63 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 		if(std::isdigit((unsigned char)sFn[0])) sFn = "Ev_" + sFn;
 		asOutBody += ind + "StartEvent_" + sFn + "();\n";
 	}
-	else if(T == "StartTimer")
+	if(T == "StartTimer")
 	{
 		asOutBody += ind + "AddTimer(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "2.0f") + ", "
 				  + EscapeAsString(GetParam(aNode, 2)) + ");\n";
 	}
-	else if(T == "CustomCode")
+	if(T == "CustomCode")
 	{
 		tString sRaw = GetParam(aNode, 0);
 		if(!sRaw.empty())
 			asOutBody += ind + sRaw + "\n";
 	}
-	else if(T == "Reroute")
+	if(T == "Reroute")
 	{
 		// Transparent pass-through: emits no code and forwards directly to connected outputs below
 	}
-	else if(T == "StickyNote")
+	if(T == "StickyNote")
 	{
 		return;
 	}
 	// ---- ENEMIES & AI ----
-	else if(T == "ActivateEnemy")
+	if(T == "ActivateEnemy")
 	{
 		asOutBody += ind + "SetEntityActive(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
 	}
-	else if(T == "FadeEnemyToSmoke")
+	if(T == "FadeEnemyToSmoke")
 	{
 		asOutBody += ind + "FadeEnemyToSmoke(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
 	}
-	else if(T == "AddEnemyPatrolNode")
+	if(T == "AddEnemyPatrolNode")
 	{
 		asOutBody += ind + "AddEnemyPatrolNode(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ", "
 				  + EscapeAsString(GetParam(aNode, 3)) + ");\n";
 	}
-	else if(T == "ClearEnemyPatrolNodes")
+	if(T == "ClearEnemyPatrolNodes")
 	{
 		asOutBody += ind + "ClearEnemyPatrolNodes(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
 	}
-	else if(T == "ShowEnemyPlayerPosition")
+	if(T == "ShowEnemyPlayerPosition")
 	{
 		asOutBody += ind + "ShowEnemyPlayerPosition(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
 	}
-	else if(T == "AlertEnemyOfPlayerPresence")
+	if(T == "AlertEnemyOfPlayerPresence")
 	{
 		asOutBody += ind + "AlertEnemyOfPlayerPresence(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
 	}
-	else if(T == "SetEnemyDisableTriggers")
+	if(T == "SetEnemyDisableTriggers")
 	{
 		asOutBody += ind + "SetEnemyDisableTriggers(" + EscapeAsString(GetParam(aNode, 0)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
 	}
 	// ---- SCREEN OVERLAYS ----
-	else if(T == "OverlayBloodSplat")
+	if(T == "OverlayBloodSplat")
 	{
 		asOutBody += ind + "GivePlayerDamage("
 				  + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", "
@@ -3258,21 +3258,21 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + FormatBoolLiteral(GetParam(aNode, 2), false) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 3), false) + ");\n";
 	}
-	else if(T == "OverlayScreenFlash")
+	if(T == "OverlayScreenFlash")
 	{
 		asOutBody += ind + "StartEffectFlash("
 				  + FormatFloatLiteral(GetParam(aNode, 0), "0.15f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 1), "0.35f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 2), "1.2f") + ");\n";
 	}
-	else if(T == "OverlayEmotionFlash")
+	if(T == "OverlayEmotionFlash")
 	{
 		asOutBody += ind + "StartEffectEmotionFlash("
 				  + EscapeAsString(GetParam(aNode, 0, "Messages")) + ", "
 				  + EscapeAsString(GetParam(aNode, 1)) + ", "
 				  + EscapeAsString(GetParam(aNode, 2)) + ");\n";
 	}
-	else if(T == "OverlayBlackBars")
+	if(T == "OverlayBlackBars")
 	{
 		bool bOn = (FormatBoolLiteral(GetParam(aNode, 0), true) == "true");
 		bool bHideCross = (FormatBoolLiteral(GetParam(aNode, 1), true) == "true");
@@ -3290,7 +3290,7 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 			if(bHideCross) asOutBody += ind + "ShowPlayerCrossHairIcons(true);\n";
 		}
 	}
-	else if(T == "OverlayMask")
+	if(T == "OverlayMask")
 	{
 		tString sPreset = GetParam(aNode, 0, "DarkVignette");
 		if(sPreset.empty()) sPreset = "DarkVignette";
@@ -3303,7 +3303,7 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 			asOutBody += ind + "FadeRadialBlurTo(0.08f, 2.0f);\n";
 		}
 	}
-	else if(T == "OverlayStopAll")
+	if(T == "OverlayStopAll")
 	{
 		asOutBody += ind + "StopCurrentInsanityEvent();\n";
 		asOutBody += ind + "FadePlayerAspectMulTo(1.0f, 2.0f);\n";
@@ -3312,225 +3312,225 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 			asOutBody += ind + "ShowPlayerCrossHairIcons(true);\n";
 	}
 	// ---- PLAYER & LANTERN ----
-	else if(T == "TeleportPlayer")
+	if(T == "TeleportPlayer")
 		asOutBody += ind + "TeleportPlayer(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "SetPlayerPos")
+	if(T == "SetPlayerPos")
 		asOutBody += ind + "SetPlayerPos(" + FormatFloatLiteral(GetParam(aNode, 0), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ");\n";
-	else if(T == "SetPlayerCrouching")
+	if(T == "SetPlayerCrouching")
 		asOutBody += ind + "SetPlayerCrouching(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "ChangePlayerStateToNormal")
+	if(T == "ChangePlayerStateToNormal")
 		asOutBody += ind + "ChangePlayerStateToNormal();\n";
-	else if(T == "AddPlayerBodyForce")
+	if(T == "AddPlayerBodyForce")
 		asOutBody += ind + "AddPlayerBodyForce(" + FormatFloatLiteral(GetParam(aNode, 0), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "5000.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
-	else if(T == "MovePlayerForward")
+	if(T == "MovePlayerForward")
 		asOutBody += ind + "MovePlayerForward(" + FormatFloatLiteral(GetParam(aNode, 0), "1.0f") + ");\n";
-	else if(T == "ShowPlayerCrossHairIcons")
+	if(T == "ShowPlayerCrossHairIcons")
 		asOutBody += ind + "ShowPlayerCrossHairIcons(" + FormatBoolLiteral(GetParam(aNode, 0), false) + ");\n";
-	else if(T == "SetPlayerHealth")
+	if(T == "SetPlayerHealth")
 		asOutBody += ind + "SetPlayerHealth(" + FormatFloatLiteral(GetParam(aNode, 0), "100.0f") + ");\n";
-	else if(T == "AddPlayerHealth")
+	if(T == "AddPlayerHealth")
 		asOutBody += ind + "AddPlayerHealth(" + FormatFloatLiteral(GetParam(aNode, 0), "25.0f") + ");\n";
-	else if(T == "GivePlayerDamage")
+	if(T == "GivePlayerDamage")
 		asOutBody += ind + "GivePlayerDamage(" + FormatFloatLiteral(GetParam(aNode, 0), "25.0f") + ", " + EscapeAsString(GetParam(aNode, 1, "BloodSplat")) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
-	else if(T == "SetPlayerSanity")
+	if(T == "SetPlayerSanity")
 		asOutBody += ind + "SetPlayerSanity(" + FormatFloatLiteral(GetParam(aNode, 0), "100.0f") + ");\n";
-	else if(T == "AddPlayerSanity")
+	if(T == "AddPlayerSanity")
 		asOutBody += ind + "AddPlayerSanity(" + FormatFloatLiteral(GetParam(aNode, 0), "-15.0f") + ");\n";
-	else if(T == "SetSanityDrainDisabled")
+	if(T == "SetSanityDrainDisabled")
 		asOutBody += ind + "SetSanityDrainDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "SetPlayerLampOil")
+	if(T == "SetPlayerLampOil")
 		asOutBody += ind + "SetPlayerLampOil(" + FormatFloatLiteral(GetParam(aNode, 0), "100.0f") + ");\n";
-	else if(T == "AddPlayerLampOil")
+	if(T == "AddPlayerLampOil")
 		asOutBody += ind + "AddPlayerLampOil(" + FormatFloatLiteral(GetParam(aNode, 0), "25.0f") + ");\n";
-	else if(T == "SetLanternActive")
+	if(T == "SetLanternActive")
 		asOutBody += ind + "SetLanternActive(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "SetLanternDisabled")
+	if(T == "SetLanternDisabled")
 		asOutBody += ind + "SetLanternDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "FadePlayerFOVMulTo")
+	if(T == "FadePlayerFOVMulTo")
 		asOutBody += ind + "FadePlayerFOVMulTo(" + FormatFloatLiteral(GetParam(aNode, 0), "0.7f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "2.0f") + ");\n";
-	else if(T == "FadePlayerAspectMulTo")
+	if(T == "FadePlayerAspectMulTo")
 		asOutBody += ind + "FadePlayerAspectMulTo(" + FormatFloatLiteral(GetParam(aNode, 0), "1.15f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "2.0f") + ");\n";
-	else if(T == "FadePlayerRollTo")
+	if(T == "FadePlayerRollTo")
 		asOutBody += ind + "FadePlayerRollTo(" + FormatFloatLiteral(GetParam(aNode, 0), "35.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "5.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "15.0f") + ");\n";
-	else if(T == "MovePlayerHeadPos")
+	if(T == "MovePlayerHeadPos")
 		asOutBody += ind + "MovePlayerHeadPos(" + FormatFloatLiteral(GetParam(aNode, 0), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "-0.8f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 4), "0.2f") + ");\n";
-	else if(T == "SetPlayerMoveSpeedMul")
+	if(T == "SetPlayerMoveSpeedMul")
 		asOutBody += ind + "SetPlayerMoveSpeedMul(" + FormatFloatLiteral(GetParam(aNode, 0), "0.6f") + ");\n";
-	else if(T == "SetPlayerRunSpeedMul")
+	if(T == "SetPlayerRunSpeedMul")
 		asOutBody += ind + "SetPlayerRunSpeedMul(" + FormatFloatLiteral(GetParam(aNode, 0), "0.5f") + ");\n";
-	else if(T == "SetPlayerLookSpeedMul")
+	if(T == "SetPlayerLookSpeedMul")
 		asOutBody += ind + "SetPlayerLookSpeedMul(" + FormatFloatLiteral(GetParam(aNode, 0), "0.5f") + ");\n";
-	else if(T == "SetPlayerJumpForceMul")
+	if(T == "SetPlayerJumpForceMul")
 		asOutBody += ind + "SetPlayerJumpForceMul(" + FormatFloatLiteral(GetParam(aNode, 0), "1.0f") + ");\n";
-	else if(T == "SetPlayerJumpDisabled")
+	if(T == "SetPlayerJumpDisabled")
 		asOutBody += ind + "SetPlayerJumpDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "SetPlayerCrouchDisabled")
+	if(T == "SetPlayerCrouchDisabled")
 		asOutBody += ind + "SetPlayerCrouchDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "SetPlayerFallDamageDisabled")
+	if(T == "SetPlayerFallDamageDisabled")
 		asOutBody += ind + "SetPlayerFallDamageDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "SetPlayerPermaDeathSound")
+	if(T == "SetPlayerPermaDeathSound")
 		asOutBody += ind + "SetPlayerPermaDeathSound(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "DisableDeathStartSound")
+	if(T == "DisableDeathStartSound")
 		asOutBody += ind + "DisableDeathStartSound();\n";
-	else if(T == "StartPlayerSpawnPS")
+	if(T == "StartPlayerSpawnPS")
 		asOutBody += ind + "StartPlayerSpawnPS(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "StopPlayerSpawnPS")
+	if(T == "StopPlayerSpawnPS")
 		asOutBody += ind + "StopPlayerSpawnPS();\n";
-	else if(T == "ExitInventory")
+	if(T == "ExitInventory")
 		asOutBody += ind + "ExitInventory();\n";
-	else if(T == "SetInventoryDisabled")
+	if(T == "SetInventoryDisabled")
 		asOutBody += ind + "SetInventoryDisabled(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "SetInventoryMessage")
+	if(T == "SetInventoryMessage")
 		asOutBody += ind + "SetInventoryMessage(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + FormatFloatLiteral(GetParam(aNode, 2), "3.0f") + ");\n";
 	// ---- ADDITIONAL ENTITIES, DOORS, PROPS, LEVERS, WHEELS, STICKY & ROPES ----
-	else if(T == "SetEntityVisible")
+	if(T == "SetEntityVisible")
 		asOutBody += ind + "SetEntityVisible(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), false) + ");\n";
-	else if(T == "SetEntityPos")
+	if(T == "SetEntityPos")
 		asOutBody += ind + "SetEntityPos(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "0.0f") + ");\n";
-	else if(T == "SetEntityInteractionDisabled")
+	if(T == "SetEntityInteractionDisabled")
 		asOutBody += ind + "SetEntityInteractionDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "SetEntityCustomFocusCrossHair")
+	if(T == "SetEntityCustomFocusCrossHair")
 		asOutBody += ind + "SetEntityCustomFocusCrossHair(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1, "Grab")) + ");\n";
-	else if(T == "CreateEntityAtArea")
+	if(T == "CreateEntityAtArea")
 		asOutBody += ind + "CreateEntityAtArea(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), false) + ");\n";
-	else if(T == "ReplaceEntity")
+	if(T == "ReplaceEntity")
 		asOutBody += ind + "ReplaceEntity(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + EscapeAsString(GetParam(aNode, 3)) + ", " + FormatBoolLiteral(GetParam(aNode, 4), false) + ");\n";
-	else if(T == "PlaceEntityAtEntity")
+	if(T == "PlaceEntityAtEntity")
 		asOutBody += ind + "PlaceEntityAtEntity(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
-	else if(T == "GiveItem")
+	if(T == "GiveItem")
 		asOutBody += ind + "GiveItem(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1, "Puzzle")) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + EscapeAsString(GetParam(aNode, 3)) + ", " + FormatFloatLiteral(GetParam(aNode, 4), "1.0f") + ");\n";
-	else if(T == "SetSwingDoorClosed")
+	if(T == "SetSwingDoorClosed")
 		asOutBody += ind + "SetSwingDoorClosed(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
-	else if(T == "SetSwingDoorDisableAutoClose")
+	if(T == "SetSwingDoorDisableAutoClose")
 		asOutBody += ind + "SetSwingDoorDisableAutoClose(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "SetLevelDoorLockedSound")
+	if(T == "SetLevelDoorLockedSound")
 		asOutBody += ind + "SetLevelDoorLockedSound(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
-	else if(T == "SetLevelDoorLockedText")
+	if(T == "SetLevelDoorLockedText")
 		asOutBody += ind + "SetLevelDoorLockedText(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ");\n";
-	else if(T == "SetPropActiveAndFade")
+	if(T == "SetPropActiveAndFade")
 		asOutBody += ind + "SetPropActiveAndFade(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatFloatLiteral(GetParam(aNode, 2), "1.5f") + ");\n";
-	else if(T == "SetPropEffectActive")
+	if(T == "SetPropEffectActive")
 		asOutBody += ind + "SetPropEffectActive(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
-	else if(T == "SetPropStaticPhysics")
+	if(T == "SetPropStaticPhysics")
 		asOutBody += ind + "SetPropStaticPhysics(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "RotatePropToSpeed")
+	if(T == "RotatePropToSpeed")
 		asOutBody += ind + "RotatePropToSpeed(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "3.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 4), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 5), "0.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 6), false) + ", " + EscapeAsString(GetParam(aNode, 7)) + ");\n";
-	else if(T == "StopPropMovement")
+	if(T == "StopPropMovement")
 		asOutBody += ind + "StopPropMovement(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "AddPropHealth")
+	if(T == "AddPropHealth")
 		asOutBody += ind + "AddPropHealth(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "-50.0f") + ");\n";
-	else if(T == "ResetProp")
+	if(T == "ResetProp")
 		asOutBody += ind + "ResetProp(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "PlayPropAnimation")
+	if(T == "PlayPropAnimation")
 		asOutBody += ind + "PlayPropAnimation(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.25f") + ", " + FormatBoolLiteral(GetParam(aNode, 3), false) + ", " + EscapeAsString(GetParam(aNode, 4)) + ");\n";
-	else if(T == "SetMoveObjectStateExt")
+	if(T == "SetMoveObjectStateExt")
 		asOutBody += ind + "SetMoveObjectStateExt(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 4), "0.2f") + ", " + FormatBoolLiteral(GetParam(aNode, 5), true) + ");\n";
-	else if(T == "AddBodyForce")
+	if(T == "AddBodyForce")
 		asOutBody += ind + "AddBodyForce(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "500.0f") + ", " + EscapeAsString(GetParam(aNode, 4, "world")) + ");\n";
-	else if(T == "AddBodyImpulse")
+	if(T == "AddBodyImpulse")
 		asOutBody += ind + "AddBodyImpulse(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "4.0f") + ", " + EscapeAsString(GetParam(aNode, 4, "world")) + ");\n";
-	else if(T == "BreakJoint")
+	if(T == "BreakJoint")
 		asOutBody += ind + "BreakJoint(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "SetBodyMass")
+	if(T == "SetBodyMass")
 		asOutBody += ind + "SetBodyMass(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "5.0f") + ");\n";
-	else if(T == "AttachPropToProp" || T == "AddAttachedPropToProp")
+	if(T == "AttachPropToProp" || T == "AddAttachedPropToProp")
 		asOutBody += ind + T + "(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 3), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 4), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 5), "0.0f") + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 6), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 7), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 8), "0.0f") + ");\n";
-	else if(T == "RemoveAttachedPropFromProp")
+	if(T == "RemoveAttachedPropFromProp")
 		asOutBody += ind + "RemoveAttachedPropFromProp(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
-	else if(T == "SetPropObjectStuckState")
+	if(T == "SetPropObjectStuckState")
 		asOutBody += ind + "SetPropObjectStuckState(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "0") + ");\n";
-	else if(T == "SetWheelAngle")
+	if(T == "SetWheelAngle")
 		asOutBody += ind + "SetWheelAngle(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "90.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
-	else if(T == "SetWheelStuckState")
+	if(T == "SetWheelStuckState")
 		asOutBody += ind + "SetWheelStuckState(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "0") + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
-	else if(T == "SetWheelInteractionDisablesStuck")
+	if(T == "SetWheelInteractionDisablesStuck")
 		asOutBody += ind + "SetWheelInteractionDisablesStuck(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "SetLeverStuckState")
+	if(T == "SetLeverStuckState")
 		asOutBody += ind + "SetLeverStuckState(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "1") + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
-	else if(T == "SetLeverInteractionDisablesStuck")
+	if(T == "SetLeverInteractionDisablesStuck")
 		asOutBody += ind + "SetLeverInteractionDisablesStuck(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "SetMultiSliderStuckState")
+	if(T == "SetMultiSliderStuckState")
 		asOutBody += ind + "SetMultiSliderStuckState(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "0") + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
-	else if(T == "SetButtonSwitchedOn")
+	if(T == "SetButtonSwitchedOn")
 		asOutBody += ind + "SetButtonSwitchedOn(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
-	else if(T == "SetAllowStickyAreaAttachment")
+	if(T == "SetAllowStickyAreaAttachment")
 		asOutBody += ind + "SetAllowStickyAreaAttachment(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "AttachPropToStickyArea")
+	if(T == "AttachPropToStickyArea")
 		asOutBody += ind + "AttachPropToStickyArea(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
-	else if(T == "AttachBodyToStickyArea")
+	if(T == "AttachBodyToStickyArea")
 		asOutBody += ind + "AttachBodyToStickyArea(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
-	else if(T == "DetachFromStickyArea")
+	if(T == "DetachFromStickyArea")
 		asOutBody += ind + "DetachFromStickyArea(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "ConnectEntities")
+	if(T == "ConnectEntities")
 		asOutBody += ind + "ConnectEntities(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), false) + ", " + FormatIntLiteral(GetParam(aNode, 4), "0") + ", " + EscapeAsString(GetParam(aNode, 5)) + ");\n";
-	else if(T == "InteractConnectPropWithMoveObject")
+	if(T == "InteractConnectPropWithMoveObject")
 		asOutBody += ind + "InteractConnectPropWithMoveObject(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ", " + FormatBoolLiteral(GetParam(aNode, 4), false) + ", " + FormatIntLiteral(GetParam(aNode, 5), "0") + ");\n";
-	else if(T == "InteractConnectPropWithRope")
+	if(T == "InteractConnectPropWithRope")
 		asOutBody += ind + "InteractConnectPropWithRope(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ", " + FormatFloatLiteral(GetParam(aNode, 4), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 5), "0.5f") + ", " + FormatFloatLiteral(GetParam(aNode, 6), "3.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 7), false) + ", " + FormatIntLiteral(GetParam(aNode, 8), "0") + ");\n";
-	else if(T == "RemoveEntityCollideCallback")
+	if(T == "RemoveEntityCollideCallback")
 		asOutBody += ind + "RemoveEntityCollideCallback(" + EscapeAsString(GetParam(aNode, 0, "Player")) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
-	else if(T == "RemoveUseItemCallback")
+	if(T == "RemoveUseItemCallback")
 		asOutBody += ind + "RemoveUseItemCallback(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "RemoveCombineCallback")
+	if(T == "RemoveCombineCallback")
 		asOutBody += ind + "RemoveCombineCallback(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
 	// ---- ADDITIONAL AUDIO, PARTICLES, LIGHTS, FOG, SKYBOX, VOICES & INSANITY ----
-	else if(T == "FadeInSound")
+	if(T == "FadeInSound")
 		asOutBody += ind + "FadeInSound(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "2.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 2), false) + ");\n";
-	else if(T == "FadeGlobalSoundVolume")
+	if(T == "FadeGlobalSoundVolume")
 		asOutBody += ind + "FadeGlobalSoundVolume(" + FormatFloatLiteral(GetParam(aNode, 0), "0.3f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.5f") + ");\n";
-	else if(T == "FadeGlobalSoundSpeed")
+	if(T == "FadeGlobalSoundSpeed")
 		asOutBody += ind + "FadeGlobalSoundSpeed(" + FormatFloatLiteral(GetParam(aNode, 0), "0.65f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.5f") + ");\n";
-	else if(T == "PreloadSound")
+	if(T == "PreloadSound")
 		asOutBody += ind + "PreloadSound(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "PreloadParticleSystem")
+	if(T == "PreloadParticleSystem")
 		asOutBody += ind + "PreloadParticleSystem(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "DestroyParticleSystem")
+	if(T == "DestroyParticleSystem")
 		asOutBody += ind + "DestroyParticleSystem(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "CreateParticleSystemAtEntityExt")
+	if(T == "CreateParticleSystemAtEntityExt")
 		asOutBody += ind + "CreateParticleSystemAtEntityExt(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), false) + ", "
 				  + FormatFloatLiteral(GetParam(aNode, 4), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 5), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 6), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 7), "1.0f") + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 8), false) + ", " + FormatFloatLiteral(GetParam(aNode, 9), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 10), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 11), "20.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 12), "25.0f") + ");\n";
-	else if(T == "SetLightFlickerActive")
+	if(T == "SetLightFlickerActive")
 		asOutBody += ind + "SetLightFlickerActive(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "FadeSepiaColorTo")
+	if(T == "FadeSepiaColorTo")
 		asOutBody += ind + "FadeSepiaColorTo(" + FormatFloatLiteral(GetParam(aNode, 0), "0.8f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
-	else if(T == "FadeRadialBlurTo")
+	if(T == "FadeRadialBlurTo")
 		asOutBody += ind + "FadeRadialBlurTo(" + FormatFloatLiteral(GetParam(aNode, 0), "0.08f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
-	else if(T == "SetRadialBlurStartDist")
+	if(T == "SetRadialBlurStartDist")
 		asOutBody += ind + "SetRadialBlurStartDist(" + FormatFloatLiteral(GetParam(aNode, 0), "0.3f") + ");\n";
-	else if(T == "SetInDarknessEffectsActive")
+	if(T == "SetInDarknessEffectsActive")
 		asOutBody += ind + "SetInDarknessEffectsActive(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "SetFogActive")
+	if(T == "SetFogActive")
 		asOutBody += ind + "SetFogActive(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "SetFogColor")
+	if(T == "SetFogColor")
 		asOutBody += ind + "SetFogColor(" + FormatFloatLiteral(GetParam(aNode, 0), "0.08f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.10f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "0.14f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "1.0f") + ");\n";
-	else if(T == "SetFogProperties")
+	if(T == "SetFogProperties")
 		asOutBody += ind + "SetFogProperties(" + FormatFloatLiteral(GetParam(aNode, 0), "2.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "24.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "1.0f") + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
-	else if(T == "SetSkyBoxActive")
+	if(T == "SetSkyBoxActive")
 		asOutBody += ind + "SetSkyBoxActive(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "SetSkyBoxTexture")
+	if(T == "SetSkyBoxTexture")
 		asOutBody += ind + "SetSkyBoxTexture(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "SetSkyBoxColor")
+	if(T == "SetSkyBoxColor")
 		asOutBody += ind + "SetSkyBoxColor(" + FormatFloatLiteral(GetParam(aNode, 0), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 2), "1.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 3), "1.0f") + ");\n";
-	else if(T == "AddEffectVoice")
+	if(T == "AddEffectVoice")
 		asOutBody += ind + "AddEffectVoice(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + EscapeAsString(GetParam(aNode, 3)) + ", "
 				  + FormatBoolLiteral(GetParam(aNode, 4), false) + ", " + EscapeAsString(GetParam(aNode, 5)) + ", " + FormatFloatLiteral(GetParam(aNode, 6), "0.0f") + ", " + FormatFloatLiteral(GetParam(aNode, 7), "20.0f") + ");\n";
-	else if(T == "StopAllEffectVoices")
+	if(T == "StopAllEffectVoices")
 		asOutBody += ind + "StopAllEffectVoices(" + FormatFloatLiteral(GetParam(aNode, 0), "0.5f") + ");\n";
-	else if(T == "StartInsanityEvent")
+	if(T == "StartInsanityEvent")
 		asOutBody += ind + "StartInsanityEvent(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "StartRandomInsanityEvent")
+	if(T == "StartRandomInsanityEvent")
 		asOutBody += ind + "StartRandomInsanityEvent();\n";
-	else if(T == "StopCurrentInsanityEvent")
+	if(T == "StopCurrentInsanityEvent")
 		asOutBody += ind + "StopCurrentInsanityEvent();\n";
-	else if(T == "SetInsanitySetEnabled")
+	if(T == "SetInsanitySetEnabled")
 		asOutBody += ind + "SetInsanitySetEnabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
 	// ---- SAVES, CHECKPOINTS, CREDITS, HINTS & LOGS ----
-	else if(T == "AutoSave")
+	if(T == "AutoSave")
 		asOutBody += ind + "AutoSave();\n";
-	else if(T == "CheckPoint")
+	if(T == "CheckPoint")
 	{
 		std::vector<int> vRespawn = GetTargetNodesForPin(aNode.mlId, 1);
 		tString sCbName;
@@ -3548,60 +3548,60 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 				  + EscapeAsString(GetParam(aNode, 2)) + ", "
 				  + EscapeAsString(GetParam(aNode, 3)) + ");\n";
 	}
-	else if(T == "SetupLoadScreen")
+	if(T == "SetupLoadScreen")
 		asOutBody += ind + "SetupLoadScreen(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + FormatIntLiteral(GetParam(aNode, 2), "0") + ", " + EscapeAsString(GetParam(aNode, 3)) + ");\n";
-	else if(T == "SetMapDisplayNameEntry")
+	if(T == "SetMapDisplayNameEntry")
 		asOutBody += ind + "SetMapDisplayNameEntry(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "ClearSavedMaps")
+	if(T == "ClearSavedMaps")
 		asOutBody += ind + "ClearSavedMaps();\n";
-	else if(T == "CreateDataCache")
+	if(T == "CreateDataCache")
 		asOutBody += ind + "CreateDataCache();\n";
-	else if(T == "DestroyDataCache")
+	if(T == "DestroyDataCache")
 		asOutBody += ind + "DestroyDataCache();\n";
-	else if(T == "StartCredits")
+	if(T == "StartCredits")
 		asOutBody += ind + "StartCredits(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), false) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + EscapeAsString(GetParam(aNode, 3)) + ", " + FormatIntLiteral(GetParam(aNode, 4), "0") + ");\n";
-	else if(T == "AddKeyPart")
+	if(T == "AddKeyPart")
 		asOutBody += ind + "AddKeyPart(" + FormatIntLiteral(GetParam(aNode, 0), "1") + ");\n";
-	else if(T == "StartDemoEnd")
+	if(T == "StartDemoEnd")
 		asOutBody += ind + "StartDemoEnd();\n";
-	else if(T == "UnlockAchievement")
+	if(T == "UnlockAchievement")
 		asOutBody += ind + "UnlockAchievement(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "ReturnOpenJournal")
+	if(T == "ReturnOpenJournal")
 		asOutBody += ind + "ReturnOpenJournal(" + FormatBoolLiteral(GetParam(aNode, 0), true) + ");\n";
-	else if(T == "SetNumberOfQuestsInMap")
+	if(T == "SetNumberOfQuestsInMap")
 		asOutBody += ind + "SetNumberOfQuestsInMap(" + FormatIntLiteral(GetParam(aNode, 0), "1") + ");\n";
-	else if(T == "RemoveHint")
+	if(T == "RemoveHint")
 		asOutBody += ind + "RemoveHint(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "BlockHint")
+	if(T == "BlockHint")
 		asOutBody += ind + "BlockHint(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "UnBlockHint")
+	if(T == "UnBlockHint")
 		asOutBody += ind + "UnBlockHint(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "Print")
+	if(T == "Print")
 		asOutBody += ind + "Print(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "ProgLog")
+	if(T == "ProgLog")
 		asOutBody += ind + "ProgLog(" + EscapeAsString(GetParam(aNode, 0, "Medium")) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
 	// ---- TIMERS, VARIABLES & CONDITIONAL BRANCHES ----
-	else if(T == "RemoveTimer")
+	if(T == "RemoveTimer")
 		asOutBody += ind + "RemoveTimer(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
-	else if(T == "SetLocalVarFloat")
+	if(T == "SetLocalVarFloat")
 		asOutBody += ind + "SetLocalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
-	else if(T == "AddLocalVarFloat")
+	if(T == "AddLocalVarFloat")
 		asOutBody += ind + "AddLocalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.5f") + ");\n";
-	else if(T == "SetLocalVarString")
+	if(T == "SetLocalVarString")
 		asOutBody += ind + "SetLocalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
-	else if(T == "AddLocalVarString")
+	if(T == "AddLocalVarString")
 		asOutBody += ind + "AddLocalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
-	else if(T == "SetGlobalVarInt")
+	if(T == "SetGlobalVarInt")
 		asOutBody += ind + "SetGlobalVarInt(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "1") + ");\n";
-	else if(T == "AddGlobalVarInt")
+	if(T == "AddGlobalVarInt")
 		asOutBody += ind + "AddGlobalVarInt(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatIntLiteral(GetParam(aNode, 1), "1") + ");\n";
-	else if(T == "SetGlobalVarFloat")
+	if(T == "SetGlobalVarFloat")
 		asOutBody += ind + "SetGlobalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "1.0f") + ");\n";
-	else if(T == "AddGlobalVarFloat")
+	if(T == "AddGlobalVarFloat")
 		asOutBody += ind + "AddGlobalVarFloat(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatFloatLiteral(GetParam(aNode, 1), "0.5f") + ");\n";
-	else if(T == "SetGlobalVarString")
+	if(T == "SetGlobalVarString")
 		asOutBody += ind + "SetGlobalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
-	else if(T == "AddGlobalVarString")
+	if(T == "AddGlobalVarString")
 		asOutBody += ind + "AddGlobalVarString(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ");\n";
 	else if(T.size() > 2 && T[0] == 'I' && T[1] == 'f')
 	{
@@ -3679,29 +3679,29 @@ void cScriptNodeGraph::EmitSingleAction(const cScriptNode& aNode, const cScriptN
 		}
 	}
 	// ---- ADDITIONAL ENEMIES, NPCS & AMFP ----
-	else if(T == "SetEnemyDisabled")
+	if(T == "SetEnemyDisabled")
 		asOutBody += ind + "SetEnemyDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "SetEnemyIsHallucination")
+	if(T == "SetEnemyIsHallucination")
 		asOutBody += ind + "SetEnemyIsHallucination(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "SetEnemySanityDecreaseActive")
+	if(T == "SetEnemySanityDecreaseActive")
 		asOutBody += ind + "SetEnemySanityDecreaseActive(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "TeleportEnemyToNode")
+	if(T == "TeleportEnemyToNode")
 		asOutBody += ind + "TeleportEnemyToNode(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
-	else if(T == "TeleportEnemyToEntity")
+	if(T == "TeleportEnemyToEntity")
 		asOutBody += ind + "TeleportEnemyToEntity(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1)) + ", " + EscapeAsString(GetParam(aNode, 2)) + ", " + FormatBoolLiteral(GetParam(aNode, 3), true) + ");\n";
-	else if(T == "SetNPCAwake")
+	if(T == "SetNPCAwake")
 		asOutBody += ind + "SetNPCAwake(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ", " + FormatBoolLiteral(GetParam(aNode, 2), true) + ");\n";
-	else if(T == "SetNPCFollowPlayer")
+	if(T == "SetNPCFollowPlayer")
 		asOutBody += ind + "SetNPCFollowPlayer(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "ChangeManPigPose")
+	if(T == "ChangeManPigPose")
 		asOutBody += ind + "ChangeManPigPose(" + EscapeAsString(GetParam(aNode, 0)) + ", " + EscapeAsString(GetParam(aNode, 1, "Biped")) + ");\n";
-	else if(T == "SetTeslaPigFadeDisabled")
+	if(T == "SetTeslaPigFadeDisabled")
 		asOutBody += ind + "SetTeslaPigFadeDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "SetTeslaPigSoundDisabled")
+	if(T == "SetTeslaPigSoundDisabled")
 		asOutBody += ind + "SetTeslaPigSoundDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "SetTeslaPigEasyEscapeDisabled")
+	if(T == "SetTeslaPigEasyEscapeDisabled")
 		asOutBody += ind + "SetTeslaPigEasyEscapeDisabled(" + EscapeAsString(GetParam(aNode, 0)) + ", " + FormatBoolLiteral(GetParam(aNode, 1), true) + ");\n";
-	else if(T == "ForceTeslaPigSighting")
+	if(T == "ForceTeslaPigSighting")
 		asOutBody += ind + "ForceTeslaPigSighting(" + EscapeAsString(GetParam(aNode, 0)) + ");\n";
 
 	// Follow all outgoing fan-out links on pin 0 (top-to-bottom visual order)

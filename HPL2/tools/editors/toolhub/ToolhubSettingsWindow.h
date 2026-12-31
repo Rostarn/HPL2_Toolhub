@@ -125,6 +125,8 @@ protected:
 	kGuiCallbackDeclarationEnd(UiSoundEnable_Changed);
 	bool UiSoundVol_Changed(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(UiSoundVol_Changed);
+	bool UiSoundItemVol_Changed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(UiSoundItemVol_Changed);
 	bool UiSoundPath_Commit(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(UiSoundPath_Commit);
 	bool UiSoundBrowse_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
@@ -363,6 +365,7 @@ protected:
 	cWidgetLabel* mpLblSecUiSoundEvents;
 	cWidgetFrame* mpDivUiSoundEvents;
 	cWidgetTextBox* mvTxtUiSoundFile[eGuiUiSound_LastEnum];
+	cWidgetTextBox* mvTxtUiSoundVol[eGuiUiSound_LastEnum];
 	cWidgetButton* mvBtnUiSoundBrowse[eGuiUiSound_LastEnum];
 	cWidgetButton* mvBtnUiSoundPlay[eGuiUiSound_LastEnum];
 	cWidgetButton* mvBtnUiSoundReset[eGuiUiSound_LastEnum];

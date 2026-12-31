@@ -281,6 +281,8 @@ void cEditorEditModeSelectToolRotate::UpdateTransformation()
 	}
 	
 	mpSelection->SetRelativeRotation(mvDisplacement,mpEditMode->GetEditor()->GetGrid()->GetSnapToGrid());
+	if(fabsf(fRotationAmount) > 0.015f)
+		cGui::TriggerUiSound(eGuiUiSound_RotateTick);
 
 	mpEditMode->GetEditor()->SetLayoutNeedsUpdate(true);
 }

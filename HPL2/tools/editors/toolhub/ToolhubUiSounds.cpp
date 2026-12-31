@@ -31,13 +31,14 @@ cToolhubUiSounds::cToolhubUiSounds()
 {
 	mpEngine = NULL;
 	mbEnabled = false;
-	mfVolume = 0.35f;
+	mfVolume = 1.0f;
 	mpPreviewEntry = NULL;
 	mlPreviewId = -1;
 	mPreviewSound = eGuiUiSound_LastEnum;
 	for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
 	{
 		mvSoundFiles[i] = GetDefaultSoundFile((eGuiUiSound)i);
+		mvSoundVolumes[i] = 0.45f;
 		mvLastPlayTimeMs[i] = 0;
 	}
 }
@@ -60,9 +61,11 @@ const char* cToolhubUiSounds::GetDefaultSoundFile(eGuiUiSound aSound)
 {
 	switch(aSound)
 	{
-	case eGuiUiSound_Click:       return "ui_click.wav";
-	case eGuiUiSound_WheelTick:   return "ui_wheel_tick.wav";
-	case eGuiUiSound_PlaceObject: return "ui_place_object.wav";
+	case eGuiUiSound_Click:       return "Mouse_click.ogg";
+	case eGuiUiSound_WheelTick:   return "Tick.ogg";
+	case eGuiUiSound_PlaceObject: return "Placement_sound.ogg";
+	case eGuiUiSound_Delete:      return "ui_delete.wav";
+	case eGuiUiSound_RotateTick:  return "ui_rotate_slide.wav";
 	case eGuiUiSound_Save:        return "ui_save_chime.wav";
 	default:                      return "";
 	}
@@ -72,10 +75,12 @@ const wchar_t* cToolhubUiSounds::GetSoundLabel(eGuiUiSound aSound)
 {
 	switch(aSound)
 	{
-	case eGuiUiSound_Click:       return L"Button / Toggle Click:";
+	case eGuiUiSound_Click:       return L"Button / Click:";
 	case eGuiUiSound_WheelTick:   return L"Scrub Wheel Tick:";
-	case eGuiUiSound_PlaceObject: return L"Place Object (Level):";
-	case eGuiUiSound_Save:        return L"Save / Autosave Chime:";
+	case eGuiUiSound_PlaceObject: return L"Place Object:";
+	case eGuiUiSound_Delete:      return L"Delete Object:";
+	case eGuiUiSound_RotateTick:  return L"Rotate Object:";
+	case eGuiUiSound_Save:        return L"Save / Autosave:";
 	default:                      return L"Sound:";
 	}
 }
@@ -87,8 +92,24 @@ const char* cToolhubUiSounds::GetConfigKey(eGuiUiSound aSound)
 	case eGuiUiSound_Click:       return "SoundClick";
 	case eGuiUiSound_WheelTick:   return "SoundWheelTick";
 	case eGuiUiSound_PlaceObject: return "SoundPlaceObject";
+	case eGuiUiSound_Delete:      return "SoundDelete";
+	case eGuiUiSound_RotateTick:  return "SoundRotateTick";
 	case eGuiUiSound_Save:        return "SoundSave";
 	default:                      return "SoundOther";
+	}
+}
+
+const char* cToolhubUiSounds::GetVolumeConfigKey(eGuiUiSound aSound)
+{
+	switch(aSound)
+	{
+	case eGuiUiSound_Click:       return "VolClick";
+	case eGuiUiSound_WheelTick:   return "VolWheelTick";
+	case eGuiUiSound_PlaceObject: return "VolPlaceObject";
+	case eGuiUiSound_Delete:      return "VolDelete";
+	case eGuiUiSound_RotateTick:  return "VolRotateTick";
+	case eGuiUiSound_Save:        return "VolSave";
+	default:                      return "VolOther";
 	}
 }
 
@@ -96,11 +117,17 @@ void cToolhubUiSounds::LoadFromConfig(cConfigFile* apCfg)
 {
 	if(apCfg == NULL) return;
 	mbEnabled = apCfg->GetBool("UISounds", "Enabled", false);
-	mfVolume = cMath::Clamp(apCfg->GetFloat("UISounds", "Volume", 0.35f), 0.0f, 1.0f);
+	mfVolume = 1.0f;
 	for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
 	{
 		eGuiUiSound s = (eGuiUiSound)i;
-		mvSoundFiles[i] = apCfg->GetString("UISounds", GetConfigKey(s), GetDefaultSoundFile(s));
+		tString sLoaded = apCfg->GetString("UISounds", GetConfigKey(s), GetDefaultSoundFile(s));
+		// Upgrade old pre-release wav placeholders to the official v1.6 custom OGG defaults
+		if(s == eGuiUiSound_Click && sLoaded == "ui_click.wav") sLoaded = GetDefaultSoundFile(s);
+		if(s == eGuiUiSound_WheelTick && sLoaded == "ui_wheel_tick.wav") sLoaded = GetDefaultSoundFile(s);
+		if(s == eGuiUiSound_PlaceObject && sLoaded == "ui_place_object.wav") sLoaded = GetDefaultSoundFile(s);
+		mvSoundFiles[i] = sLoaded;
+		mvSoundVolumes[i] = cMath::Clamp(apCfg->GetFloat("UISounds", GetVolumeConfigKey(s), 0.45f), 0.0f, 1.0f);
 	}
 }
 
@@ -108,11 +135,11 @@ void cToolhubUiSounds::SaveToConfig(cConfigFile* apCfg)
 {
 	if(apCfg == NULL) return;
 	apCfg->SetBool("UISounds", "Enabled", mbEnabled);
-	apCfg->SetFloat("UISounds", "Volume", mfVolume);
 	for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
 	{
 		eGuiUiSound s = (eGuiUiSound)i;
 		apCfg->SetString("UISounds", GetConfigKey(s), mvSoundFiles[i]);
+		apCfg->SetFloat("UISounds", GetVolumeConfigKey(s), mvSoundVolumes[i]);
 	}
 }
 
@@ -120,14 +147,29 @@ void cToolhubUiSounds::ResetToDefaults()
 {
 	StopPreview();
 	mbEnabled = false;
-	mfVolume = 0.35f;
+	mfVolume = 1.0f;
 	for(int i = 0; i < eGuiUiSound_LastEnum; ++i)
+	{
 		mvSoundFiles[i] = GetDefaultSoundFile((eGuiUiSound)i);
+		mvSoundVolumes[i] = 0.45f;
+	}
 }
 
 void cToolhubUiSounds::SetVolume(float afVol)
 {
 	mfVolume = cMath::Clamp(afVol, 0.0f, 1.0f);
+}
+
+float cToolhubUiSounds::GetSoundVolume(eGuiUiSound aSound) const
+{
+	if(aSound < 0 || aSound >= eGuiUiSound_LastEnum) return 1.0f;
+	return mvSoundVolumes[aSound];
+}
+
+void cToolhubUiSounds::SetSoundVolume(eGuiUiSound aSound, float afVol)
+{
+	if(aSound < 0 || aSound >= eGuiUiSound_LastEnum) return;
+	mvSoundVolumes[aSound] = cMath::Clamp(afVol, 0.0f, 1.0f);
 }
 
 const tString& cToolhubUiSounds::GetSoundFile(eGuiUiSound aSound) const
@@ -180,16 +222,19 @@ void cToolhubUiSounds::Play(eGuiUiSound aSound, bool abForceIgnoreEnabled)
 {
 	if(mpEngine == NULL || aSound < 0 || aSound >= eGuiUiSound_LastEnum)
 		return;
-	if(!abForceIgnoreEnabled && (!mbEnabled || mfVolume <= 0.005f))
+	float fItemVol = mvSoundVolumes[aSound];
+	if(!abForceIgnoreEnabled && (!mbEnabled || (mfVolume * fItemVol) <= 0.005f))
 		return;
 
 	const tString& sFile = mvSoundFiles[aSound];
 	if(sFile.empty())
 		return;
 
-	// Rate-limit rapid wheel ticks / clicks so scrubbing sounds like a silky precision encoder
+	// Rate-limit rapid wheel ticks / rotate scrapes so scrubbing & rotating sound silky
 	unsigned long lNow = cPlatform::GetApplicationTime();
-	unsigned long lMinGap = (aSound == eGuiUiSound_WheelTick) ? 34u : ((aSound == eGuiUiSound_Click) ? 30u : 20u);
+	unsigned long lMinGap = (aSound == eGuiUiSound_RotateTick) ? 58u :
+							((aSound == eGuiUiSound_WheelTick) ? 34u :
+							((aSound == eGuiUiSound_Click) ? 30u : 20u));
 	if(!abForceIgnoreEnabled && mvLastPlayTimeMs[aSound] > 0 && (lNow - mvLastPlayTimeMs[aSound]) < lMinGap)
 		return;
 	mvLastPlayTimeMs[aSound] = lNow;
@@ -220,7 +265,8 @@ void cToolhubUiSounds::Play(eGuiUiSound aSound, bool abForceIgnoreEnabled)
 			sPlayName = cString::To8Char(cString::GetFileNameW(sFileW));
 	}
 
-	float fVol = abForceIgnoreEnabled ? cMath::Max(0.20f, mfVolume) : mfVolume;
+	float fBaseVol = fItemVol;
+	float fVol = abForceIgnoreEnabled ? cMath::Max(0.15f, fBaseVol) : fBaseVol;
 	tString sExt = cString::ToLowerCase(cString::GetFileExt(sPlayName));
 	cSoundEntry* pEntry = NULL;
 	if(sExt == "snt")

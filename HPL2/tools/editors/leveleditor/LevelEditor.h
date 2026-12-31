@@ -165,6 +165,14 @@ protected:
 	bool Sidebar_PlayDev(iWidget* apWidget, const cGuiMessageData& aData);
 	kGuiCallbackDeclarationEnd(Sidebar_PlayDev);
 
+	void BuildQuickGridPopup();
+	void UpdateQuickGridPopupLayout();
+	void SyncQuickGridPopup();
+	bool QuickGridToggle_Pressed(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(QuickGridToggle_Pressed);
+	bool QuickGridControl_Action(iWidget* apWidget, const cGuiMessageData& aData);
+	kGuiCallbackDeclarationEnd(QuickGridControl_Action);
+
 	void AppSpecificReset();
 	//void AppSpecificLoad(iXmlDocument* apDoc);
 	//void AppSpecificSave(iXmlDocument* apDoc);
@@ -249,6 +257,16 @@ protected:
 	cLevelEditorWindowPatrolDesigner* mpWindowPatrolDesigner;
 	cWidgetButton* mpBtnSidebarGridView;
 	cWidgetButton* mpBtnSidebarPlayDev;
+
+	// Subtle bottom-right Quick Grid & Snap popup
+	cWidgetButton* mpBtnQuickGridArrow;
+	cWidgetFrame* mpQuickGridPopup;
+	cWidgetButton* mpQuickGridPlane;
+	cWidgetButton* mpQuickGridSnap;
+	cWidgetButton* mvQuickGridChips[4];
+	cWidgetTextBox* mpQuickGridHeight;
+	cWidgetTextBox* mpQuickGridSnapSep;
+	bool mbQuickGridSyncing;
 
 
 	////////////////////////////////

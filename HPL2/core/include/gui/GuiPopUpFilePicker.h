@@ -53,6 +53,7 @@ namespace hpl {
 		void SetSaveFileDest( tWString &asFileName );
 		void SetLoadFileListDest( tWStringVec &asFileList );
 		void AddCustomPlace(const tWString& asLabel, const tWString& asTargetPath);
+		void SetFolderSelectMode(bool abX, const tWString& asTitle = _W("Select Folder"));
 
 	protected:
 		/////////////////////////////
@@ -110,6 +111,7 @@ namespace hpl {
 		eFilePickerType mPickerType;
 		bool mbCallbackInvoked;
 		bool mbUpdatingPlaces;
+		bool mbFolderSelectMode;
 
 		cGuiGfxElement* mvGfxFileTypeIcons[6];
 		cGuiGfxElement* mpGfxUpButton;
@@ -122,6 +124,7 @@ namespace hpl {
 		cWidgetTextBox* mpSearchInput;
 		cWidgetButton* mpBtnClearSearch;
 		cWidgetMultiPropertyListBox* mpFileList;
+		cWidgetLabel* mpLblFileName;
 		cWidgetTextBox* mpCurrentFileName;
 		cWidgetComboBox* mpFilterList;
 		cWidgetLabel* mpStatusLabel;

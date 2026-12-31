@@ -408,6 +408,7 @@ set(toolhub_sources
     ${materialeditor_sources}
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubTheme.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubUiSounds.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubMusicPlayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ToolhubSettingsWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptNodeGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/toolhub/ScriptNodeWorkspace.cpp

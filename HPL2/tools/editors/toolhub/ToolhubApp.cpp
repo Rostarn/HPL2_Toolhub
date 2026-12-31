@@ -21,6 +21,7 @@
 #include "ToolhubApp.h"
 #include "ToolhubTheme.h"
 #include "ToolhubUiSounds.h"
+#include "ToolhubMusicPlayer.h"
 #include "../common/EditorWorld.h"
 #include "../common/EditorSelection.h"
 #include "../common/EditorWindowViewport.h"
@@ -171,6 +172,7 @@ cToolhubApp::cToolhubApp() : iUpdateable("HPL2_Toolhub")
 
 cToolhubApp::~cToolhubApp()
 {
+	cToolhubMusicPlayer::Get().Shutdown();
 	cToolhubUiSounds::Get().Shutdown();
 	CloseRecoveryWindowNow();
 	CloseSettingsWindowNow();
@@ -382,6 +384,7 @@ void cToolhubApp::LoadConfig()
 	msAutosaveCustomDir = mpConfig->GetStringW("Autosave", "CustomDir", _W(""));
 	mbAutosaveNotify = mpConfig->GetBool("Autosave", "ShowNotice", true);
 	cToolhubUiSounds::Get().LoadFromConfig(mpConfig);
+	cToolhubMusicPlayer::Get().LoadFromConfig(mpConfig);
 	msLastCustomStory = mpConfig->GetStringW("Project", "LastCustomStory", _W(""));
 
 	// Load Asset Packs (AMFP / Custom Pack) config
@@ -463,6 +466,7 @@ void cToolhubApp::SaveConfig()
 	mpConfig->SetString("Autosave", "CustomDir", cString::To8Char(msAutosaveCustomDir));
 	mpConfig->SetBool("Autosave", "ShowNotice", mbAutosaveNotify);
 	cToolhubUiSounds::Get().SaveToConfig(mpConfig);
+	cToolhubMusicPlayer::Get().SaveToConfig(mpConfig);
 	if(mvEditors[eToolhubTab_Project])
 	{
 		cProjectEditor* pProj = (cProjectEditor*)mvEditors[eToolhubTab_Project];
@@ -593,6 +597,8 @@ void cToolhubApp::InitEngine()
 	}
 
 	cToolhubUiSounds::Get().Init(mpEngine);
+	tWString sMusicRoot = !msGameDir.empty() ? cString::To16Char(msGameDir) : cPlatform::GetWorkingDir();
+	cToolhubMusicPlayer::Get().Init(mpEngine, sMusicRoot);
 
 	// Set official HPL2 Toolhub SDL2 window/taskbar icon (Linux & Windows)
 	{
@@ -926,6 +932,18 @@ void cToolhubApp::OnEditorPostInitLayout(iEditorBase* apEditor)
 		bar.mpSettingsButton->SetImage(pSetIcon, false);
 	bar.mpSettingsButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(SettingsButton_Pressed));
 
+	bar.mpMusicButton = pSet->CreateWidgetButton(
+		cVector3f(0, 5.0f, 1.0f),
+		cVector2f(72.0f, fBtnH),
+		_W("Music"),
+		bar.mpBarFrame,
+		true);
+	if(cGuiGfxElement* pMusIcon = cToolhubTheme::LoadHiDpiIcon(mpEngine, "ui_node_audio", cVector2f(14.0f, 14.0f)))
+		bar.mpMusicButton->SetImage(pMusIcon, false);
+	bar.mpMusicButton->SetToolTip(_W("Editor Ambient Music Player - Play Amnesia music tracks while you work"));
+	bar.mpMusicButton->SetToolTipEnabled(true);
+	bar.mpMusicButton->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(MusicButton_Pressed));
+
 	bar.mpScaleCombo = pSet->CreateWidgetComboBox(
 		cVector3f(0, 5.0f, 1.0f),
 		cVector2f(66.0f, fBtnH),
@@ -992,6 +1010,7 @@ void cToolhubApp::LayoutTabBar(int alTabIdx)
 	const float fQuitW = 54.0f;
 	const float fReloadW = (vScreenSize.x >= 1140.0f) ? 124.0f : 82.0f;
 	const float fSettingsW = 90.0f;
+	const float fMusicW = 72.0f;
 	const float fScaleW = 62.0f;
 	const float fScaleLabelW = 42.0f;
 	const float fHintW = 112.0f;
@@ -1016,6 +1035,13 @@ void cToolhubApp::LayoutTabBar(int alTabIdx)
 	{
 		bar.mpSettingsButton->SetPosition(cVector3f(fRightX, 5.0f, 1.0f));
 		bar.mpSettingsButton->SetSize(cVector2f(fSettingsW, 24.0f));
+	}
+
+	fRightX -= (fMusicW + 6.0f);
+	if(bar.mpMusicButton)
+	{
+		bar.mpMusicButton->SetPosition(cVector3f(fRightX, 5.0f, 1.0f));
+		bar.mpMusicButton->SetSize(cVector2f(fMusicW, 24.0f));
 	}
 
 	fRightX -= (fScaleW + 8.0f);
@@ -1138,6 +1164,7 @@ void cToolhubApp::ApplyScreenLayoutToAllEditors()
 
 	if(mpSettingsWindow)
 		mpSettingsWindow->CenterOnScreen();
+	cToolhubMusicPlayer::Get().RepositionPopup();
 
 	UpdateTabBarState();
 }
@@ -1230,6 +1257,7 @@ void cToolhubApp::ApplyThemeToAllEditors()
 
 	if(mpSettingsWindow)
 		mpSettingsWindow->RefreshFromApp();
+	cToolhubMusicPlayer::Get().RefreshPopupTheme();
 }
 
 void cToolhubApp::ApplyScriptPreferencesToEditor()
@@ -2126,6 +2154,15 @@ void cToolhubApp::UpdateTabBarState(float afTimeStep)
 				pBtn->SetText(sLabel);
 		}
 
+		// Highlight Music button with emerald glow whenever background music is playing
+		if(mvTabBars[t].mpMusicButton)
+		{
+			bool bMusPlaying = cToolhubMusicPlayer::Get().IsPlaying();
+			bool bMusOpen = cToolhubMusicPlayer::Get().IsPopupOpen();
+			mvTabBars[t].mpMusicButton->SetPressed(bMusOpen, false);
+			mvTabBars[t].mpMusicButton->SetAccentColor(bMusPlaying ? cColor(0.18f, 0.86f, 0.50f, 1.0f) : cColor(0, 0, 0, 0));
+		}
+
 		// Subtle autosave toast in top-bar hint slot (fades cleanly back to Ctrl+1-7)
 		if(mvTabBars[t].mpHintLabel)
 		{
@@ -2195,6 +2232,7 @@ void cToolhubApp::SwitchToTab(eToolhubTab aTab)
 
 	CloseSettingsWindowNow();
 	CloseRecoveryWindowNow();
+	cToolhubMusicPlayer::Get().ClosePopup();
 
 	if(mpActiveEditor)
 	{
@@ -2349,6 +2387,7 @@ void cToolhubApp::Update(float afTimeStep)
 
 	UpdateAutosave(afTimeStep);
 	cToolhubUiSounds::Get().UpdatePreviewState();
+	cToolhubMusicPlayer::Get().Update(afTimeStep);
 	if(mpSettingsWindow)
 		mpSettingsWindow->Update(afTimeStep);
 	UpdateTabBarState(afTimeStep);
@@ -2722,6 +2761,16 @@ bool cToolhubApp::SettingsButton_Pressed(iWidget* apWidget, const cGuiMessageDat
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cToolhubApp, SettingsButton_Pressed);
+
+//--------------------------------------------------------------------
+
+bool cToolhubApp::MusicButton_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpActiveEditor && mpActiveEditor->GetSet())
+		cToolhubMusicPlayer::Get().TogglePopup(mpActiveEditor->GetSet());
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cToolhubApp, MusicButton_Pressed);
 
 //--------------------------------------------------------------------
 

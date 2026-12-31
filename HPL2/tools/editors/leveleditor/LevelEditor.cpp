@@ -25,6 +25,7 @@ using namespace hpl;
 #include "../common/DirectoryHandler.h"
 
 #include "../common/EditorActionHandler.h"
+#include "../common/EditorActionMisc.h"
 
 #include "../common/EditorEditModeStaticObjects.h"
 #include "../common/EditorEditModeEntities.h"
@@ -144,6 +145,14 @@ cLevelEditor::cLevelEditor() : iEditorBase(_W("Maps"), _W("*.map"))
 	mpWindowPatrolDesigner = NULL;
 	mpBtnSidebarGridView = NULL;
 	mpBtnSidebarPlayDev = NULL;
+	mpBtnQuickGridArrow = NULL;
+	mpQuickGridPopup = NULL;
+	mpQuickGridPlane = NULL;
+	mpQuickGridSnap = NULL;
+	for(int i = 0; i < 4; ++i) mvQuickGridChips[i] = NULL;
+	mpQuickGridHeight = NULL;
+	mpQuickGridSnapSep = NULL;
+	mbQuickGridSyncing = false;
 }
 
 cLevelEditor::~cLevelEditor()
@@ -301,6 +310,17 @@ bool cLevelEditor::InterceptEscapeKey()
 	if(mpWindowPatrolDesigner && mpWindowPatrolDesigner->IsPlacingWaypoints())
 	{
 		mpWindowPatrolDesigner->StopPlacingWaypoints();
+		return true;
+	}
+	if(mpQuickGridPopup && mpQuickGridPopup->IsVisible())
+	{
+		mpQuickGridPopup->SetVisible(false);
+		mpQuickGridPopup->SetEnabled(false);
+		if(mpBtnQuickGridArrow)
+		{
+			mpBtnQuickGridArrow->SetPressed(false, false);
+			mpBtnQuickGridArrow->SetText(_W("^"));
+		}
 		return true;
 	}
 	return false;
@@ -563,6 +583,17 @@ bool cLevelEditor::Sidebar_GridView(iWidget* apWidget, const cGuiMessageData& aD
 	bool bShow = !mpLowerToolbar->IsActive();
 	if(bShow)
 	{
+		// Close compact quick-grid popup if full Grid & View side panel opens
+		if(mpQuickGridPopup && mpQuickGridPopup->IsVisible())
+		{
+			mpQuickGridPopup->SetVisible(false);
+			mpQuickGridPopup->SetEnabled(false);
+			if(mpBtnQuickGridArrow)
+			{
+				mpBtnQuickGridArrow->SetPressed(false, false);
+				mpBtnQuickGridArrow->SetText(_W("^"));
+			}
+		}
 		// Hide the underlying EditMode right panel so nothing bleeds or clicks through Grid & View!
 		if(mpCurrentEditMode && mpCurrentEditMode->GetEditorWindow())
 			mpCurrentEditMode->GetEditorWindow()->SetActive(false);
@@ -608,6 +639,188 @@ bool cLevelEditor::Sidebar_PlayDev(iWidget* apWidget, const cGuiMessageData& aDa
 	return true;
 }
 kGuiCallbackDeclaredFuncEnd(cLevelEditor, Sidebar_PlayDev);
+
+//--------------------------------------------------------------------
+
+void cLevelEditor::BuildQuickGridPopup()
+{
+	if(mpSet == NULL || !UsesSidePanelLowerToolbar() || mpBtnQuickGridArrow != NULL)
+		return;
+
+	static const float kfChips[4] = { 0.05f, 0.25f, 0.50f, 1.00f };
+	static const wchar_t* kwChips[4] = { L"0.05", L"0.25", L"0.5", L"1.0" };
+	(void)kfChips;
+
+	// Small subtle square arrow toggle tucked into the bottom-right corner of the viewport
+	mpBtnQuickGridArrow = mpSet->CreateWidgetButton(cVector3f(0, 0, 12.0f), cVector2f(24.0f, 24.0f), _W("^"), NULL, true);
+	mpBtnQuickGridArrow->SetDefaultFontSize(cVector2f(12.0f));
+	mpBtnQuickGridArrow->SetToolTip(_W("Quick Grid & Snapping Popup"));
+	mpBtnQuickGridArrow->SetToolTipEnabled(true);
+	mpBtnQuickGridArrow->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(QuickGridToggle_Pressed));
+
+	// Minimal sleek floating Grid & Snap card right above the arrow button
+	mpQuickGridPopup = mpSet->CreateWidgetFrame(cVector3f(0, 0, 13.0f), cVector2f(456.0f, 52.0f), true, NULL);
+	mpQuickGridPopup->SetDrawBackground(true);
+	if(mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme())
+		mpQuickGridPopup->SetBackGroundColor(mpSet->GetSkin()->GetThemeColors().mPanelSurface);
+
+	float x = 8.0f;
+	mpQuickGridPlane = mpSet->CreateWidgetButton(cVector3f(x, 12.0f, 0.2f), cVector2f(36.0f, 28.0f), _W("XZ"), mpQuickGridPopup);
+	mpQuickGridPlane->SetDefaultFontSize(cVector2f(10.5f));
+	mpQuickGridPlane->SetToolTip(_W("Cycle grid plane (XZ / XY / YZ)"));
+	mpQuickGridPlane->SetToolTipEnabled(true);
+	mpQuickGridPlane->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(QuickGridControl_Action));
+	x += 40.0f;
+
+	mpQuickGridSnap = mpSet->CreateWidgetButton(cVector3f(x, 12.0f, 0.2f), cVector2f(52.0f, 28.0f), _W("Snap"), mpQuickGridPopup, true);
+	mpQuickGridSnap->SetDefaultFontSize(cVector2f(10.5f));
+	mpQuickGridSnap->SetToolTip(_W("Toggle grid snapping"));
+	mpQuickGridSnap->SetToolTipEnabled(true);
+	mpQuickGridSnap->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(QuickGridControl_Action));
+	x += 58.0f;
+
+	for(int i = 0; i < 4; ++i)
+	{
+		mvQuickGridChips[i] = mpSet->CreateWidgetButton(cVector3f(x, 14.0f, 0.2f), cVector2f(38.0f, 24.0f), kwChips[i], mpQuickGridPopup, true);
+		mvQuickGridChips[i]->SetDefaultFontSize(cVector2f(10.0f));
+		mvQuickGridChips[i]->SetUserValue(i);
+		mvQuickGridChips[i]->SetToolTip(tWString(_W("Snap step: ")) + kwChips[i] + _W("m"));
+		mvQuickGridChips[i]->SetToolTipEnabled(true);
+		mvQuickGridChips[i]->AddCallback(eGuiMessage_ButtonPressed, this, kGuiCallback(QuickGridControl_Action));
+		x += 41.0f;
+	}
+	x += 4.0f;
+
+	cWidgetLabel* pLblH = mpSet->CreateWidgetLabel(cVector3f(x, 3.0f, 0.2f), cVector2f(84.0f, 12.0f), _W("Height (m)"), mpQuickGridPopup);
+	pLblH->SetDefaultFontSize(cVector2f(9.5f));
+	mpQuickGridHeight = mpSet->CreateWidgetTextBox(cVector3f(x, 16.0f, 0.2f), cVector2f(84.0f, 20.0f), _W("0"), mpQuickGridPopup, eWidgetTextBoxInputType_Numeric, 0.25f, true);
+	mpQuickGridHeight->SetDecimals(2);
+	mpQuickGridHeight->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(QuickGridControl_Action));
+	x += 90.0f;
+
+	cWidgetLabel* pLblS = mpSet->CreateWidgetLabel(cVector3f(x, 3.0f, 0.2f), cVector2f(84.0f, 12.0f), _W("Snap (m)"), mpQuickGridPopup);
+	pLblS->SetDefaultFontSize(cVector2f(9.5f));
+	mpQuickGridSnapSep = mpSet->CreateWidgetTextBox(cVector3f(x, 16.0f, 0.2f), cVector2f(84.0f, 20.0f), _W("0.25"), mpQuickGridPopup, eWidgetTextBoxInputType_Numeric, 0.25f, true);
+	mpQuickGridSnapSep->SetLowerBound(true, 0.01f);
+	mpQuickGridSnapSep->SetUpperBound(true, 10.0f);
+	mpQuickGridSnapSep->SetDecimals(2);
+	mpQuickGridSnapSep->AddCallback(eGuiMessage_TextBoxEnter, this, kGuiCallback(QuickGridControl_Action));
+
+	mpQuickGridPopup->SetVisible(false);
+	mpQuickGridPopup->SetEnabled(false);
+	UpdateQuickGridPopupLayout();
+}
+
+void cLevelEditor::UpdateQuickGridPopupLayout()
+{
+	if(mpBtnQuickGridArrow == NULL || mpQuickGridPopup == NULL) return;
+	const cVector3f& vVP = GetLayoutVec3f(eLayoutVec3_ViewportAreaPos);
+	const cVector2f& vVS = GetLayoutVec2f(eLayoutVec2_ViewportAreaSize);
+
+	float fBtnX = floorf(vVP.x + vVS.x - 28.0f);
+	float fBtnY = floorf(vVP.y + vVS.y - 28.0f);
+	mpBtnQuickGridArrow->SetPosition(cVector3f(fBtnX, fBtnY, 12.0f));
+
+	cVector2f vPopSz = mpQuickGridPopup->GetSize();
+	float fPopX = cMath::Max(vVP.x + 6.0f, floorf(vVP.x + vVS.x - vPopSz.x - 6.0f));
+	float fPopY = floorf(fBtnY - vPopSz.y - 6.0f);
+	mpQuickGridPopup->SetPosition(cVector3f(fPopX, fPopY, 13.0f));
+}
+
+void cLevelEditor::SyncQuickGridPopup()
+{
+	if(mpQuickGridPopup == NULL || !mpQuickGridPopup->IsVisible()) return;
+	if(mpSet && mpSet->GetSkin() && mpSet->GetSkin()->IsModernDarkTheme())
+		mpQuickGridPopup->SetBackGroundColor(mpSet->GetSkin()->GetThemeColors().mPanelSurface);
+
+	cEditorWindowViewport* pVP = GetFocusedViewport();
+	if(pVP == NULL || pVP->GetGrid() == NULL) return;
+	cEditorGrid* pGrid = pVP->GetGrid();
+
+	mbQuickGridSyncing = true;
+	bool bOrtho = pVP->GetVCamera()->IsOrtho();
+	if(mpQuickGridPlane)
+	{
+		mpQuickGridPlane->SetText(pGrid->GetPlaneString());
+		mpQuickGridPlane->SetEnabled(!bOrtho);
+	}
+	if(mpQuickGridSnap)
+		mpQuickGridSnap->SetPressed(pGrid->GetSnapToGrid(), false);
+
+	float fSep = pGrid->GetSnapSeparation();
+	static const float kfChips[4] = { 0.05f, 0.25f, 0.50f, 1.00f };
+	for(int i = 0; i < 4; ++i)
+	{
+		if(mvQuickGridChips[i])
+			mvQuickGridChips[i]->SetPressed(cMath::Abs(fSep - kfChips[i]) < 0.001f, false);
+	}
+	if(mpQuickGridHeight && !mpQuickGridHeight->HasFocus())
+		mpQuickGridHeight->SetNumericValue(pGrid->GetHeight());
+	if(mpQuickGridSnapSep && !mpQuickGridSnapSep->HasFocus())
+		mpQuickGridSnapSep->SetNumericValue(fSep);
+	mbQuickGridSyncing = false;
+}
+
+bool cLevelEditor::QuickGridToggle_Pressed(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mpQuickGridPopup == NULL) return true;
+	bool bShow = !mpQuickGridPopup->IsVisible();
+	mpQuickGridPopup->SetVisible(bShow);
+	mpQuickGridPopup->SetEnabled(bShow);
+	if(mpBtnQuickGridArrow)
+	{
+		mpBtnQuickGridArrow->SetPressed(bShow, false);
+		mpBtnQuickGridArrow->SetText(bShow ? _W("v") : _W("^"));
+	}
+	if(bShow)
+	{
+		UpdateQuickGridPopupLayout();
+		SyncQuickGridPopup();
+	}
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLevelEditor, QuickGridToggle_Pressed);
+
+bool cLevelEditor::QuickGridControl_Action(iWidget* apWidget, const cGuiMessageData& aData)
+{
+	if(mbQuickGridSyncing || apWidget == NULL) return true;
+	cEditorWindowViewport* pVP = GetFocusedViewport();
+	if(pVP == NULL || pVP->GetGrid() == NULL) return true;
+	cEditorGrid* pGrid = pVP->GetGrid();
+
+	if(apWidget == mpQuickGridPlane)
+	{
+		ePlaneNormal plane = (ePlaneNormal)((pGrid->GetPlaneNormal() + 1) % ePlaneNormal_LastEnum);
+		AddAction(hplNew(cEditorActionPlaneChangeNormal, (pGrid, plane)));
+	}
+	else if(apWidget == mpQuickGridSnap)
+	{
+		pGrid->SetSnapToGrid(mpQuickGridSnap->IsPressed());
+	}
+	else if(apWidget == mpQuickGridHeight)
+	{
+		cVector3f vH = pGrid->GetHeights();
+		vH.v[pGrid->GetPlaneNormal()] = mpQuickGridHeight->GetNumericValue();
+		AddAction(hplNew(cEditorActionPlaneChangeHeight, (pGrid, vH)));
+	}
+	else if(apWidget == mpQuickGridSnapSep)
+	{
+		AddAction(hplNew(cEditorActionGridChangeSnapSeparation, (pGrid, cMath::Clamp(mpQuickGridSnapSep->GetNumericValue(), 0.01f, 10.0f))));
+	}
+	else
+	{
+		static const float kfChips[4] = { 0.05f, 0.25f, 0.50f, 1.00f };
+		int idx = apWidget->GetUserValue();
+		if(idx >= 0 && idx < 4)
+		{
+			AddAction(hplNew(cEditorActionGridChangeSnapSeparation, (pGrid, kfChips[idx])));
+		}
+	}
+	SyncQuickGridPopup();
+	SetLayoutNeedsUpdate(true);
+	return true;
+}
+kGuiCallbackDeclaredFuncEnd(cLevelEditor, QuickGridControl_Action);
 
 //--------------------------------------------------------------------
 
@@ -844,6 +1057,7 @@ void cLevelEditor::OnInitLayout()
 	if(bModern)
 	{
 		mpLowerToolbar->BuildSidePanelLayout();
+		BuildQuickGridPopup();
 	}
 	else
 	{
@@ -893,11 +1107,8 @@ void cLevelEditor::OnSetUpDirectories()
 
 void cLevelEditor::OnUpdate(float afTimeStep)
 {
-	/*iWidget* pWidget = mpSet->GetAttentionWidget();
-	iWidget* pWidgetParent = pWidget?pWidget->GetParent():NULL;
-	Log("Current attention widget: 0x%x - %s, parent: 0x%x - %s\n", pWidget, pWidget?pWidget->GetTypeString().c_str():"NULL", 
-																	pWidgetParent, pWidgetParent?pWidgetParent->GetTypeString().c_str():"NULL");
-																	*/
+	UpdateQuickGridPopupLayout();
+	SyncQuickGridPopup();
 }
 
 //--------------------------------------------------------------------
@@ -935,6 +1146,7 @@ void cLevelEditor::OnPostUpdateLayout()
 		}
 	}
 	UpdateEditMenu();
+	UpdateQuickGridPopupLayout();
 }
 
 //--------------------------------------------------------------------

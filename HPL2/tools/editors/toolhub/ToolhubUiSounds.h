@@ -43,11 +43,15 @@ public:
 	float GetVolume() const { return mfVolume; }
 	void SetVolume(float afVol);
 
+	float GetSoundVolume(eGuiUiSound aSound) const;
+	void SetSoundVolume(eGuiUiSound aSound, float afVol);
+
 	const tString& GetSoundFile(eGuiUiSound aSound) const;
 	void SetSoundFile(eGuiUiSound aSound, const tString& asFile);
 	static const char* GetDefaultSoundFile(eGuiUiSound aSound);
 	static const wchar_t* GetSoundLabel(eGuiUiSound aSound);
 	static const char* GetConfigKey(eGuiUiSound aSound);
+	static const char* GetVolumeConfigKey(eGuiUiSound aSound);
 
 	void Play(eGuiUiSound aSound, bool abForceIgnoreEnabled = false);
 	void StopPreview();
@@ -64,6 +68,7 @@ private:
 	bool mbEnabled;
 	float mfVolume;
 	tString mvSoundFiles[eGuiUiSound_LastEnum];
+	float mvSoundVolumes[eGuiUiSound_LastEnum];
 	unsigned long mvLastPlayTimeMs[eGuiUiSound_LastEnum];
 
 	cSoundEntry* mpPreviewEntry;
